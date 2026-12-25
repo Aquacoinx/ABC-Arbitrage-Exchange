@@ -97,4 +97,50 @@ BEGIN
 END $$;
 SQL
 
-echo "PostgreSQL schema, concurrent reservation, and duplicate receipt tests passed."
+# Two concurrent quote requests for the same wallet: each requests 60
+# against a configurable 100-unit rolling cap. The trader-row lock must allow
+# exactly one quote and reject the other after it observes the committed quote.
+wallet='0x0000000000000000000000000000000000000001'
+"${PSQL[@]}" <<'SQL'
+INSERT INTO abc_private.traders(wallet_address)
+VALUES ('0x0000000000000000000000000000000000000001');
+INSERT INTO abc_private.queue_entries(trader_id, waiting_period_ms, idempotency_key)
+SELECT id, 3600000, 'wallet-limit-ci-entry'
+FROM abc_private.traders
+WHERE wallet_address = '0x0000000000000000000000000000000000000001';
+SQL
+
+wallet_sql="database/tests/reserve-wallet-quote.sql"
+"${PSQL[@]}" -At -v wallet="$wallet" -v amount=60 -v wallet_limit=100 -f "$wallet_sql" > /tmp/abc-wallet-a.out &
+pid_a=$!
+"${PSQL[@]}" -At -v wallet="$wallet" -v amount=60 -v wallet_limit=100 -f "$wallet_sql" > /tmp/abc-wallet-b.out &
+pid_b=$!
+wait "$pid_a"
+wait "$pid_b"
+
+accepted=$(cat /tmp/abc-wallet-a.out /tmp/abc-wallet-b.out | grep -c '^t
+ || true)
+rejected=$(cat /tmp/abc-wallet-a.out /tmp/abc-wallet-b.out | grep -c '^f
+ || true)
+if [[ "$accepted" -ne 1 || "$rejected" -ne 1 ]]; then
+  echo "Expected one accepted and one rejected wallet quote; got accepted=$accepted rejected=$rejected"
+  cat /tmp/abc-wallet-a.out /tmp/abc-wallet-b.out
+  exit 1
+fi
+
+"${PSQL[@]}" <<'SQL'
+DO $
+DECLARE quote_count integer; total_purchase numeric(78,0);
+BEGIN
+  SELECT count(*), COALESCE(sum(q.purchase_cost_usdg_atomic), 0)
+    INTO quote_count, total_purchase
+    FROM abc_private.quotes q
+    JOIN abc_private.traders t ON t.id = q.trader_id
+   WHERE t.wallet_address = '0x0000000000000000000000000000000000000001';
+  IF quote_count <> 1 OR total_purchase <> 60 THEN
+    RAISE EXCEPTION 'Wallet cap concurrency failed: quotes %, reserved purchase total %', quote_count, total_purchase;
+  END IF;
+END $;
+SQL
+
+echo "PostgreSQL schema, treasury concurrency, duplicate receipt, and wallet-cap concurrency tests passed."
