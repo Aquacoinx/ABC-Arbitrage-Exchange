@@ -357,7 +357,7 @@ test("read-only treasury audit reconciles verified fee receipts, ledger and bala
     abc_private.traders RESTART IDENTITY CASCADE`);
   await pool.query(`UPDATE abc_private.treasury_state
     SET creator_fees_received_usdg = 270, buyback_available_usdg = 216,
-        buyback_committed_usdg = 0, buyback_spent_usdg = 0, operations_retained_usdg = 54, operations_retained_usdg = 0
+        buyback_committed_usdg = 0, buyback_spent_usdg = 0, operations_retained_usdg = 54
     WHERE singleton = true`);
 
   const receipt = await pool.query<{ id: string }>(
