@@ -98,6 +98,8 @@ export function createParticipantRegistrationHandler(
     try {
       await client.query("BEGIN ISOLATION LEVEL READ COMMITTED");
       open = true;
+      // Serialize first-time registration attempts for the same Supabase user.
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [identity.id]);
       const byUser = await client.query<TraderRow>(
         "SELECT id, wallet_address, status, auth_user_id FROM abc_private.traders WHERE auth_user_id=$1 FOR UPDATE",
         [identity.id],
