@@ -1,6 +1,10 @@
 import { createServer } from "node:http";
 import { Pool } from "pg";
 import { createParticipantStatusHandler, createSupabaseAccessTokenVerifier } from "./application/participant-api.js";
+import {
+  createParticipantRegistrationHandler,
+  createSupabaseParticipantIdentityVerifier,
+} from "./application/participant-registration-api.js";
 
 const supabaseUrl = process.env.SUPABASE_URL;
 const supabaseAnonKey = process.env.SUPABASE_ANON_KEY;
@@ -16,9 +20,13 @@ const pool = new Pool({
   database: process.env.PGDATABASE,
   max: 10,
 });
-const handler = createParticipantStatusHandler(
+const statusHandler = createParticipantStatusHandler(
   pool,
   createSupabaseAccessTokenVerifier(supabaseUrl, supabaseAnonKey),
+);
+const registrationHandler = createParticipantRegistrationHandler(
+  pool,
+  createSupabaseParticipantIdentityVerifier(supabaseUrl, supabaseAnonKey),
 );
 
 const server = createServer(async (incoming, outgoing) => {
@@ -28,15 +36,42 @@ const server = createServer(async (incoming, outgoing) => {
     else if (Array.isArray(value)) headers.set(name, value.join(", "));
   }
   const host = incoming.headers.host ?? "localhost";
-  const request = new Request("http://" + host + (incoming.url ?? "/"), {
+  const url = "http://" + host + (incoming.url ?? "/");
+  let body: string | undefined;
+  if (incoming.method === "POST" && new URL(url).pathname === "/api/participant/register") {
+    const declaredLength = Number(incoming.headers["content-length"] ?? 0);
+    if (declaredLength > 8_192) {
+      outgoing.writeHead(413, { "content-type": "application/json", "cache-control": "no-store" });
+      outgoing.end(JSON.stringify({ error: "REQUEST_TOO_LARGE" }));
+      return;
+    }
+    const chunks: Buffer[] = [];
+    let size = 0;
+    for await (const chunk of incoming) {
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      size += buffer.length;
+      if (size > 8_192) {
+        outgoing.writeHead(413, { "content-type": "application/json", "cache-control": "no-store" });
+        outgoing.end(JSON.stringify({ error: "REQUEST_TOO_LARGE" }));
+        return;
+      }
+      chunks.push(buffer);
+    }
+    body = Buffer.concat(chunks).toString("utf8");
+  }
+  const request = new Request(url, {
     method: incoming.method ?? "GET",
     headers,
+    ...(body === undefined ? {} : { body }),
   });
-  const response = request.url.endsWith("/api/participant/status")
-    ? await handler(request)
-    : new Response(JSON.stringify({ error: "NOT_FOUND" }), {
-        status: 404, headers: { "content-type": "application/json" },
-      });
+  const path = new URL(url).pathname;
+  const response = path === "/api/participant/status"
+    ? await statusHandler(request)
+    : path === "/api/participant/register"
+      ? await registrationHandler(request)
+      : new Response(JSON.stringify({ error: "NOT_FOUND" }), {
+          status: 404, headers: { "content-type": "application/json" },
+        });
   outgoing.writeHead(response.status, Object.fromEntries(response.headers.entries()));
   outgoing.end(Buffer.from(await response.arrayBuffer()));
 });
