@@ -108,9 +108,9 @@ if [[ "$accepted" -ne 1 || "$rejected" -ne 1 ]]; then
   exit 1
 fi
 
-wallet_result=$("${PSQL[@]}" -Atc "SELECT (SELECT count(*)::text || '|' || COALESCE(sum(q.purchase_cost_usdg_atomic), 0)::text FROM abc_private.quotes q JOIN abc_private.traders t ON t.id = q.trader_id WHERE t.wallet_address = '$wallet') || '|' || buyback_available_usdg::text || '|' || buyback_committed_usdg::text FROM abc_private.treasury_state WHERE singleton=true;")
-if [[ "$wallet_result" != "1|60|440|860" ]]; then
-  echo "Wallet cap/treasury atomicity failed: expected 1|60|440|860, got $wallet_result"
+wallet_result=$("${PSQL[@]}" -Atc "SELECT (SELECT count(*)::text || '|' || COALESCE(sum(q.purchase_cost_usdg_atomic), 0)::text FROM abc_private.quotes q JOIN abc_private.traders t ON t.id = q.trader_id WHERE t.wallet_address = '$wallet') || '|' || (SELECT count(*)::text FROM abc_private.quote_reservations qr JOIN abc_private.quotes q ON q.id = qr.quote_id JOIN abc_private.traders t ON t.id = q.trader_id WHERE t.wallet_address = '$wallet') || '|' || (SELECT count(*)::text FROM abc_private.treasury_ledger l JOIN abc_private.quotes q ON q.id = l.reference_id JOIN abc_private.traders t ON t.id = q.trader_id WHERE t.wallet_address = '$wallet' AND l.event_type = 'QUOTE_RESERVATION') || '|' || buyback_available_usdg::text || '|' || buyback_committed_usdg::text FROM abc_private.treasury_state WHERE singleton=true;")
+if [[ "$wallet_result" != "1|60|1|2|440|860" ]]; then
+  echo "Wallet cap/treasury atomicity failed: expected 1|60|1|2|440|860, got $wallet_result"
   exit 1
 fi
 
