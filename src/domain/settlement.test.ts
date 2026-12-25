@@ -9,7 +9,7 @@ const expected = {
 const evidence = {
   tradeId: "trade-1", wallet: "0x00000000000000000000000000000000000000AB",
   abcReceivedAtomic: 100n, usdgPaidAtomic: 10n,
-  transactionHash: "0xabc", confirmed: true, finalized: true,
+  transactionHash: "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", confirmed: true, finalized: true,
 };
 
 test("accepts only finalized settlement evidence", () => {
@@ -26,4 +26,12 @@ test("rejects settlement amounts or recipient that differ from the quote", () =>
 test("rejects unfinalized settlement and duplicate trade IDs", () => {
   assert.throws(() => validateSettlement({ ...evidence, finalized: false }));
   assert.throws(() => assertNotPreviouslySettled("trade-1", new Set(["trade-1"])));
+});
+
+test("rejects malformed EVM wallet and transaction hash fixture data", () => {
+  assert.throws(() => validateSettlement({ ...evidence, wallet: "0x1234" }), /valid EVM wallet/);
+  assert.throws(() => validateSettlement({ ...evidence, transactionHash: "0xabc" }), /valid EVM settlement transaction hash/);
+  assert.throws(() => validateSettlementAgainstQuote(evidence, {
+    ...expected, projectWallet: "not-an-address",
+  }), /project wallet/);
 });
