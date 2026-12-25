@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Pool } from "pg";
 import { issuePersistentQuote } from "./quote-issuer.js";
+import { advanceQueueEntryToAnalysis, cancelQueueEntry, enqueueQueueEntry, startNextQueueEntry } from "./queue-service.js";
 
 const pool = new Pool({
   host: process.env.PGHOST ?? "localhost",
@@ -231,6 +232,61 @@ test("concurrent TypeScript quote issuer calls serialize treasury reservations i
     quoted_queues: "2",
     analysis_queues: "0",
   });
+});
+
+test("persistent queue lifecycle enforces idempotency, single-active-entry and the full waiting period", async () => {
+  const walletAddress = "0x00000000000000000000000000000000000000dd";
+  const trader = await pool.query<{ id: string }>(
+    "INSERT INTO abc_private.traders(wallet_address) VALUES ($1) RETURNING id",
+    [walletAddress],
+  );
+  const traderId = trader.rows[0]!.id;
+
+  const request = { traderId, waitingPeriodMs: 3_600_000, idempotencyKey: "queue-service-ci-entry-one" };
+  const first = await enqueueQueueEntry(pool, request);
+  assert.equal(first.status, "QUEUED");
+  assert.equal(first.waitingPeriodMs, 3_600_000);
+
+  const retry = await enqueueQueueEntry(pool, request);
+  assert.equal(retry.id, first.id, "idempotent retry returns the original queue entry");
+
+  await assert.rejects(
+    enqueueQueueEntry(pool, { ...request, waitingPeriodMs: 7_200_000 }),
+    /different immutable terms/,
+  );
+  await assert.rejects(
+    enqueueQueueEntry(pool, { ...request, idempotencyKey: "queue-service-ci-entry-duplicate" }),
+    /already has an active queue entry/,
+  );
+
+  const waiting = await startNextQueueEntry(pool);
+  assert.equal(waiting?.id, first.id);
+  assert.equal(waiting?.status, "WAITING");
+  assert.ok(waiting?.waitingStartedAt instanceof Date);
+
+  assert.equal(await advanceQueueEntryToAnalysis(pool, first.id), null,
+    "analysis must not begin before the full waiting period");
+  await pool.query(
+    "UPDATE abc_private.queue_entries SET waiting_started_at = clock_timestamp() - interval '2 hours' WHERE id = $1",
+    [first.id],
+  );
+  const analysis = await advanceQueueEntryToAnalysis(pool, first.id);
+  assert.equal(analysis?.status, "ANALYSIS");
+
+  assert.equal(await cancelQueueEntry(pool, first.id), true);
+  assert.equal(await cancelQueueEntry(pool, first.id), false,
+    "cancellation is a one-way transition");
+
+  const second = await enqueueQueueEntry(pool, {
+    traderId, waitingPeriodMs: 86_400_000, idempotencyKey: "queue-service-ci-entry-two",
+  });
+  assert.equal(second.status, "QUEUED");
+  assert.equal(await cancelQueueEntry(pool, second.id), true);
+
+  await assert.rejects(
+    enqueueQueueEntry(pool, { ...request, waitingPeriodMs: 59 * 60 * 1000, idempotencyKey: "queue-service-invalid-wait" }),
+    /between 1 and 24 hours/,
+  );
 });
 
 test.after(async () => {
