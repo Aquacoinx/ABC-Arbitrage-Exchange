@@ -9,6 +9,13 @@ WHERE wallet_address = lower(:'wallet')
 FOR UPDATE
 \gset
 
+-- Global lock order: trader row first, then singleton treasury row.
+SELECT singleton AS treasury_locked
+FROM abc_private.treasury_state
+WHERE singleton = true
+FOR UPDATE
+\gset
+
 SELECT id AS queue_entry_id
 FROM abc_private.queue_entries
 WHERE trader_id = :'trader_id'::uuid
@@ -48,11 +55,24 @@ inserted AS (
     p.now_at, p.now_at + interval '5 minutes', '{}'::jsonb
   FROM parameters p
   CROSS JOIN usage u
-  WHERE :'amount'::numeric > 0
+  CROSS JOIN abc_private.treasury_state t
+  WHERE t.singleton = true
+    AND :'amount'::numeric > 0
     AND :'wallet_limit'::numeric > 0
+    AND :'buyback_amount'::numeric > 0
     AND u.used_usdg + :'amount'::numeric <= :'wallet_limit'::numeric
-  RETURNING id
+    AND t.buyback_available_usdg >= :'buyback_amount'::numeric
+  RETURNING id, buyback_amount_usdg_atomic
+),
+reserved AS (
+  UPDATE abc_private.treasury_state t
+  SET buyback_available_usdg = t.buyback_available_usdg - i.buyback_amount_usdg_atomic,
+      buyback_committed_usdg = t.buyback_committed_usdg + i.buyback_amount_usdg_atomic,
+      updated_at = clock_timestamp()
+  FROM inserted i
+  WHERE t.singleton = true
+  RETURNING t.singleton
 )
-SELECT EXISTS (SELECT 1 FROM inserted) AS accepted;
+SELECT EXISTS (SELECT 1 FROM reserved) AS accepted;
 
 COMMIT;
