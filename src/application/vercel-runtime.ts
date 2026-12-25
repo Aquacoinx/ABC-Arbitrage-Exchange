@@ -1,0 +1,89 @@
+import { Pool } from "pg";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { createParticipantStatusHandler, createSupabaseAccessTokenVerifier } from "./participant-api.js";
+import {
+  createParticipantRegistrationHandler,
+  createSupabaseParticipantIdentityVerifier,
+} from "./participant-registration-api.js";
+
+let pool: Pool | undefined;
+let registration: ReturnType<typeof createParticipantRegistrationHandler> | undefined;
+let status: ReturnType<typeof createParticipantStatusHandler> | undefined;
+
+function getHandlers() {
+  const supabaseUrl = process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anonKey = process.env.SUPABASE_ANON_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const connectionString = process.env.DATABASE_URL ??
+    process.env.POSTGRES_URL_NON_POOLING ??
+    process.env.POSTGRES_URL;
+  if (!supabaseUrl || !anonKey || !connectionString) {
+    throw new Error("Participant API runtime environment is incomplete");
+  }
+  if (!pool) pool = new Pool({ connectionString, max: 5, idleTimeoutMillis: 10_000, connectionTimeoutMillis: 5_000 });
+  if (!registration) registration = createParticipantRegistrationHandler(
+    pool, createSupabaseParticipantIdentityVerifier(supabaseUrl, anonKey),
+  );
+  if (!status) status = createParticipantStatusHandler(
+    pool, createSupabaseAccessTokenVerifier(supabaseUrl, anonKey),
+  );
+  return { registration, status };
+}
+
+async function toRequest(incoming: IncomingMessage): Promise<Request | Response> {
+  const headers = new Headers();
+  for (const [name, value] of Object.entries(incoming.headers)) {
+    if (typeof value === "string") headers.set(name, value);
+    else if (Array.isArray(value)) headers.set(name, value.join(", "));
+  }
+  const method = incoming.method ?? "GET";
+  let body: string | undefined;
+  if (method !== "GET" && method !== "HEAD") {
+    const declaredLength = Number(incoming.headers["content-length"] ?? 0);
+    if (Number.isFinite(declaredLength) && declaredLength > 8_192) {
+      return new Response(JSON.stringify({ error: "REQUEST_TOO_LARGE" }), {
+        status: 413, headers: { "content-type": "application/json", "cache-control": "no-store" },
+      });
+    }
+    const chunks: Buffer[] = [];
+    let size = 0;
+    for await (const chunk of incoming) {
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      size += buffer.length;
+      if (size > 8_192) {
+        return new Response(JSON.stringify({ error: "REQUEST_TOO_LARGE" }), {
+          status: 413, headers: { "content-type": "application/json", "cache-control": "no-store" },
+        });
+      }
+      chunks.push(buffer);
+    }
+    body = Buffer.concat(chunks).toString("utf8");
+  }
+  return new Request("http://localhost" + (incoming.url ?? "/"), {
+    method, headers, ...(body === undefined ? {} : { body }),
+  });
+}
+
+/** Vercel Node function adapter for the existing participant application handlers. */
+export async function handleVercelParticipantEndpoint(
+  endpoint: "register" | "status",
+  incoming: IncomingMessage,
+  outgoing: ServerResponse,
+): Promise<void> {
+  try {
+    const request = await toRequest(incoming);
+    const response = request instanceof Response
+      ? request
+      : endpoint === "register"
+        ? await getHandlers().registration(request)
+        : await getHandlers().status(request);
+    outgoing.writeHead(response.status, Object.fromEntries(response.headers.entries()));
+    outgoing.end(Buffer.from(await response.arrayBuffer()));
+  } catch {
+    const body = JSON.stringify({ error: "PARTICIPANT_SERVICE_TEMPORARILY_UNAVAILABLE" });
+    outgoing.writeHead(503, {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",
+    });
+    outgoing.end(body);
+  }
+}
