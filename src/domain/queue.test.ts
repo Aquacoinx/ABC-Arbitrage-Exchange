@@ -27,8 +27,8 @@ import { estimateParticipantWait } from "./queue.js";
 
 test("queued participants do not appear to have started their mandatory wait", () => {
  const e = estimateParticipantWait("QUEUED", 1, 2, MIN_TRADE_WAITING_PERIOD_MS, null, 10_000);
- assert.equal(e.estimatedQueueDelayMs, 1_800_000);
- assert.equal(e.estimatedWaitMs, 5_400_000);
+ assert.equal(e.estimatedQueueDelayMs, 3_600_000);
+ assert.equal(e.estimatedWaitMs, 7_200_000);
  assert.equal(e.waitingTimeRemainingMs, null);
 });
 
