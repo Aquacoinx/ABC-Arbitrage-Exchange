@@ -93,9 +93,9 @@ WHERE wallet_address = '0x0000000000000000000000000000000000000001';
 SQL
 
 wallet_sql="database/tests/reserve-wallet-quote.sql"
-"${PSQL[@]}" -At -v wallet="$wallet" -v amount=60 -v wallet_limit=100 -f "$wallet_sql" > /tmp/abc-wallet-a.out &
+"${PSQL[@]}" -At -v wallet="$wallet" -v amount=60 -v buyback_amount=60 -v wallet_limit=100 -f "$wallet_sql" > /tmp/abc-wallet-a.out &
 pid_a=$!
-"${PSQL[@]}" -At -v wallet="$wallet" -v amount=60 -v wallet_limit=100 -f "$wallet_sql" > /tmp/abc-wallet-b.out &
+"${PSQL[@]}" -At -v wallet="$wallet" -v amount=60 -v buyback_amount=60 -v wallet_limit=100 -f "$wallet_sql" > /tmp/abc-wallet-b.out &
 pid_b=$!
 wait "$pid_a"
 wait "$pid_b"
@@ -108,9 +108,9 @@ if [[ "$accepted" -ne 1 || "$rejected" -ne 1 ]]; then
   exit 1
 fi
 
-wallet_result=$("${PSQL[@]}" -Atc "SELECT count(*)::text || '|' || COALESCE(sum(q.purchase_cost_usdg_atomic), 0)::text FROM abc_private.quotes q JOIN abc_private.traders t ON t.id = q.trader_id WHERE t.wallet_address = '$wallet';")
-if [[ "$wallet_result" != "1|60" ]]; then
-  echo "Wallet cap concurrency failed: expected one quote and 60 units reserved, got $wallet_result"
+wallet_result=$("${PSQL[@]}" -Atc "SELECT (SELECT count(*)::text || '|' || COALESCE(sum(q.purchase_cost_usdg_atomic), 0)::text FROM abc_private.quotes q JOIN abc_private.traders t ON t.id = q.trader_id WHERE t.wallet_address = '$wallet') || '|' || buyback_available_usdg::text || '|' || buyback_committed_usdg::text FROM abc_private.treasury_state WHERE singleton=true;")
+if [[ "$wallet_result" != "1|60|440|860" ]]; then
+  echo "Wallet cap/treasury atomicity failed: expected 1|60|440|860, got $wallet_result"
   exit 1
 fi
 
