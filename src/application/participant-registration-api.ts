@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import type { SqlPool } from "./quote-issuer.js";
 import { enqueueQueueEntry, type PersistentQueueEntry } from "./queue-service.js";
 import { isValidTradeWaitingPeriod } from "../domain/queue.js";
@@ -9,6 +10,8 @@ export interface VerifiedParticipantIdentity {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ETH_ADDRESS = /^0x[0-9a-fA-F]{40}$/;
+const REFERRAL_CODE = /^[A-Z0-9]{8,16}$/;
+function newReferralCode(): string { return randomBytes(8).toString("hex").toUpperCase(); }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
@@ -72,6 +75,7 @@ const ACTIVE = ["QUEUED", "WAITING", "ANALYSIS", "QUOTED"] as const;
 export function createParticipantRegistrationHandler(
   pool: SqlPool,
   verifyIdentity: (token: string) => Promise<VerifiedParticipantIdentity | null>,
+  referralsEnabled = false,
 ) {
   return async (request: Request): Promise<Response> => {
     if (request.method !== "POST") return json(405, { error: "METHOD_NOT_ALLOWED" });
@@ -90,6 +94,12 @@ export function createParticipantRegistrationHandler(
     if (!isRecord(body) || !isValidTradeWaitingPeriod(body.waitingPeriodMs as number)) {
       return json(400, { error: "WAITING_PERIOD_MUST_BE_1_TO_24_HOURS" });
     }
+    const suppliedReferralCode = typeof body.referralCode === "string" ? body.referralCode.trim().toUpperCase() : "";
+    if (suppliedReferralCode && (!referralsEnabled || !REFERRAL_CODE.test(suppliedReferralCode))) {
+      return json(400, { error: referralsEnabled ? "INVALID_REFERRAL_CODE" : "REFERRALS_NOT_ENABLED" });
+    }
+    let generatedReferralCode: string | null = null;
+    let newlyCreatedTrader = false;
 
     const wallet = identity.walletAddress.toLowerCase();
     const client = await pool.connect();
@@ -115,6 +125,7 @@ export function createParticipantRegistrationHandler(
           [wallet, identity.id],
         );
         trader = inserted.rows[0];
+        newlyCreatedTrader = !!trader;
         if (!trader) {
           const byWallet = await client.query<TraderRow>(
             "SELECT id,wallet_address,status,auth_user_id FROM abc_private.traders WHERE wallet_address=$1 FOR UPDATE",
@@ -138,6 +149,44 @@ export function createParticipantRegistrationHandler(
       if (trader.status !== "ACTIVE") {
         await client.query("ROLLBACK"); open = false;
         return json(403, { error: "PARTICIPANT_ACCOUNT_NOT_ACTIVE" });
+      }
+      if (referralsEnabled) {
+        for (let attempt = 0; attempt < 5; attempt += 1) {
+          const code = newReferralCode();
+          try {
+            const saved = await client.query<{ referral_code: string }>(
+              "UPDATE abc_private.traders SET referral_code=$2 WHERE id=$1 AND referral_code IS NULL RETURNING referral_code",
+              [trader.id, code],
+            );
+            if (saved.rows[0]) { generatedReferralCode = saved.rows[0].referral_code; break; }
+            const existing = await client.query<{ referral_code: string | null }>(
+              "SELECT referral_code FROM abc_private.traders WHERE id=$1", [trader.id],
+            );
+            if (existing.rows[0]?.referral_code) { generatedReferralCode = existing.rows[0].referral_code; break; }
+          } catch (error) {
+            if ((error as { code?: string }).code !== "23505" || attempt === 4) throw error;
+          }
+        }
+        if (!generatedReferralCode) throw new Error("Could not allocate a unique referral code");
+        if (newlyCreatedTrader && suppliedReferralCode) {
+          const referrer = await client.query<{ id: string }>(
+            "SELECT id FROM abc_private.traders WHERE referral_code=$1 AND status='ACTIVE' FOR UPDATE",
+            [suppliedReferralCode],
+          );
+          const referrerId = referrer.rows[0]?.id;
+          if (!referrerId) {
+            await client.query("ROLLBACK"); open = false;
+            return json(400, { error: "REFERRAL_CODE_NOT_FOUND" });
+          }
+          if (referrerId === trader.id) {
+            await client.query("ROLLBACK"); open = false;
+            return json(400, { error: "SELF_REFERRAL_NOT_ALLOWED" });
+          }
+          await client.query(
+            "UPDATE abc_private.traders SET referred_by_trader_id=$2,updated_at=clock_timestamp() WHERE id=$1 AND referred_by_trader_id IS NULL",
+            [trader.id, referrerId],
+          );
+        }
       }
       await client.query("COMMIT"); open = false;
     } catch (error) {
@@ -183,6 +232,7 @@ export function createParticipantRegistrationHandler(
       }
       return json(200, {
         registered: true,
+        ...(generatedReferralCode ? { referralCode: generatedReferralCode } : {}),
         queue: {
           id: queue.id,
           status: queue.status,
