@@ -1,0 +1,58 @@
+-- Persistent wallet-cap quote reservation.
+-- Caller supplies wallet, amount and configured limit as psql variables.
+-- The trader row lock serializes every quote attempt for this wallet.
+BEGIN;
+
+SELECT id AS trader_id
+FROM abc_private.traders
+WHERE wallet_address = lower(:'wallet')
+FOR UPDATE
+\gset
+
+SELECT id AS queue_entry_id
+FROM abc_private.queue_entries
+WHERE trader_id = :'trader_id'::uuid
+ORDER BY enqueued_at, id
+LIMIT 1
+\gset
+
+-- Use wall-clock time only after acquiring the wallet lock. now() is fixed at
+-- transaction start and can be stale after waiting behind another transaction.
+WITH parameters AS (
+  SELECT clock_timestamp() AS now_at
+),
+usage AS (
+  SELECT COALESCE(sum(q.purchase_cost_usdg_atomic), 0) AS used_usdg
+  FROM abc_private.quotes q
+  CROSS JOIN parameters p
+  WHERE q.trader_id = :'trader_id'::uuid
+    AND q.issued_at > p.now_at - interval '24 hours'
+    AND q.issued_at <= p.now_at
+    AND (
+      q.status IN ('ACCEPTED', 'SETTLED')
+      OR (q.status = 'ISSUED' AND q.expires_at > p.now_at)
+    )
+),
+inserted AS (
+  INSERT INTO abc_private.quotes (
+    queue_entry_id, trader_id, status,
+    purchase_cost_usdg_atomic, buyback_amount_usdg_atomic,
+    abc_quantity_atomic, execution_costs_usdg_atomic,
+    net_return_usdg_atomic, net_return_bps,
+    issued_at, expires_at, analysis_evidence
+  )
+  SELECT
+    :'queue_entry_id'::uuid, :'trader_id'::uuid, 'ISSUED',
+    :'amount'::numeric, :'amount'::numeric,
+    1, 0, 0, 0,
+    p.now_at, p.now_at + interval '5 minutes', '{}'::jsonb
+  FROM parameters p
+  CROSS JOIN usage u
+  WHERE :'amount'::numeric > 0
+    AND :'wallet_limit'::numeric > 0
+    AND u.used_usdg + :'amount'::numeric <= :'wallet_limit'::numeric
+  RETURNING id
+)
+SELECT EXISTS (SELECT 1 FROM inserted) AS accepted;
+
+COMMIT;
