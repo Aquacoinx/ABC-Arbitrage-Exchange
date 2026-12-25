@@ -49,10 +49,10 @@ test("referral accrual is idempotent and withdrawals wait for operations funds a
         (queue_entry_id,trader_id,status,purchase_cost_usdg_atomic,buyback_amount_usdg_atomic,
          abc_quantity_atomic,execution_costs_usdg_atomic,net_return_usdg_atomic,net_return_bps,
          issued_at,expires_at,analysis_evidence)
-       VALUES($1,$2,'SETTLED',100000000,$3,1000,0,$4,300,clock_timestamp()-interval '1 minute',
+       VALUES($1,$2,'SETTLED',100000000,$3,1000,0,$4,$5,clock_timestamp()-interval '1 minute',
          clock_timestamp()+interval '1 minute','{"label":"TEST_ONLY_REFERRAL"}'::jsonb)
        RETURNING id`,
-      [queue.rows[0]!.id, trader.rows[0]!.id, paid, (BigInt(paid)-100000000n).toString()],
+      [queue.rows[0]!.id, trader.rows[0]!.id, paid, (BigInt(paid)-100000000n).toString(), Number((BigInt(paid)-100000000n)*10000n/100000000n)],
     );
     const settlement = await pool.query<{ id: string }>(
       `INSERT INTO abc_private.settlements
@@ -99,10 +99,11 @@ test("referral accrual is idempotent and withdrawals wait for operations funds a
 
   await pool.query("UPDATE abc_private.treasury_state SET operations_retained_usdg=20000000 WHERE singleton=true");
   assert.equal(await reservePendingReferralWithdrawal(pool, request.withdrawalId), "RESERVED_FOR_MANUAL_PAYOUT");
-  const ops = await pool.query<{ amount: string }>(
-    "SELECT operations_retained_usdg::text AS amount FROM abc_private.treasury_state WHERE singleton=true",
+  const ops = await pool.query<{ amount: string; buyback: string }>(
+    "SELECT operations_retained_usdg::text AS amount,buyback_available_usdg::text AS buyback FROM abc_private.treasury_state WHERE singleton=true",
   );
   assert.equal(BigInt(ops.rows[0]!.amount), 9700000n);
+  assert.equal(BigInt(ops.rows[0]!.buyback), 1000000000n); // referral never touches buyback reserves.
 
   await confirmReferralPayout(pool, request.withdrawalId, "0x" + "c".repeat(64), true);
   await assert.rejects(
