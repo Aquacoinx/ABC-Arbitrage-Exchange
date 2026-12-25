@@ -9,6 +9,8 @@ export interface PonsMarketConfiguration {
   quoteAssetAddress: string;
   tokenDecimals: number;
   quoteAssetDecimals: number;
+  /** Provider-specific, operator-supplied hook/router/factory/ABI metadata; intentionally opaque here. */
+  contractConfiguration: Readonly<Record<string, unknown>>;
 }
 
 export interface ConfiguredMarketEvidence extends MarketEvidence {
@@ -35,6 +37,7 @@ export function loadPonsMarketConfiguration(
   const chainId = environment.ABC_PONS_CHAIN_ID?.trim();
   const tokenDecimals = environment.ABC_TOKEN_DECIMALS?.trim();
   const quoteAssetDecimals = environment.ABC_USDG_DECIMALS?.trim();
+  const contractConfigurationJson = environment.ABC_PONS_CONTRACT_CONFIGURATION_JSON?.trim();
   const required = [
     environment.ABC_PONS_PROTOCOL_VERSION,
     environment.ABC_PONS_POOL_TYPE,
@@ -44,6 +47,7 @@ export function loadPonsMarketConfiguration(
     chainId,
     tokenDecimals,
     quoteAssetDecimals,
+    contractConfigurationJson,
   ];
   if (required.some((value) => !value?.trim())) return null;
   if (![chainId, tokenDecimals, quoteAssetDecimals].every((value) => /^\d+$/.test(value!))) return null;
@@ -52,6 +56,12 @@ export function loadPonsMarketConfiguration(
   const parsedQuoteDecimals = Number(quoteAssetDecimals);
   if (!Number.isSafeInteger(parsedChainId) || !Number.isInteger(parsedTokenDecimals) ||
       !Number.isInteger(parsedQuoteDecimals)) return null;
+  let contractConfiguration: Record<string, unknown>;
+  try {
+    const parsed: unknown = JSON.parse(contractConfigurationJson!);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || Object.keys(parsed).length === 0) return null;
+    contractConfiguration = parsed as Record<string, unknown>;
+  } catch { return null; }
   return {
     chainId: parsedChainId,
     protocolVersion: environment.ABC_PONS_PROTOCOL_VERSION!.trim(),
@@ -61,6 +71,7 @@ export function loadPonsMarketConfiguration(
     quoteAssetAddress: environment.ABC_USDG_TOKEN_ADDRESS!.trim(),
     tokenDecimals: parsedTokenDecimals,
     quoteAssetDecimals: parsedQuoteDecimals,
+    contractConfiguration,
   };
 }
 
@@ -78,6 +89,10 @@ function validateConfiguration(configuration: PonsMarketConfiguration | null | u
       !EVM_ADDRESS.test(configuration.poolAddress) ||
       !EVM_ADDRESS.test(configuration.quoteAssetAddress)) {
     return "ABC token, pool and USDG quote-asset addresses must be explicitly configured EVM addresses";
+  }
+  if (!configuration.contractConfiguration || typeof configuration.contractConfiguration !== "object" ||
+      Array.isArray(configuration.contractConfiguration) || Object.keys(configuration.contractConfiguration).length === 0) {
+    return "Pons provider-specific contract configuration must be supplied explicitly";
   }
   if (!Number.isInteger(configuration.tokenDecimals) || configuration.tokenDecimals < 0 || configuration.tokenDecimals > 255 ||
       !Number.isInteger(configuration.quoteAssetDecimals) || configuration.quoteAssetDecimals < 0 || configuration.quoteAssetDecimals > 255) {
