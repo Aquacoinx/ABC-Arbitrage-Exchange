@@ -41,13 +41,16 @@ export interface PersistentQuote {
   netReturnBps: bigint;
 }
 interface TraderRow { id: string; }
-interface QueueRow { id: string; status: string; }
+interface QueueRow { id: string; status: string; waiting_period_ms: string; waiting_started_at: Date | null; }
 interface ClockRow { now_at: Date; }
 interface UsageRow { used_usdg: string; }
 interface QuoteRow {
   id: string;
   issued_at: Date;
   expires_at: Date;
+  purchase_cost_usdg_atomic: string;
+  buyback_amount_usdg_atomic: string;
+  abc_quantity_atomic: string;
   net_return_usdg_atomic: string;
   net_return_bps: number;
 }
@@ -63,7 +66,8 @@ export async function issuePersistentQuote(
   policy: PersistentQuotePolicy,
 ): Promise<PersistentQuote> {
   const wallet = request.wallet.trim().toLowerCase();
-  if (!request.id || !wallet || !request.queueEntryId) throw new Error("Quote, wallet and queue identities are required");
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(request.id) ||
+      !wallet || !request.queueEntryId) throw new Error("Quote UUID, wallet and queue identities are required");
   if (request.purchaseCostUsdG <= 0n || request.buybackAmountUsdG <= 0n ||
       request.abcQuantityAtomic <= 0n || request.executionCostsUsdG < 0n) {
     throw new Error("Invalid quote atomic amounts");
@@ -73,8 +77,10 @@ export async function issuePersistentQuote(
   if (typeof policy.maxRolling24hUsdGAtomic !== "bigint" || policy.maxRolling24hUsdGAtomic <= 0n) {
     throw new Error("Rolling wallet limit must be a positive configured USDG atomic-unit bigint");
   }
-  if (policy.minimumNetReturnBps < 0n || policy.maximumNetReturnBps < policy.minimumNetReturnBps) {
-    throw new Error("Invalid net return policy");
+  if (!Number.isSafeInteger(policy.maximumQuoteTtlMs) || policy.maximumQuoteTtlMs <= 0 ||
+      policy.minimumNetReturnBps < 0n || policy.maximumNetReturnBps < policy.minimumNetReturnBps ||
+      policy.maximumNetReturnBps > 2_147_483_647n) {
+    throw new Error("Invalid quote policy");
   }
 
   const client = await pool.connect();
@@ -95,8 +101,42 @@ export async function issuePersistentQuote(
     );
     if (!treasuryResult.rows[0]) throw new Error("ABC treasury state is not initialized");
 
+    // Idempotent retry after a lost commit response: return the already-issued
+    // quote only when its identity, queue, amounts and active reserve all match.
+    const existingResult = await client.query<QuoteRow & { queue_entry_id: string; reservation_status: string }>(
+      `SELECT q.id, q.queue_entry_id, q.issued_at, q.expires_at,
+              q.purchase_cost_usdg_atomic::text, q.buyback_amount_usdg_atomic::text,
+              q.abc_quantity_atomic::text, q.net_return_usdg_atomic::text,
+              q.net_return_bps, qr.status AS reservation_status
+         FROM abc_private.quotes q
+         JOIN abc_private.quote_reservations qr ON qr.quote_id = q.id
+        WHERE q.id = $1 AND q.trader_id = $2`,
+      [request.id, trader.id],
+    );
+    const existing = existingResult.rows[0];
+    if (existing) {
+      if (existing.queue_entry_id !== request.queueEntryId ||
+          existing.purchase_cost_usdg_atomic !== request.purchaseCostUsdG.toString() ||
+          existing.buyback_amount_usdg_atomic !== request.buybackAmountUsdG.toString() ||
+          existing.abc_quantity_atomic !== request.abcQuantityAtomic.toString() ||
+          existing.reservation_status !== "ACTIVE") {
+        throw new Error("Quote identity already exists with different or inactive terms");
+      }
+      await client.query("COMMIT");
+      transactionOpen = false;
+      return {
+        id: existing.id, wallet,
+        purchaseCostUsdG: BigInt(existing.purchase_cost_usdg_atomic),
+        buybackAmountUsdG: BigInt(existing.buyback_amount_usdg_atomic),
+        abcQuantityAtomic: BigInt(existing.abc_quantity_atomic),
+        issuedAt: existing.issued_at, expiresAt: existing.expires_at,
+        netReturnUsdG: BigInt(existing.net_return_usdg_atomic),
+        netReturnBps: BigInt(existing.net_return_bps),
+      };
+    }
+
     const queueResult = await client.query<QueueRow>(
-      "SELECT id, status FROM abc_private.queue_entries WHERE id = $1 AND trader_id = $2 FOR UPDATE",
+      "SELECT id, status, waiting_period_ms::text, waiting_started_at FROM abc_private.queue_entries WHERE id = $1 AND trader_id = $2 FOR UPDATE",
       [request.queueEntryId, trader.id],
     );
     const queue = queueResult.rows[0];
@@ -108,6 +148,12 @@ export async function issuePersistentQuote(
     const clockResult = await client.query<ClockRow>("SELECT clock_timestamp() AS now_at");
     const now = clockResult.rows[0]?.now_at;
     if (!(now instanceof Date) || Number.isNaN(now.getTime())) throw new Error("Database clock unavailable");
+    const waitingMs = BigInt(queue.waiting_period_ms);
+    if (waitingMs < 3_600_000n || waitingMs > 86_400_000n ||
+        !(queue.waiting_started_at instanceof Date) ||
+        now.getTime() < queue.waiting_started_at.getTime() + Number(waitingMs)) {
+      throw new Error("Queue waiting period has not completed or is outside the 1–24 hour policy");
+    }
 
     const usageResult = await client.query<UsageRow>(
       `SELECT COALESCE(sum(purchase_cost_usdg_atomic), 0)::text AS used_usdg
