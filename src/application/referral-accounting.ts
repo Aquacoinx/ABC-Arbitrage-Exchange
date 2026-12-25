@@ -237,11 +237,19 @@ export async function confirmReferralPayout(
   if (!validUuid(withdrawalId) || !/^0x[0-9a-fA-F]{64}$/.test(transactionHash) || finalized !== true) {
     throw new Error("Finalized payout evidence with a valid EVM transaction hash is required");
   }
-  const result = await pool.query(
-    `UPDATE abc_private.referral_withdrawals
-        SET status='PAID', payout_transaction_hash=$2, paid_at=clock_timestamp()
-      WHERE id=$1 AND status='RESERVED_FOR_MANUAL_PAYOUT'`,
-    [withdrawalId, transactionHash],
-  );
-  if (result.rowCount !== 1) throw new Error("Referral withdrawal is not reserved or was already paid");
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const result = await client.query(
+      `UPDATE abc_private.referral_withdrawals
+          SET status='PAID', payout_transaction_hash=$2, paid_at=clock_timestamp()
+        WHERE id=$1 AND status='RESERVED_FOR_MANUAL_PAYOUT'`,
+      [withdrawalId, transactionHash],
+    );
+    if (result.rowCount !== 1) throw new Error("Referral withdrawal is not reserved or was already paid");
+    await client.query("COMMIT");
+  } catch (error) {
+    try { await client.query("ROLLBACK"); } catch { /* preserve original error */ }
+    throw error;
+  } finally { client.release(); }
 }
