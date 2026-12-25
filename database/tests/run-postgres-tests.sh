@@ -115,3 +115,6 @@ if [[ "$wallet_result" != "1|60|1|2|440|860" ]]; then
 fi
 
 echo "PostgreSQL schema, treasury concurrency, duplicate receipt, and wallet-cap concurrency tests passed."
+
+# Exercise the same PostgreSQL transaction through the TypeScript runtime service.
+npm run test:postgres
