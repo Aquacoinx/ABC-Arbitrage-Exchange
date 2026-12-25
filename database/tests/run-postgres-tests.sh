@@ -16,10 +16,10 @@ PSQL=(psql -X -v ON_ERROR_STOP=1)
 DO $
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
-    CREATE ROLE anon NOLOGIN;
+    EXECUTE 'CREATE ROLE anon NOLOGIN';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
-    CREATE ROLE authenticated NOLOGIN;
+    EXECUTE 'CREATE ROLE authenticated NOLOGIN';
   END IF;
 END
 $;
