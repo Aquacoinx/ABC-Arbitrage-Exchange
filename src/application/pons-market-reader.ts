@@ -28,6 +28,42 @@ export type MarketReadResult =
   | { ok: true; evidence: ConfiguredMarketEvidence }
   | { ok: false; reason: string };
 
+/** Reads only operator-supplied deployment metadata. No chain, pool, hook, ABI or decimal defaults are inferred. */
+export function loadPonsMarketConfiguration(
+  environment: Readonly<Record<string, string | undefined>>,
+): PonsMarketConfiguration | null {
+  const chainId = environment.ABC_PONS_CHAIN_ID?.trim();
+  const tokenDecimals = environment.ABC_TOKEN_DECIMALS?.trim();
+  const quoteAssetDecimals = environment.ABC_USDG_DECIMALS?.trim();
+  const required = [
+    environment.ABC_PONS_PROTOCOL_VERSION,
+    environment.ABC_PONS_POOL_TYPE,
+    environment.ABC_TOKEN_ADDRESS,
+    environment.ABC_PONS_POOL_ADDRESS,
+    environment.ABC_USDG_TOKEN_ADDRESS,
+    chainId,
+    tokenDecimals,
+    quoteAssetDecimals,
+  ];
+  if (required.some((value) => !value?.trim())) return null;
+  if (![chainId, tokenDecimals, quoteAssetDecimals].every((value) => /^\\d+$/.test(value!))) return null;
+  const parsedChainId = Number(chainId);
+  const parsedTokenDecimals = Number(tokenDecimals);
+  const parsedQuoteDecimals = Number(quoteAssetDecimals);
+  if (!Number.isSafeInteger(parsedChainId) || !Number.isInteger(parsedTokenDecimals) ||
+      !Number.isInteger(parsedQuoteDecimals)) return null;
+  return {
+    chainId: parsedChainId,
+    protocolVersion: environment.ABC_PONS_PROTOCOL_VERSION!.trim(),
+    poolType: environment.ABC_PONS_POOL_TYPE!.trim(),
+    tokenAddress: environment.ABC_TOKEN_ADDRESS!.trim(),
+    poolAddress: environment.ABC_PONS_POOL_ADDRESS!.trim(),
+    quoteAssetAddress: environment.ABC_USDG_TOKEN_ADDRESS!.trim(),
+    tokenDecimals: parsedTokenDecimals,
+    quoteAssetDecimals: parsedQuoteDecimals,
+  };
+}
+
 const EVM_ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 
 function validateConfiguration(configuration: PonsMarketConfiguration | null | undefined): string | null {
