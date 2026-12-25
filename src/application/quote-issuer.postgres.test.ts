@@ -36,8 +36,8 @@ test("persistent quote issuer reserves wallet allowance, treasury and ledger in 
   );
   const traderId = trader.rows[0]!.id;
   const queueOne = await pool.query<{ id: string }>(
-    `INSERT INTO abc_private.queue_entries(trader_id, status, waiting_period_ms, idempotency_key)
-     VALUES ($1, 'ANALYSIS', 3600000, 'runtime-quote-one') RETURNING id`,
+    `INSERT INTO abc_private.queue_entries(trader_id, status, waiting_period_ms, waiting_started_at, idempotency_key)
+     VALUES ($1, 'ANALYSIS', 3600000, clock_timestamp() - interval '2 hours', 'runtime-quote-one') RETURNING id`,
     [traderId],
   );
 
@@ -50,6 +50,16 @@ test("persistent quote issuer reserves wallet allowance, treasury and ledger in 
   }, policy);
   assert.equal(first.netReturnBps, 500n);
 
+  const retry = await issuePersistentQuote(pool, {
+    id: "00000000-0000-4000-8000-000000000001",
+    wallet, queueEntryId: queueOne.rows[0]!.id,
+    purchaseCostUsdG: 60n, buybackAmountUsdG: 63n,
+    abcQuantityAtomic: 100n, executionCostsUsdG: 0n,
+    ttlMs: 300_000, analysisEvidence: { source: "isolated-ci-fixture" },
+  }, policy);
+  assert.equal(retry.id, first.id);
+  assert.equal(retry.expiresAt.getTime(), first.expiresAt.getTime());
+
   const queueStatus = await pool.query<{ status: string }>(
     "SELECT status FROM abc_private.queue_entries WHERE id = $1",
     [queueOne.rows[0]!.id],
@@ -58,8 +68,8 @@ test("persistent quote issuer reserves wallet allowance, treasury and ledger in 
 
   await pool.query("UPDATE abc_private.queue_entries SET status = 'COMPLETED' WHERE id = $1", [queueOne.rows[0]!.id]);
   const queueTwo = await pool.query<{ id: string }>(
-    `INSERT INTO abc_private.queue_entries(trader_id, status, waiting_period_ms, idempotency_key)
-     VALUES ($1, 'ANALYSIS', 3600000, 'runtime-quote-two') RETURNING id`,
+    `INSERT INTO abc_private.queue_entries(trader_id, status, waiting_period_ms, waiting_started_at, idempotency_key)
+     VALUES ($1, 'ANALYSIS', 3600000, clock_timestamp() - interval '2 hours', 'runtime-quote-two') RETURNING id`,
     [traderId],
   );
 
