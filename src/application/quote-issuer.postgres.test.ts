@@ -148,6 +148,87 @@ test("persistent quote issuer reserves wallet allowance, treasury and ledger in 
   });
 });
 
+test("concurrent TypeScript quote issuer calls serialize wallet cap and treasury reservations in PostgreSQL", async () => {
+  await pool.query(`TRUNCATE abc_private.settlements, abc_private.treasury_ledger,
+    abc_private.quote_reservations, abc_private.quotes,
+    abc_private.creator_fee_receipts, abc_private.queue_entries,
+    abc_private.traders RESTART IDENTITY CASCADE`);
+  await pool.query(`UPDATE abc_private.treasury_state
+    SET creator_fees_received_usdg = 0, buyback_available_usdg = 1000,
+        buyback_committed_usdg = 0, buyback_spent_usdg = 0
+    WHERE singleton = true`);
+
+  const trader = await pool.query<{ id: string }>(
+    "INSERT INTO abc_private.traders(wallet_address) VALUES ($1) RETURNING id",
+    [wallet],
+  );
+  const traderId = trader.rows[0]!.id;
+  const queues = await pool.query<{ id: string }>(
+    `INSERT INTO abc_private.queue_entries
+       (trader_id, status, waiting_period_ms, waiting_started_at, idempotency_key)
+     VALUES
+       ($1, 'ANALYSIS', 3600000, clock_timestamp() - interval '2 hours', 'concurrent-issuer-a'),
+       ($1, 'ANALYSIS', 3600000, clock_timestamp() - interval '2 hours', 'concurrent-issuer-b')
+     RETURNING id`,
+    [traderId],
+  );
+  assert.equal(queues.rows.length, 2);
+
+  const requests = queues.rows.map((queue, index) => ({
+    id: index === 0
+      ? "00000000-0000-4000-8000-000000000011"
+      : "00000000-0000-4000-8000-000000000012",
+    wallet,
+    queueEntryId: queue.id,
+    purchaseCostUsdG: 60n,
+    buybackAmountUsdG: 63n,
+    abcQuantityAtomic: 100n,
+    executionCostsUsdG: 0n,
+    ttlMs: 300_000,
+    analysisEvidence: { source: "concurrent-issuer-ci-fixture", request: index },
+  }));
+
+  // Both service calls begin together and use independent PostgreSQL clients.
+  // The trader FOR UPDATE lock must serialize the rolling-cap read + quote insert.
+  const outcomes = await Promise.allSettled(
+    requests.map((request) => issuePersistentQuote(pool, request, policy)),
+  );
+  const fulfilled = outcomes.filter((outcome) => outcome.status === "fulfilled");
+  const rejected = outcomes.filter((outcome) => outcome.status === "rejected");
+  assert.equal(fulfilled.length, 1, "exactly one concurrent request should issue a quote");
+  assert.equal(rejected.length, 1, "the second request should fail the rolling wallet cap");
+  const rejection = rejected[0] as PromiseRejectedResult;
+  assert.match(String(rejection.reason), /Rolling 24-hour USDG wallet limit exceeded/);
+
+  const state = await pool.query<{
+    quote_count: string;
+    reservation_count: string;
+    reservation_ledger_count: string;
+    available: string;
+    committed: string;
+    quoted_queues: string;
+    analysis_queues: string;
+  }>(`SELECT
+      (SELECT count(*) FROM abc_private.quotes)::text AS quote_count,
+      (SELECT count(*) FROM abc_private.quote_reservations)::text AS reservation_count,
+      (SELECT count(*) FROM abc_private.treasury_ledger WHERE event_type = 'QUOTE_RESERVATION')::text AS reservation_ledger_count,
+      buyback_available_usdg::text AS available,
+      buyback_committed_usdg::text AS committed,
+      (SELECT count(*) FROM abc_private.queue_entries WHERE trader_id = $1 AND status = 'QUOTED')::text AS quoted_queues,
+      (SELECT count(*) FROM abc_private.queue_entries WHERE trader_id = $1 AND status = 'ANALYSIS')::text AS analysis_queues
+    FROM abc_private.treasury_state WHERE singleton = true`, [traderId]);
+
+  assert.deepEqual(state.rows[0], {
+    quote_count: "1",
+    reservation_count: "1",
+    reservation_ledger_count: "2",
+    available: "937",
+    committed: "63",
+    quoted_queues: "1",
+    analysis_queues: "1",
+  });
+});
+
 test.after(async () => {
   await pool.end();
 });
