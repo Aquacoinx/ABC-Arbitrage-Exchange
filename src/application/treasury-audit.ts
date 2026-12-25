@@ -5,10 +5,12 @@ interface AuditRow {
   buyback_available_usdg: string;
   buyback_committed_usdg: string;
   buyback_spent_usdg: string;
+  operations_retained_usdg: string;
   ledger_creator_fees: string;
   ledger_buyback_available: string;
   ledger_buyback_committed: string;
   ledger_buyback_spent: string;
+  ledger_operations_retained: string;
   receipt_total: string;
   active_reservation_total: string;
   consumed_reservation_total: string;
@@ -21,11 +23,13 @@ export interface TreasuryReconciliation {
   buybackAvailableUsdG: bigint;
   buybackCommittedUsdG: bigint;
   buybackSpentUsdG: bigint;
+  operationsRetainedUsdG: bigint;
   ledger: {
     creatorFeesReceivedUsdG: bigint;
     buybackAvailableUsdG: bigint;
     buybackCommittedUsdG: bigint;
     buybackSpentUsdG: bigint;
+    operationsRetainedUsdG: bigint;
   };
   receiptTotalUsdG: bigint;
   activeReservationTotalUsdG: bigint;
@@ -59,10 +63,12 @@ export async function readTreasuryReconciliation(pool: SqlPool): Promise<Treasur
          t.buyback_available_usdg::text,
          t.buyback_committed_usdg::text,
          t.buyback_spent_usdg::text,
+         t.operations_retained_usdg::text,
          COALESCE((SELECT sum(delta_usdg_atomic) FROM abc_private.treasury_ledger WHERE account = 'CREATOR_FEES_RECEIVED'), 0)::text AS ledger_creator_fees,
          COALESCE((SELECT sum(delta_usdg_atomic) FROM abc_private.treasury_ledger WHERE account = 'BUYBACK_AVAILABLE'), 0)::text AS ledger_buyback_available,
          COALESCE((SELECT sum(delta_usdg_atomic) FROM abc_private.treasury_ledger WHERE account = 'BUYBACK_COMMITTED'), 0)::text AS ledger_buyback_committed,
          COALESCE((SELECT sum(delta_usdg_atomic) FROM abc_private.treasury_ledger WHERE account = 'BUYBACK_SPENT'), 0)::text AS ledger_buyback_spent,
+         COALESCE((SELECT sum(delta_usdg_atomic) FROM abc_private.treasury_ledger WHERE account = 'OPERATIONS_RETAINED'), 0)::text AS ledger_operations_retained,
          COALESCE((SELECT sum(amount_usdg_atomic) FROM abc_private.creator_fee_receipts), 0)::text AS receipt_total,
          COALESCE((SELECT sum(amount_usdg_atomic) FROM abc_private.quote_reservations WHERE status = 'ACTIVE'), 0)::text AS active_reservation_total,
          COALESCE((SELECT sum(amount_usdg_atomic) FROM abc_private.quote_reservations WHERE status = 'CONSUMED'), 0)::text AS consumed_reservation_total,
@@ -87,11 +93,13 @@ export async function readTreasuryReconciliation(pool: SqlPool): Promise<Treasur
     const buybackAvailableUsdG = amount(row.buyback_available_usdg);
     const buybackCommittedUsdG = amount(row.buyback_committed_usdg);
     const buybackSpentUsdG = amount(row.buyback_spent_usdg);
+    const operationsRetainedUsdG = amount(row.operations_retained_usdg);
     const ledger = {
       creatorFeesReceivedUsdG: amount(row.ledger_creator_fees),
       buybackAvailableUsdG: amount(row.ledger_buyback_available),
       buybackCommittedUsdG: amount(row.ledger_buyback_committed),
       buybackSpentUsdG: amount(row.ledger_buyback_spent),
+      operationsRetainedUsdG: amount(row.ledger_operations_retained),
     };
     const receiptTotalUsdG = amount(row.receipt_total);
     const activeReservationTotalUsdG = amount(row.active_reservation_total);
@@ -105,12 +113,13 @@ export async function readTreasuryReconciliation(pool: SqlPool): Promise<Treasur
       committedMatchesLedger: buybackCommittedUsdG === ledger.buybackCommittedUsdG,
       committedMatchesActiveReservations: buybackCommittedUsdG === activeReservationTotalUsdG,
       spentMatchesLedger: buybackSpentUsdG === ledger.buybackSpentUsdG,
+      operationsRetainedMatchesLedger: operationsRetainedUsdG === ledger.operationsRetainedUsdG,
       spentMatchesConsumedReservations: buybackSpentUsdG === consumedReservationTotalUsdG,
       noExpiredActiveReservations: expiredActiveReservations === 0,
       quoteReservationStatesMatch: quoteReservationStateMismatches === 0,
     };
     return {
-      creatorFeesReceivedUsdG, buybackAvailableUsdG, buybackCommittedUsdG, buybackSpentUsdG,
+      creatorFeesReceivedUsdG, buybackAvailableUsdG, buybackCommittedUsdG, buybackSpentUsdG, operationsRetainedUsdG,
       ledger, receiptTotalUsdG, activeReservationTotalUsdG, consumedReservationTotalUsdG,
       expiredActiveReservations, quoteReservationStateMismatches, checks,
       reconciled: Object.values(checks).every(Boolean),
