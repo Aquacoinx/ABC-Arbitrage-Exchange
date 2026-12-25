@@ -1,4 +1,5 @@
 name: ABC CI
+# Includes the referral schema migration in the isolated PostgreSQL suite.
 on:
   push:
     branches: ["main", "build/**"]
