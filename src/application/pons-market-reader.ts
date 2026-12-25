@@ -46,7 +46,7 @@ export function loadPonsMarketConfiguration(
     quoteAssetDecimals,
   ];
   if (required.some((value) => !value?.trim())) return null;
-  if (![chainId, tokenDecimals, quoteAssetDecimals].every((value) => /^\\d+$/.test(value!))) return null;
+  if (![chainId, tokenDecimals, quoteAssetDecimals].every((value) => /^\d+$/.test(value!))) return null;
   const parsedChainId = Number(chainId);
   const parsedTokenDecimals = Number(tokenDecimals);
   const parsedQuoteDecimals = Number(quoteAssetDecimals);
