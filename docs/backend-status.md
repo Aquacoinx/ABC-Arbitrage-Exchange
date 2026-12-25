@@ -21,3 +21,8 @@
 - Operational monitoring and independent review.
 
 All pending integration work remains pre-launch and read-only. There is no signing, broadcasting, or financial execution path.
+
+
+## Verification note
+
+The market, risk, and settlement additions are on main. Their CI run must pass before these modules are considered verified.
