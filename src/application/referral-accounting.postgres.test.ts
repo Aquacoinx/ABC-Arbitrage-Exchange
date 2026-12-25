@@ -35,6 +35,17 @@ test("referral accrual is idempotent and withdrawals wait for operations funds a
     "INSERT INTO abc_private.traders(wallet_address,referred_by_trader_id) VALUES($1,$2) RETURNING id",
     ["0x0000000000000000000000000000000000000a02", referrer.rows[0]!.id],
   );
+
+  // The database itself must reject self-referral, even if an API guard is bypassed.
+  await assert.rejects(
+    pool.query("UPDATE abc_private.traders SET referred_by_trader_id=id WHERE id=$1", [referrer.rows[0]!.id]),
+    (error: unknown) => (error as { code?: string }).code === "23514",
+  );
+  await pool.query("UPDATE abc_private.traders SET referral_code='ABCDEF1234567890' WHERE id=$1", [referrer.rows[0]!.id]);
+  await assert.rejects(
+    pool.query("UPDATE abc_private.traders SET referral_code='ABCDEF1234567890' WHERE id=$1", [trader.rows[0]!.id]),
+    (error: unknown) => (error as { code?: string }).code === "23505",
+  );
   const queue = await pool.query<{ id: string }>(
     `INSERT INTO abc_private.queue_entries
       (trader_id,status,waiting_period_ms,waiting_started_at,idempotency_key)
