@@ -34,7 +34,7 @@
 }
 
 
-.queue-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:15px}.queue-actions .btn{min-width:170px}.queue-details{margin-top:12px;padding:10px 12px;border:1px solid #30485b;border-radius:10px;background:#101f2e;color:#c8d8e8;font-size:11px;line-height:1.7}.queue-details[hidden]{display:none}.queue-feedback{margin-top:10px;min-height:18px}.queue-feedback[data-state=error]{color:var(--red)}.queue-feedback[data-state=success]{color:var(--mint)}#join-queue:disabled{opacity:.5;cursor:not-allowed;transform:none}
+.referral-card{grid-column:1/-1}.referral-code-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;border:1px solid #30485b;border-radius:11px;background:#0b1522;margin:14px 0}.referral-code-row strong{font:700 15px ui-monospace,monospace;letter-spacing:1px;color:var(--mint);overflow-wrap:anywhere}.referral-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:14px 0}.referral-stats>div{padding:12px;border:1px solid #263b50;border-radius:11px;background:#101f2e}.referral-stats span{display:block;color:var(--muted);font-size:10px}.referral-stats b{display:block;margin-top:5px;font:700 16px Manrope}@media(max-width:620px){.referral-stats{grid-template-columns:repeat(2,1fr)}}\n.queue-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:15px}.queue-actions .btn{min-width:170px}.queue-details{margin-top:12px;padding:10px 12px;border:1px solid #30485b;border-radius:10px;background:#101f2e;color:#c8d8e8;font-size:11px;line-height:1.7}.queue-details[hidden]{display:none}.queue-feedback{margin-top:10px;min-height:18px}.queue-feedback[data-state=error]{color:var(--red)}.queue-feedback[data-state=success]{color:var(--mint)}#join-queue:disabled{opacity:.5;cursor:not-allowed;transform:none}
 </style>
 </head>
 <body>
@@ -419,7 +419,69 @@ async function joinQueue() {
     syncQueueButton();
   }
 }
-$("join-queue").addEventListener("click", joinQueue);
+$("join-queue").addEventListener("click", joinQueue);\n
+function referralFeedback(message, state = "info") {
+  const node = $("referral-feedback"); node.textContent = message; node.dataset.state = state;
+}
+function usdG(atomic) {
+  const value = BigInt(atomic || "0");
+  const whole = value / 1000000n;
+  const fraction = (value % 1000000n).toString().padStart(6, "0").replace(/0+$/, "");
+  return whole.toString() + (fraction ? "." + fraction : "");
+}
+async function loadReferrals() {
+  try {
+    const { data, error } = await supabase.auth.getSession();
+    if (error || !data.session?.access_token) throw new Error("Sign in again to view referrals.");
+    const response = await fetch("/api/participant/referrals", {
+      headers: { authorization: "Bearer " + data.session.access_token }, cache: "no-store"
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(body.error || "REFERRAL_SUMMARY_UNAVAILABLE");
+    $("referral-code").textContent = body.referralCode || "Code assigned after enrollment";
+    $("copy-referral").disabled = !body.referralCode;
+    $("referral-count").textContent = body.referredParticipants;
+    $("eligible-referrals").textContent = body.eligibleReferrals;
+    $("referral-accrued").textContent = usdG(body.accruedUsdGAtomic);
+    $("referral-balance").textContent = usdG(body.pendingBalanceUsdGAtomic);
+    const eligible = body.withdrawalEligible;
+    $("request-referral-withdrawal").disabled = !eligible || !body.operationsFundsSufficient;
+    const latest = body.latestWithdrawal;
+    $("referral-withdrawal-state").textContent = eligible
+      ? (body.operationsFundsSufficient ? "Eligible for a $10+ withdrawal request. Funds will be reserved for manual payout review." : "Minimum reached. Waiting for sufficient operations allocation.")
+      : "Not yet eligible. Your balance carries forward until it reaches $10 USDG."
+        + (latest ? " Latest request: " + latest.status + " (" + usdG(latest.amountUsdGAtomic) + " USDG)." : "");
+    referralFeedback("Referral information updated.", "success");
+  } catch (error) {
+    referralFeedback(error instanceof Error ? error.message : "Referral information unavailable.", "error");
+  }
+}
+$("refresh-referrals").addEventListener("click", loadReferrals);
+$("copy-referral").addEventListener("click", async () => {
+  const code = $("referral-code").textContent;
+  if (!code || code.startsWith("Code assigned")) return;
+  const link = window.location.origin + "/?ref=" + encodeURIComponent(code);
+  try { await navigator.clipboard.writeText(link); referralFeedback("Referral link copied.", "success"); }
+  catch { referralFeedback(link, "info"); }
+});
+$("request-referral-withdrawal").addEventListener("click", async () => {
+  const button = $("request-referral-withdrawal"); button.disabled = true;
+  try {
+    const { data, error } = await supabase.auth.getSession();
+    if (error || !data.session?.access_token) throw new Error("Sign in again to request a withdrawal.");
+    const response = await fetch("/api/participant/referrals", {
+      method: "POST",
+      headers: { authorization: "Bearer " + data.session.access_token, "idempotency-key": "abc-referral-withdrawal-" + crypto.randomUUID() },
+      cache: "no-store"
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(body.error || "REFERRAL_WITHDRAWAL_REQUEST_REJECTED");
+    referralFeedback("Request recorded: " + body.status + ". No transfer has been initiated.", "success");
+    await loadReferrals();
+  } catch (error) { referralFeedback(error instanceof Error ? error.message : "Withdrawal request failed.", "error"); }
+  finally { button.disabled = false; }
+});
+
 
 function renderAuthenticated(user, address) {
   $("session").style.display = "block";
@@ -433,7 +495,7 @@ function renderAuthenticated(user, address) {
   $("dash-address").textContent = address ? compact(address) : "Authenticated EVM wallet";
   $("dashboard").scrollIntoView({ behavior: "smooth", block: "start" });
   setStatus("Your wallet has authenticated successfully.", "success");
-  void loadQueueStatus();
+  void loadQueueStatus();\n  void loadReferrals();
 }
 async function restoreSession() {
   const { data } = await supabase.auth.getSession();
