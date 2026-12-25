@@ -43,6 +43,7 @@ export interface TreasuryReconciliation {
     committedMatchesLedger: boolean;
     committedMatchesActiveReservations: boolean;
     spentMatchesLedger: boolean;
+    operationsRetainedMatchesLedger: boolean;
     spentMatchesConsumedReservations: boolean;
     noExpiredActiveReservations: boolean;
     quoteReservationStatesMatch: boolean;
