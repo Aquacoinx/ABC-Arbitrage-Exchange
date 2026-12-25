@@ -385,9 +385,14 @@ async function joinQueue() {
         PARTICIPANT_ACCOUNT_NOT_ACTIVE: "Your participant account is not active. Please contact programme support.",
         AUTHENTICATED_ACCOUNT_ALREADY_LINKED_TO_ANOTHER_WALLET: "This account is already linked to a different wallet.",
         WALLET_ALREADY_LINKED_TO_ANOTHER_ACCOUNT: "This wallet is already linked to another account.",
-        QUEUE_ENROLLMENT_TEMPORARILY_UNAVAILABLE: "Queue enrollment is temporarily unavailable. Your request has not been confirmed."
+        QUEUE_ENROLLMENT_TEMPORARILY_UNAVAILABLE: "Queue enrollment could not be confirmed. Refresh queue status before trying again.",
+        PARTICIPANT_REGISTRATION_TEMPORARILY_UNAVAILABLE: "Your participant account could not be provisioned. Please retry after the service issue is resolved.",
+        PARTICIPANT_SERVICE_TEMPORARILY_UNAVAILABLE: "The participant service is temporarily unavailable. Please retry shortly.",
+        PARTICIPANT_IDENTITY_CONFLICT: "This participant identity conflicts with an existing record. Please contact programme support."
       };
-      throw new Error(messages[result.error] || "Queue enrollment could not be completed. Please try again.");
+      const safeCode = typeof result.error === "string" && /^[A-Z0-9_]{1,80}$/.test(result.error)
+        ? " (" + result.error + ")" : "";
+      throw new Error(messages[result.error] || "Queue enrollment could not be completed" + safeCode + ". Please try again.");
     }
     if (!result.registered || !result.queue?.status) {
       throw new Error("The service did not confirm queue enrollment. Please refresh and try again.");
