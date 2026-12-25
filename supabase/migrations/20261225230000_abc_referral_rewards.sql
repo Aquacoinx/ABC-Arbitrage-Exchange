@@ -78,5 +78,15 @@ alter table abc_private.referral_rewards enable row level security;
 alter table abc_private.referral_withdrawals enable row level security;
 alter table abc_private.referral_ledger enable row level security;
 revoke all on table abc_private.referral_rewards,
-  abc_private.referral_withdrawals, abc_private.referral_ledger
-  from public, anon, authenticated;
+  abc_private.referral_withdrawals, abc_private.referral_ledger from public;
+
+do $
+begin
+  if exists (select 1 from pg_roles where rolname = 'anon') then
+    execute 'revoke all on table abc_private.referral_rewards, abc_private.referral_withdrawals, abc_private.referral_ledger from anon';
+  end if;
+  if exists (select 1 from pg_roles where rolname = 'authenticated') then
+    execute 'revoke all on table abc_private.referral_rewards, abc_private.referral_withdrawals, abc_private.referral_ledger from authenticated';
+  end if;
+end
+$;
