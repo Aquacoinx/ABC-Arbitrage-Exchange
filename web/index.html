@@ -18,7 +18,7 @@ a{color:inherit;text-decoration:none}button,input{font:inherit}.shell{width:min(
 <body>
 <header class="shell topbar">
   <a class="brand" href="#" aria-label="ABC home"><span class="brand-mark">A</span><span>ABC<small>PARTICIPANT PORTAL</small></span></a>
-  <div class="top-right"><span class="network"><i class="network-dot"></i> Robinhood Chain · EVM</span><a class="signin-link" href="#access">Participant access&nbsp; ↗</a></div>
+  <div class="top-right"><span class="network"><i class="network-dot"></i> Robinhood Chain · EVM</span><span class="network" aria-label="Programme partners">ABC · PonsFamily · ETH</span><a class="signin-link" href="#access">Participant access&nbsp; ↗</a></div>
 </header>
 <main class="shell">
   <section class="hero">
@@ -60,10 +60,11 @@ a{color:inherit;text-decoration:none}button,input{font:inherit}.shell{width:min(
             <button class="wallet-signout" id="wallet-signout" type="button">Sign out</button>
           </div>
         </div>
-        <div class="metric-row">
-          <div class="metric"><div class="k">Queue position</div><div class="v">—</div><div class="hint">Shown after sign-in</div></div>
-          <div class="metric"><div class="k">Estimated wait</div><div class="v">—</div><div class="hint">Only when evidence exists</div></div>
+        <div class="metric-row" aria-label="Illustrative dashboard preview">
+          <div class="metric"><div class="k">Queue position · SAMPLE</div><div class="v">#04</div><div class="hint">Illustrative only · not a live position</div></div>
+          <div class="metric"><div class="k">Estimated wait · SAMPLE</div><div class="v">~2h</div><div class="hint">Example estimate · not a promise</div></div>
         </div>
+        <p class="panel-copy" style="margin-top:12px;color:var(--gold)">Preview data only. No real participant, balance, quote, treasury reserve or market value is shown.</p>
       </article>
       <article class="panel">
         <div class="panel-label">How participation progresses</div><h3>One clear step at a time</h3><p class="panel-copy">A simple view of the participant journey.</p>
