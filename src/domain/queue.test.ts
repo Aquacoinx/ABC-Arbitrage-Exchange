@@ -22,3 +22,26 @@ test("analysis cannot start when a stored waiting period is outside policy",()=>
  const invalid={...entries[0]!,waitingPeriodMs:0};
  assert.equal(canStartAnalysis(invalid,Number.MAX_SAFE_INTEGER),false);
 });
+
+import { estimateParticipantWait } from "./queue.js";
+
+test("queued participants do not appear to have started their mandatory wait", () => {
+ const e = estimateParticipantWait("QUEUED", 1, 2, MIN_TRADE_WAITING_PERIOD_MS, null, 10_000);
+ assert.equal(e.estimatedQueueDelayMs, 1_800_000);
+ assert.equal(e.estimatedWaitMs, 5_400_000);
+ assert.equal(e.waitingTimeRemainingMs, null);
+});
+
+test("waiting participants see only the actual mandatory wait remaining", () => {
+ const e = estimateParticipantWait("WAITING", 0, 2, MIN_TRADE_WAITING_PERIOD_MS, 1_000, 601_000);
+ assert.equal(e.estimatedQueueDelayMs, 0);
+ assert.equal(e.estimatedWaitMs, 0);
+ assert.equal(e.waitingTimeRemainingMs, 0);
+});
+
+test("queued wait remains unavailable when there is no completed-cycle throughput history", () => {
+ const e = estimateParticipantWait("QUEUED", 0, 0, MIN_TRADE_WAITING_PERIOD_MS, null, 10_000);
+ assert.equal(e.estimatedWaitMs, null);
+ assert.equal(e.estimatedQueueDelayMs, null);
+ assert.equal(e.waitingTimeRemainingMs, null);
+});
