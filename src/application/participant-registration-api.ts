@@ -153,17 +153,26 @@ export function createParticipantRegistrationHandler(
       if (referralsEnabled) {
         for (let attempt = 0; attempt < 5; attempt += 1) {
           const code = newReferralCode();
+          await client.query("SAVEPOINT referral_code_attempt");
           try {
             const saved = await client.query<{ referral_code: string }>(
               "UPDATE abc_private.traders SET referral_code=$2 WHERE id=$1 AND referral_code IS NULL RETURNING referral_code",
               [trader.id, code],
             );
-            if (saved.rows[0]) { generatedReferralCode = saved.rows[0].referral_code; break; }
+            if (saved.rows[0]) {
+              generatedReferralCode = saved.rows[0].referral_code;
+              await client.query("RELEASE SAVEPOINT referral_code_attempt");
+              break;
+            }
             const existing = await client.query<{ referral_code: string | null }>(
               "SELECT referral_code FROM abc_private.traders WHERE id=$1", [trader.id],
             );
-            if (existing.rows[0]?.referral_code) { generatedReferralCode = existing.rows[0].referral_code; break; }
+            if (existing.rows[0]?.referral_code) generatedReferralCode = existing.rows[0].referral_code;
+            await client.query("RELEASE SAVEPOINT referral_code_attempt");
+            if (generatedReferralCode) break;
           } catch (error) {
+            await client.query("ROLLBACK TO SAVEPOINT referral_code_attempt");
+            await client.query("RELEASE SAVEPOINT referral_code_attempt");
             if ((error as { code?: string }).code !== "23505" || attempt === 4) throw error;
           }
         }
