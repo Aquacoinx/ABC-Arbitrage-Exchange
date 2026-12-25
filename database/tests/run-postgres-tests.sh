@@ -25,8 +25,8 @@ SET creator_fees_received_usdg = 0,
 WHERE singleton = true;
 SQL
 
-# Two concurrent 800-unit reservations against 1,000 units:
-# exactly one must succeed; the conditional UPDATE serializes on the row lock.
+# Two concurrent treasury reservations against 1,000 units:
+# exactly one 800-unit reservation must succeed.
 reserve_sql="UPDATE abc_private.treasury_state
 SET buyback_available_usdg = buyback_available_usdg - 800,
     buyback_committed_usdg = buyback_committed_usdg + 800,
@@ -40,9 +40,78 @@ pid_b=$!
 wait "$pid_a"
 wait "$pid_b"
 
-wallet_result=$("${PSQL[@]}" -Atc "SELECT count(*)::text || '|' || COALESCE(sum(q.purchase_cost_usdg_atomic), 0)::text FROM abc_private.quotes q JOIN abc_private.traders t ON t.id = q.trader_id WHERE t.wallet_address = '0x0000000000000000000000000000000000000001';")
+treasury_result=$("${PSQL[@]}" -Atc "SELECT buyback_available_usdg::text || '|' || buyback_committed_usdg::text FROM abc_private.treasury_state WHERE singleton = true;")
+if [[ "$treasury_result" != "200|800" ]]; then
+  echo "Treasury concurrency failed: expected 200|800, got $treasury_result"
+  exit 1
+fi
+
+# Submit one finalized on-chain receipt concurrently twice. The unique
+# chain/tx/log identity plus INSERT ... RETURNING makes treasury credit single-apply.
+receipt_sql="WITH inserted AS (
+  INSERT INTO abc_private.creator_fee_receipts
+    (chain_id, transaction_hash, log_index, recipient_wallet, fee_bps,
+     gross_trade_usdg_atomic, amount_usdg_atomic,
+     eligible_abc_trade, finalized, block_number)
+  VALUES ('4663', '0xabc-ci-duplicate-receipt', 7, '0xabcprojectwallet',
+          300, 10000, 300, true, true, 12345)
+  ON CONFLICT (chain_id, transaction_hash, log_index) DO NOTHING
+  RETURNING amount_usdg_atomic
+), applied AS (
+  UPDATE abc_private.treasury_state t
+  SET creator_fees_received_usdg = t.creator_fees_received_usdg + i.amount_usdg_atomic,
+      buyback_available_usdg = t.buyback_available_usdg + i.amount_usdg_atomic,
+      updated_at = now()
+  FROM inserted i
+  WHERE t.singleton = true
+  RETURNING 1
+)
+SELECT count(*) FROM applied;"
+"${PSQL[@]}" -Atc "$receipt_sql" > /tmp/abc-receipt-a.out &
+pid_a=$!
+"${PSQL[@]}" -Atc "$receipt_sql" > /tmp/abc-receipt-b.out &
+pid_b=$!
+wait "$pid_a"
+wait "$pid_b"
+
+receipt_result=$("${PSQL[@]}" -Atc "SELECT (SELECT count(*) FROM abc_private.creator_fee_receipts WHERE chain_id='4663' AND transaction_hash='0xabc-ci-duplicate-receipt' AND log_index=7)::text || '|' || creator_fees_received_usdg::text || '|' || buyback_available_usdg::text || '|' || buyback_committed_usdg::text FROM abc_private.treasury_state WHERE singleton=true;")
+if [[ "$receipt_result" != "1|300|500|800" ]]; then
+  echo "Duplicate receipt idempotency failed: expected 1|300|500|800, got $receipt_result"
+  exit 1
+fi
+
+# Two concurrent quote requests for one wallet: each requests 60 against a
+# configurable 100-unit rolling cap. Only one may insert a quote.
+wallet='0x0000000000000000000000000000000000000001'
+"${PSQL[@]}" <<'SQL'
+INSERT INTO abc_private.traders(wallet_address)
+VALUES ('0x0000000000000000000000000000000000000001');
+INSERT INTO abc_private.queue_entries(trader_id, waiting_period_ms, idempotency_key)
+SELECT id, 3600000, 'wallet-limit-ci-entry'
+FROM abc_private.traders
+WHERE wallet_address = '0x0000000000000000000000000000000000000001';
+SQL
+
+wallet_sql="database/tests/reserve-wallet-quote.sql"
+"${PSQL[@]}" -At -v wallet="$wallet" -v amount=60 -v wallet_limit=100 -f "$wallet_sql" > /tmp/abc-wallet-a.out &
+pid_a=$!
+"${PSQL[@]}" -At -v wallet="$wallet" -v amount=60 -v wallet_limit=100 -f "$wallet_sql" > /tmp/abc-wallet-b.out &
+pid_b=$!
+wait "$pid_a"
+wait "$pid_b"
+
+accepted=$(cat /tmp/abc-wallet-a.out /tmp/abc-wallet-b.out | grep -c '^t' || true)
+rejected=$(cat /tmp/abc-wallet-a.out /tmp/abc-wallet-b.out | grep -c '^f' || true)
+if [[ "$accepted" -ne 1 || "$rejected" -ne 1 ]]; then
+  echo "Wallet cap concurrency failed: expected accepted=1 rejected=1, got accepted=$accepted rejected=$rejected"
+  cat /tmp/abc-wallet-a.out /tmp/abc-wallet-b.out
+  exit 1
+fi
+
+wallet_result=$("${PSQL[@]}" -Atc "SELECT count(*)::text || '|' || COALESCE(sum(q.purchase_cost_usdg_atomic), 0)::text FROM abc_private.quotes q JOIN abc_private.traders t ON t.id = q.trader_id WHERE t.wallet_address = '$wallet';")
 if [[ "$wallet_result" != "1|60" ]]; then
   echo "Wallet cap concurrency failed: expected one quote and 60 units reserved, got $wallet_result"
   exit 1
 fi
+
 echo "PostgreSQL schema, treasury concurrency, duplicate receipt, and wallet-cap concurrency tests passed."
