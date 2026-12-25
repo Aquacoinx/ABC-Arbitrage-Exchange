@@ -1,28 +1,26 @@
-# Backend implementation status
+# ABC backend status
 
-## Implemented as deterministic domain logic
+## Implemented in the isolated build branch
 
-- Verified USDG creator-fee receipt validation (300 bps, ABC project recipient).
-- Treasury receipt accounting, reserve allocation, and buyback commitment caps.
-- Net-return calculation after execution costs and quote expiry.
-- PonsFamily market evidence validation: configured identity, freshness, exact-size quote fields, price impact, and depth.
-- Treasury-backed buyback risk assessment and minimum safety reserve.
-- Trader queue state transitions.
-- Settlement evidence validation and duplicate-settlement guard.
+- Integer-only USDG and ABC atomic amount handling; no assumed token decimals.
+- 300 bps creator-fee calculation for eligible ABC market trades.
+- Creator-fee treasury receipt accounting, explicit reserve allocations, committed buyback reservations and release.
+- Net USDG return and basis-point calculations after execution costs, with quote expiry.
+- FIFO queue position, waiting-period enforcement, throughput-based wait estimates and queue summaries.
+- PonsFamily market evidence gates for configured token/pool identity, freshness, quote expiry, minimum output, depth and price impact.
+- Treasury-backed quote issuance: refuses unfunded requests and reserves USDG before issuing an expiring quote.
+- Market statistics from supplied observations: price movement, liquidity, executable depth and volume.
+- Completed-cycle performance: average net return, positive-cycle rate and settlement time.
+- Settlement evidence validation and duplicate-trade guard.
 
-## Still pending
+## Not implemented yet
 
-- Persistent database schema and migrations.
-- Authenticated trader and administrator APIs.
-- PonsFamily and Robinhood Chain read-only adapters.
-- On-chain fee receipt ingestion and reconciliation.
-- Quote source integration and live pool mechanics.
-- Durable idempotency/locking for concurrent queue and settlement workers.
-- Operational monitoring and independent review.
+- Persistent database schema/migrations and transaction-safe locking.
+- Wallet authentication, trader registration, queue API and admin authorization.
+- PonsFamily/Robinhood Chain read-only adapters and authoritative on-chain receipt ingestion.
+- Durable quote reservation expiry/release worker and idempotent settlement ledger.
+- Independent end-to-end integration tests against provider fixtures.
 
-All pending integration work remains pre-launch and read-only. There is no signing, broadcasting, or financial execution path.
+Token address, pool address, decimals and launch-dependent identifiers remain unset until ABC is deployed. Market statistics require actual PonsFamily observations; no synthetic volume or price is treated as live evidence.
 
-
-## Verification note
-
-The market, risk, and settlement additions are on main. Their CI run must pass before these modules are considered verified.
+All functionality is pre-launch and simulation/read-only. No signing, broadcasting, transfers, payouts, buybacks or production deployment are enabled.
