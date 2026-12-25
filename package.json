@@ -7,7 +7,7 @@
     "check": "npm run typecheck && npm test",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test src/domain/*.test.ts $(find src/application -maxdepth 1 -name '*.test.ts' ! -name '*.postgres.test.ts' -print)",
-    "test:postgres": "tsx --test src/application/*.postgres.test.ts",
+    "test:postgres": "tsx --test --test-concurrency=1 src/application/*.postgres.test.ts",
     "start": "tsx src/server.ts"
   },
   "devDependencies": {
