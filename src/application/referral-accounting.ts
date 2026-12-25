@@ -11,6 +11,7 @@ interface ReferralSettlementRow {
   finalized: boolean;
   quote_status: string;
   project_paid_usdg_atomic: string;
+  buyback_amount_usdg_atomic: string;
   purchase_cost_usdg_atomic: string;
   execution_costs_usdg_atomic: string;
 }
@@ -40,6 +41,7 @@ export async function accrueReferralReward(pool: SqlPool, settlementId: string):
               t.referred_by_trader_id AS referrer_trader_id,
               s.finalized, q.status AS quote_status,
               s.project_paid_usdg_atomic::text,
+              q.buyback_amount_usdg_atomic::text,
               q.purchase_cost_usdg_atomic::text,
               q.execution_costs_usdg_atomic::text
          FROM abc_private.settlements s
@@ -56,6 +58,9 @@ export async function accrueReferralReward(pool: SqlPool, settlementId: string):
     if (!settlement.referrer_trader_id || settlement.referrer_trader_id === settlement.trader_id) {
       await client.query("COMMIT"); open = false;
       return { accrued: false, rewardId: null, rewardUsdGAtomic: 0n };
+    }
+    if (BigInt(settlement.project_paid_usdg_atomic) !== BigInt(settlement.buyback_amount_usdg_atomic)) {
+      throw new Error("Finalized settlement amount does not match the immutable quote");
     }
     const realized = BigInt(settlement.project_paid_usdg_atomic) -
       BigInt(settlement.purchase_cost_usdg_atomic) -
@@ -195,9 +200,12 @@ export async function reservePendingReferralWithdrawal(
     );
     const row = w.rows[0];
     if (!row) throw new Error("Referral withdrawal not found");
-    if (row.status !== "PENDING_FUNDS") {
+    if (row.status === "RESERVED_FOR_MANUAL_PAYOUT") {
       await client.query("COMMIT"); open = false;
-      return row.status as "PENDING_FUNDS" | "RESERVED_FOR_MANUAL_PAYOUT";
+      return "RESERVED_FOR_MANUAL_PAYOUT";
+    }
+    if (row.status !== "PENDING_FUNDS") {
+      throw new Error("Referral withdrawal is not pending funds");
     }
     const treasury = await client.query<{ operations: string }>(
       "SELECT operations_retained_usdg::text AS operations FROM abc_private.treasury_state WHERE singleton=true FOR UPDATE",
