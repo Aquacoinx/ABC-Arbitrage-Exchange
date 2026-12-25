@@ -127,6 +127,21 @@
  <div class="dash-grid">
   <article class="dash-card"><div class="eyebrow">Queue status</div><h3 id="welcome-name">Welcome</h3><p>Your authenticated account is linked to your private participant workspace. Join the queue to begin the review process.</p><div class="queue-empty" id="queue-panel"><b id="queue-heading">Not enrolled yet</b><span id="queue-description">Complete your profile, then join the queue. A one-hour waiting period applies after queue processing starts.</span><div class="queue-state"><i></i><span id="queue-state-text">Ready to join</span></div><div class="queue-details" id="queue-details" hidden></div><div class="queue-actions"><button class="btn btn-main" id="join-queue" type="button" disabled>Complete profile to join</button></div><div class="status queue-feedback" id="queue-feedback" role="status" aria-live="polite"></div></div></article>
   <article class="dash-card"><div class="eyebrow">Account security</div><h3>Wallet verified</h3><p id="dash-address">Your wallet session is active.</p><div class="privacy">Your session is private. Treasury reserves, internal operating balances and other participants' information are never displayed here.</div></article>
+ <article class="dash-card referral-card" id="referral-panel">
+  <div class="eyebrow">Participant referrals</div><h3>Your referral programme</h3>
+  <p>Share your personal link. Rewards are recorded only after a referred participant completes a verified profitable settlement.</p>
+  <div class="referral-code-row"><strong id="referral-code">Loading…</strong><button class="small-btn" id="copy-referral" type="button" disabled>Copy link</button></div>
+  <div class="referral-stats">
+   <div><span>Referred participants</span><b id="referral-count">—</b></div>
+   <div><span>Eligible referrals</span><b id="eligible-referrals">—</b></div>
+   <div><span>Total accrued (USDG)</span><b id="referral-accrued">—</b></div>
+   <div><span>Pending balance (USDG)</span><b id="referral-balance">—</b></div>
+  </div>
+  <div class="queue-details" id="referral-withdrawal-state">Withdrawal eligibility is being checked.</div>
+  <div class="queue-actions"><button class="btn btn-soft" id="request-referral-withdrawal" type="button" disabled>Request withdrawal (minimum $10)</button><button class="small-btn" id="refresh-referrals" type="button">Refresh</button></div>
+  <div class="status queue-feedback" id="referral-feedback" role="status" aria-live="polite"></div>
+  <div class="privacy">Referral rewards are funded only from the operations allocation. A request reserves funds for manual review; this page never sends a transfer. Minimum withdrawal: $10 USDG.</div>
+ </article>
  </div>
 </section>
 </main>

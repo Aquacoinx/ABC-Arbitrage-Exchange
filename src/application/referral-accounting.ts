@@ -126,8 +126,8 @@ export async function requestReferralWithdrawal(
     );
     if (!trader.rows[0]) throw new Error("Referrer not found");
     const existing = await client.query<WithdrawalRow>(
-      "SELECT id,amount_usdg_atomic::text,status FROM abc_private.referral_withdrawals WHERE idempotency_key=$1 FOR UPDATE",
-      [idempotencyKey],
+      "SELECT id,amount_usdg_atomic::text,status FROM abc_private.referral_withdrawals WHERE idempotency_key=$1 AND referrer_trader_id=$2 FOR UPDATE",
+      [idempotencyKey, referrerTraderId],
     );
     if (existing.rows[0]) {
       await client.query("COMMIT"); open = false;
