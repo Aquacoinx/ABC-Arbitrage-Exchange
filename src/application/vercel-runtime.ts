@@ -1,6 +1,7 @@
 import { Pool } from "pg";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createParticipantStatusHandler, createSupabaseAccessTokenVerifier } from "./participant-api.js";
+import { createParticipantReferralHandler } from "./referral-api.js";
 import {
   createParticipantRegistrationHandler,
   createSupabaseParticipantIdentityVerifier,
@@ -8,7 +9,8 @@ import {
 
 let pool: Pool | undefined;
 let registration: ReturnType<typeof createParticipantRegistrationHandler> | undefined;
-let status: ReturnType<typeof createParticipantStatusHandler> | undefined;\nlet referrals: ReturnType<typeof createParticipantReferralHandler> | undefined;
+let status: ReturnType<typeof createParticipantStatusHandler> | undefined;
+let referrals: ReturnType<typeof createParticipantReferralHandler> | undefined;
 
 function getHandlers() {
   const supabaseUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -27,7 +29,11 @@ function getHandlers() {
   if (!status) status = createParticipantStatusHandler(
     pool, createSupabaseAccessTokenVerifier(supabaseUrl, anonKey),
   );
-  if (!referrals) referrals = createParticipantReferralHandler(\n    pool, createSupabaseAccessTokenVerifier(supabaseUrl, anonKey),\n    process.env.ABC_REFERRALS_ENABLED === "true",\n  );\n  return { registration, status, referrals };
+  if (!referrals) referrals = createParticipantReferralHandler(
+    pool, createSupabaseAccessTokenVerifier(supabaseUrl, anonKey),
+    process.env.ABC_REFERRALS_ENABLED === "true",
+  );
+  return { registration, status, referrals };
 }
 
 async function toRequest(incoming: IncomingMessage): Promise<Request | Response> {
@@ -72,14 +78,22 @@ export async function handleVercelParticipantEndpoint(
 ): Promise<void> {
   try {
     const request = await toRequest(incoming);
+    const handlers = getHandlers();
     const response = request instanceof Response
       ? request
       : endpoint === "register"
-        ? await getHandlers().registration(request)
-        : endpoint === "status"\n          ? await getHandlers().status(request)\n          : await getHandlers().referrals(request);
+        ? await handlers.registration(request)
+        : endpoint === "status"
+          ? await handlers.status(request)
+          : await handlers.referrals(request);
     outgoing.writeHead(response.status, Object.fromEntries(response.headers.entries()));
     outgoing.end(Buffer.from(await response.arrayBuffer()));
-  } catch {
+  } catch (error) {
+    const failure = error as { code?: unknown; name?: unknown };
+    console.error("[abc-participant-runtime] endpoint-failed", {
+      code: typeof failure?.code === "string" ? failure.code : "UNCLASSIFIED",
+      name: typeof failure?.name === "string" ? failure.name : "Error",
+    });
     const body = JSON.stringify({ error: "PARTICIPANT_SERVICE_TEMPORARILY_UNAVAILABLE" });
     outgoing.writeHead(503, {
       "content-type": "application/json; charset=utf-8",

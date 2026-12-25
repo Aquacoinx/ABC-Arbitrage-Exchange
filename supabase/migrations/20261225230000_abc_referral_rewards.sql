@@ -72,4 +72,11 @@ create table if not exists abc_private.referral_ledger (
 create index if not exists referral_ledger_referrer_created
   on abc_private.referral_ledger(referrer_trader_id, created_at);
 
-revoke all on all tables in schema abc_private from public;
+-- Referral data is server-only. Explicitly remove client-role grants and add RLS
+-- as defense in depth; the application uses its private PostgreSQL connection.
+alter table abc_private.referral_rewards enable row level security;
+alter table abc_private.referral_withdrawals enable row level security;
+alter table abc_private.referral_ledger enable row level security;
+revoke all on table abc_private.referral_rewards,
+  abc_private.referral_withdrawals, abc_private.referral_ledger
+  from public, anon, authenticated;
