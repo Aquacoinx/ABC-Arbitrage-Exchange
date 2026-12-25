@@ -142,7 +142,12 @@ export function createParticipantRegistrationHandler(
       await client.query("COMMIT"); open = false;
     } catch (error) {
       if (open) { try { await client.query("ROLLBACK"); } catch { /* preserve failure */ } }
-      if ((error as { code?: string })?.code === "23505") {
+      const failure = error as { code?: unknown; name?: unknown };
+      console.error("[abc-participant-register] trader-provisioning-failed", {
+        code: typeof failure?.code === "string" ? failure.code : "UNCLASSIFIED",
+        name: typeof failure?.name === "string" ? failure.name : "Error",
+      });
+      if (failure?.code === "23505") {
         return json(409, { error: "PARTICIPANT_IDENTITY_CONFLICT" });
       }
       return json(503, { error: "PARTICIPANT_REGISTRATION_TEMPORARILY_UNAVAILABLE" });
@@ -201,6 +206,11 @@ export function createParticipantRegistrationHandler(
           });
         } catch { /* return the service-unavailable response below */ }
       }
+      const failure = error as { code?: unknown; name?: unknown };
+      console.error("[abc-participant-register] queue-enrollment-failed", {
+        code: typeof failure?.code === "string" ? failure.code : "UNCLASSIFIED",
+        name: typeof failure?.name === "string" ? failure.name : "Error",
+      });
       return json(503, { error: "QUEUE_ENROLLMENT_TEMPORARILY_UNAVAILABLE" });
     }
   };
