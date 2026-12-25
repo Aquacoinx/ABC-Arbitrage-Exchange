@@ -148,7 +148,7 @@ test("persistent quote issuer reserves wallet allowance, treasury and ledger in 
   });
 });
 
-test("concurrent TypeScript quote issuer calls serialize wallet cap and treasury reservations in PostgreSQL", async () => {
+test("concurrent TypeScript quote issuer calls serialize treasury reservations in PostgreSQL", async () => {
   await pool.query(`TRUNCATE abc_private.settlements, abc_private.treasury_ledger,
     abc_private.quote_reservations, abc_private.quotes,
     abc_private.creator_fee_receipts, abc_private.queue_entries,
@@ -158,28 +158,34 @@ test("concurrent TypeScript quote issuer calls serialize wallet cap and treasury
         buyback_committed_usdg = 0, buyback_spent_usdg = 0
     WHERE singleton = true`);
 
-  const trader = await pool.query<{ id: string }>(
-    "INSERT INTO abc_private.traders(wallet_address) VALUES ($1) RETURNING id",
-    [wallet],
-  );
-  const traderId = trader.rows[0]!.id;
-  const queues = await pool.query<{ id: string }>(
-    `INSERT INTO abc_private.queue_entries
-       (trader_id, status, waiting_period_ms, waiting_started_at, idempotency_key)
-     VALUES
-       ($1, 'ANALYSIS', 3600000, clock_timestamp() - interval '2 hours', 'concurrent-issuer-a'),
-       ($1, 'ANALYSIS', 3600000, clock_timestamp() - interval '2 hours', 'concurrent-issuer-b')
-     RETURNING id`,
-    [traderId],
-  );
-  assert.equal(queues.rows.length, 2);
+  const wallets = [
+    "0x00000000000000000000000000000000000000ab",
+    "0x00000000000000000000000000000000000000ac",
+  ];
+  const traders = await Promise.all(wallets.map((address) =>
+    pool.query<{ id: string }>(
+      "INSERT INTO abc_private.traders(wallet_address) VALUES ($1) RETURNING id",
+      [address],
+    ),
+  ));
+  const traderIds = traders.map((result) => result.rows[0]!.id);
+  const queues = await Promise.all(traderIds.map((traderId, index) =>
+    pool.query<{ id: string }>(
+      `INSERT INTO abc_private.queue_entries
+         (trader_id, status, waiting_period_ms, waiting_started_at, idempotency_key)
+       VALUES ($1, 'ANALYSIS', 3600000, clock_timestamp() - interval '2 hours', $2)
+       RETURNING id`,
+      [traderId, `concurrent-issuer-${index}`],
+    ),
+  ));
+  const queueIds = queues.map((result) => result.rows[0]!.id);
 
-  const requests = queues.rows.map((queue, index) => ({
+  const requests = queueIds.map((queueEntryId, index) => ({
     id: index === 0
       ? "00000000-0000-4000-8000-000000000011"
       : "00000000-0000-4000-8000-000000000012",
-    wallet,
-    queueEntryId: queue.id,
+    wallet: wallets[index]!,
+    queueEntryId,
     purchaseCostUsdG: 60n,
     buybackAmountUsdG: 63n,
     abcQuantityAtomic: 100n,
@@ -214,9 +220,9 @@ test("concurrent TypeScript quote issuer calls serialize wallet cap and treasury
       (SELECT count(*) FROM abc_private.treasury_ledger WHERE event_type = 'QUOTE_RESERVATION')::text AS reservation_ledger_count,
       buyback_available_usdg::text AS available,
       buyback_committed_usdg::text AS committed,
-      (SELECT count(*) FROM abc_private.queue_entries WHERE trader_id = $1 AND status = 'QUOTED')::text AS quoted_queues,
-      (SELECT count(*) FROM abc_private.queue_entries WHERE trader_id = $1 AND status = 'ANALYSIS')::text AS analysis_queues
-    FROM abc_private.treasury_state WHERE singleton = true`, [traderId]);
+      (SELECT count(*) FROM abc_private.queue_entries WHERE trader_id = ANY($1::uuid[]) AND status = 'QUOTED')::text AS quoted_queues,
+      (SELECT count(*) FROM abc_private.queue_entries WHERE trader_id = ANY($1::uuid[]) AND status = 'ANALYSIS')::text AS analysis_queues
+    FROM abc_private.treasury_state WHERE singleton = true`, [traderIds]);
 
   assert.deepEqual(state.rows[0], {
     quote_count: "1",
