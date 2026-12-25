@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  loadPonsMarketConfiguration,
   readValidatedPonsMarketEvidence,
   type ConfiguredMarketEvidence,
   type PonsMarketConfiguration,
@@ -85,4 +86,33 @@ test("fails closed for stale evidence or provider failure", async () => {
   };
   const unavailable = await readValidatedPonsMarketEvidence(broken, configuration, 100n, policy, 2_000);
   assert.equal(unavailable.ok, false);
+});
+
+test("loads only complete operator-supplied Pons configuration and never invents defaults", () => {
+  assert.equal(loadPonsMarketConfiguration({}), null);
+  const loaded = loadPonsMarketConfiguration({
+    ABC_PONS_CHAIN_ID: "4663",
+    ABC_PONS_PROTOCOL_VERSION: "operator-confirmed-v3",
+    ABC_PONS_POOL_TYPE: "operator-confirmed-hook-pool",
+    ABC_TOKEN_ADDRESS: configuration.tokenAddress,
+    ABC_PONS_POOL_ADDRESS: configuration.poolAddress,
+    ABC_USDG_TOKEN_ADDRESS: configuration.quoteAssetAddress,
+    ABC_TOKEN_DECIMALS: "18",
+    ABC_USDG_DECIMALS: "6",
+  });
+  assert.deepEqual(loaded, {
+    ...configuration,
+    protocolVersion: "operator-confirmed-v3",
+    poolType: "operator-confirmed-hook-pool",
+  });
+  assert.equal(loadPonsMarketConfiguration({
+    ABC_PONS_CHAIN_ID: "4663",
+    ABC_PONS_PROTOCOL_VERSION: "v3",
+    ABC_PONS_POOL_TYPE: "pool",
+    ABC_TOKEN_ADDRESS: configuration.tokenAddress,
+    ABC_PONS_POOL_ADDRESS: configuration.poolAddress,
+    ABC_USDG_TOKEN_ADDRESS: configuration.quoteAssetAddress,
+    ABC_TOKEN_DECIMALS: "18",
+    ABC_USDG_DECIMALS: "not-a-decimal",
+  }), null);
 });
