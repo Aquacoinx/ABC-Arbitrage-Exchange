@@ -6,7 +6,7 @@
   "scripts": {
     "check": "npm run typecheck && npm test",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/domain/*.test.ts",
+    "test": "tsx --test src/domain/*.test.ts src/application/*.test.ts",
     "test:postgres": "tsx --test src/application/*.postgres.test.ts"
   },
   "devDependencies": {
