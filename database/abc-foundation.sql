@@ -138,7 +138,7 @@ create table if not exists abc_private.settlements (
 --     WHERE singleton = true AND buyback_available_usdg >= :amount
 --     RETURNING singleton;
 --    Zero returned rows means insufficient reserve; abort the transaction.
--- 3. Insert quote, ACTIVE quote_reservations row and both balanced ledger legs
+-- 3. Insert quote, ACTIVE quote_reservations row and the corresponding ledger rows
 --    before commit. A unique quote_id/idempotency_key prevents duplicate reservation.
 -- 4. For a finalized creator-fee receipt, insert with ON CONFLICT DO NOTHING
 --    RETURNING id; only when a row is returned may the same transaction increment
