@@ -116,5 +116,20 @@ fi
 
 echo "PostgreSQL schema, treasury concurrency, duplicate receipt, and wallet-cap concurrency tests passed."
 
+# The shell concurrency tests intentionally leave a queued fixture behind.
+# Clear all shell fixtures so the TypeScript suite starts from an isolated DB.
+"${PSQL[@]}" <<'SQL'
+TRUNCATE abc_private.settlements, abc_private.treasury_ledger,
+  abc_private.quote_reservations, abc_private.quotes,
+  abc_private.creator_fee_receipts, abc_private.queue_entries,
+  abc_private.traders RESTART IDENTITY CASCADE;
+UPDATE abc_private.treasury_state
+SET creator_fees_received_usdg = 0,
+    buyback_available_usdg = 0,
+    buyback_committed_usdg = 0,
+    buyback_spent_usdg = 0
+WHERE singleton = true;
+SQL
+
 # Exercise the same PostgreSQL transaction through the TypeScript runtime service.
 npm run test:postgres
