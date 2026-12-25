@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b1324">
+<title>ABC Exchange — Read-only demo</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1324;--panel:#121e33;--panel2:#172640;--line:#263752;--text:#eef4ff;--muted:#8ea1bd;--teal:#51dfc0;--blue:#7ba8ff;--amber:#f3c46c;--red:#ff8b8b}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(900px 500px at 75% -10%,#173352 0%,transparent 65%),var(--bg);color:var(--text);font:14px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif}
+button,input{font:inherit}.shell{display:grid;grid-template-columns:236px 1fr;min-height:100vh}.sidebar{padding:26px 18px;border-right:1px solid var(--line);background:#0c1729}.brand{display:flex;align-items:center;gap:11px;font-weight:750;font-size:17px;letter-spacing:.2px}.mark{width:34px;height:34px;border-radius:11px;background:linear-gradient(145deg,#63ebca,#277b9b);display:grid;place-items:center;color:#08202b;font-weight:900}.subbrand{color:var(--muted);font-size:11px;margin:4px 0 34px 45px}.navlabel{font-size:10px;text-transform:uppercase;letter-spacing:1.5px;color:#7085a3;margin:20px 10px 9px}.nav button{width:100%;border:0;background:transparent;color:#a8b8cf;text-align:left;padding:11px 12px;border-radius:9px;display:flex;gap:11px;align-items:center;cursor:pointer;margin:2px 0}.nav button.active,.nav button:hover{background:#1a2b45;color:#fff}.nav .ico{width:18px;text-align:center;color:var(--teal)}.side-note{margin-top:40px;border:1px solid #2c4662;background:#11243a;padding:13px;border-radius:12px;color:#9bb0ca;font-size:11px}.side-note strong{display:block;color:var(--teal);font-size:12px;margin-bottom:5px}
+main{min-width:0;padding:28px clamp(18px,3vw,42px) 48px;max-width:1500px;width:100%;margin:auto}.topbar{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:26px}.eyebrow{color:var(--teal);font-size:11px;font-weight:700;letter-spacing:1.3px;text-transform:uppercase}.topbar h1{font-size:25px;letter-spacing:-.6px;margin:4px 0}.topmeta{display:flex;gap:9px;align-items:center;flex-wrap:wrap}.pill{border:1px solid var(--line);border-radius:999px;padding:6px 10px;color:#b8c7db;font-size:11px;background:#101d31}.pill.demo{color:#ffdb91;border-color:#71572b;background:#2b2418}.pill.safe{color:var(--teal);border-color:#246b62;background:#102b31}
+.banner{display:flex;align-items:flex-start;gap:12px;padding:14px 16px;border:1px solid #725a2e;background:linear-gradient(90deg,#302819,#1b2430);border-radius:12px;margin-bottom:22px;color:#e6d3a8}.banner strong{display:block;color:#ffdb91;margin-bottom:2px}.banner span{font-size:12px;color:#c5b78f}.grid{display:grid;gap:14px}.metrics{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:14px}.card{background:linear-gradient(180deg,#14223a,#111d31);border:1px solid var(--line);border-radius:14px;padding:17px;min-width:0}.metric-label{font-size:11px;color:var(--muted);display:flex;justify-content:space-between;gap:8px}.metric-value{font-size:25px;font-weight:750;letter-spacing:-.7px;margin:9px 0 3px}.metric-foot{font-size:11px;color:#9aacc4}.up{color:var(--teal)}.warn{color:var(--amber)}.two{grid-template-columns:minmax(0,1.45fr) minmax(290px,.85fr);margin-bottom:14px}.cardhead{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:15px}.card h2{font-size:14px;margin:0;font-weight:700}.muted{color:var(--muted)}.tiny{font-size:11px}.chart{width:100%;height:164px;display:block}.legend{display:flex;gap:16px;font-size:10px;color:var(--muted);margin-top:6px}.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--teal);margin-right:5px}.dot.blue{background:var(--blue)}.progress{height:8px;background:#24344d;border-radius:99px;overflow:hidden;margin:12px 0 7px}.progress span{display:block;height:100%;background:linear-gradient(90deg,#2b9d96,#66e3c6);border-radius:99px}.split{display:flex;justify-content:space-between;gap:10px;font-size:11px;color:var(--muted)}.rows{display:grid;gap:0}.rowitem{display:flex;justify-content:space-between;gap:10px;padding:11px 0;border-bottom:1px solid #23344e;font-size:12px}.rowitem:last-child{border:0}.rowitem strong{font-weight:650}.tag{font-size:10px;padding:3px 7px;border-radius:99px;background:#193c3b;color:var(--teal)}.tag.amber{background:#3a301d;color:#f3ca7d}.tag.blue{background:#1d3151;color:#9dbbff}
+.tablewrap{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}th{text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.8px;color:#8297b5;padding:10px;border-bottom:1px solid var(--line)}td{padding:12px 10px;border-bottom:1px solid #22324a;font-size:12px}tbody tr:last-child td{border:0}.person{display:flex;align-items:center;gap:8px}.avatar{width:27px;height:27px;border-radius:8px;background:#263b58;display:grid;place-items:center;color:#b8d4ff;font-size:10px;font-weight:700}.section{display:none}.section.active{display:block}.toolbar{display:flex;gap:8px;flex-wrap:wrap}.btn{border:1px solid #35506f;border-radius:8px;background:#1b304c;color:#e8f2ff;padding:8px 12px;font-size:11px;cursor:pointer}.btn:hover{background:#264364}.btn.primary{background:#1c806f;border-color:#299d87;color:#f4fffc}.btn:disabled{opacity:.5;cursor:not-allowed}.field{display:grid;gap:6px;margin:12px 0}.field label{font-size:11px;color:#9fb0c8}.field input{width:100%;padding:10px 11px;border-radius:8px;border:1px solid #314761;background:#0c182a;color:white;outline:none}.field input:focus{border-color:var(--teal)}.quote-result{border:1px solid #2a6c61;background:#102a30;padding:14px;border-radius:10px;margin-top:14px}.quote-result .big{font-size:25px;font-weight:750;color:var(--teal)}.footnote{font-size:10px;color:#8296b0;margin-top:12px}.statgrid{grid-template-columns:repeat(3,minmax(0,1fr))}.statbox{background:#0e1b2e;border:1px solid #263a55;border-radius:10px;padding:13px}.statbox .v{font-size:19px;font-weight:700;margin:4px 0}.check{display:flex;align-items:center;gap:9px;padding:10px 0;border-bottom:1px solid #263751;font-size:12px}.check:last-child{border:0}.check i{font-style:normal;color:var(--teal)}.footer{border-top:1px solid var(--line);margin-top:25px;padding-top:15px;color:#7186a4;font-size:10px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+@media(max-width:1050px){.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.two{grid-template-columns:1fr}}
+@media(max-width:720px){.shell{grid-template-columns:1fr}.sidebar{padding:13px 15px;border-right:0;border-bottom:1px solid var(--line)}.subbrand{margin-bottom:10px}.nav{display:flex;overflow:auto;gap:4px}.navlabel,.side-note{display:none}.nav button{white-space:nowrap;width:auto;padding:8px 10px}.nav button .ico{display:none}main{padding:20px 14px 35px}.topbar{align-items:flex-start;flex-direction:column}.metrics{gap:9px}.metric-value{font-size:21px}.statgrid{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<div class="shell">
+<aside class="sidebar">
+  <div class="brand"><div class="mark">A</div><div>ABC Exchange</div></div>
+  <div class="subbrand">TREASURY & QUEUE OPERATIONS</div>
+  <div class="navlabel">Workspace</div>
+  <nav class="nav" aria-label="Main navigation">
+    <button class="active" data-page="overview"><span class="ico">◫</span>Overview</button>
+    <button data-page="queue"><span class="ico">⇄</span>Queue</button>
+    <button data-page="quotes"><span class="ico">▤</span>Quote preview</button>
+    <button data-page="treasury"><span class="ico">◈</span>Treasury</button>
+    <button data-page="controls"><span class="ico">✓</span>Safety & controls</button>
+  </nav>
+  <div class="side-note"><strong>Simulation mode</strong>Every number is illustrative. No wallet, chain, provider or production database is connected.</div>
+</aside>
+<main>
+  <header class="topbar">
+    <div><div class="eyebrow">Arbitragecoin / Operations</div><h1 id="pageTitle">Overview</h1><div class="muted tiny">USDG settlement · Robinhood Chain · pre-launch</div></div>
+    <div class="topmeta"><span class="pill demo">● DEMO DATA</span><span class="pill safe">READ ONLY · NO EXECUTION</span></div>
+  </header>
+  <div class="banner"><div>ⓘ</div><div><strong>Illustrative dashboard — not live market or treasury data</strong><span>ABC has not launched. Pons/CA market integration is intentionally absent. Figures below demonstrate the implemented workflow and are not evidence of available funds, market prices or guaranteed returns.</span></div></div>
+
+  <section class="section active" id="overview">
+    <div class="grid metrics">
+      <article class="card"><div class="metric-label">Queue participants <span class="tag blue">FIFO</span></div><div class="metric-value" id="queueCount">7</div><div class="metric-foot">Illustrative active entries</div></article>
+      <article class="card"><div class="metric-label">Queue notional</div><div class="metric-value" id="queueValue">$340</div><div class="metric-foot">USDG equivalent · sample only</div></article>
+      <article class="card"><div class="metric-label">Treasury available</div><div class="metric-value">$1,250</div><div class="metric-foot">Sample ledger balance · not verified funds</div></article>
+      <article class="card"><div class="metric-label">Treasury committed</div><div class="metric-value">$420</div><div class="metric-foot">Sample active buyback reservations</div></article>
+    </div>
+    <div class="grid two">
+      <article class="card">
+        <div class="cardhead"><h2>Queue throughput (sample)</h2><span class="pill">Last 7 periods</span></div>
+        <svg class="chart" viewBox="0 0 640 180" role="img" aria-label="Illustrative queue throughput chart">
+          <defs><linearGradient id="area" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#51dfc0" stop-opacity=".25"/><stop offset="1" stop-color="#51dfc0" stop-opacity="0"/></linearGradient></defs>
+          <g stroke="#293b55" stroke-width="1"><path d="M35 25H620M35 65H620M35 105H620M35 145H620"/></g>
+          <path d="M35 123 L130 103 L225 112 L320 72 L415 85 L510 47 L610 58 L610 145 L35 145Z" fill="url(#area)"/>
+          <path d="M35 123 L130 103 L225 112 L320 72 L415 85 L510 47 L610 58" fill="none" stroke="#51dfc0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <g fill="#8ea1bd" font-size="10"><text x="35" y="166">P1</text><text x="130" y="166">P2</text><text x="225" y="166">P3</text><text x="320" y="166">P4</text><text x="415" y="166">P5</text><text x="510" y="166">P6</text><text x="605" y="166" text-anchor="end">P7</text></g>
+        </svg>
+        <div class="legend"><span><i class="dot"></i>Sample queue completions</span><span><i class="dot blue"></i>Not connected to live trades</span></div>
+      </article>
+      <article class="card">
+        <div class="cardhead"><h2>Programme settings</h2><span class="tag">Configured policy</span></div>
+        <div class="rows">
+          <div class="rowitem"><span class="muted">Creator fee to project</span><strong class="up">3% · 300 bps</strong></div>
+          <div class="rowitem"><span class="muted">Settlement asset</span><strong>USDG</strong></div>
+          <div class="rowitem"><span class="muted">Participant wait window</span><strong>1–24 hours</strong></div>
+          <div class="rowitem"><span class="muted">Wallet cap policy</span><strong>$100 / rolling 24h*</strong></div>
+          <div class="rowitem"><span class="muted">Target net return</span><strong>2–5% (not guaranteed)</strong></div>
+        </div>
+        <div class="footnote">*The production USDG atomic-unit limit remains unconfigured pending verified token metadata/decimals.</div>
+      </article>
+    </div>
+    <div class="grid two">
+      <article class="card">
+        <div class="cardhead"><h2>Queue snapshot</h2><button class="btn" data-goto="queue">View queue →</button></div>
+        <div class="rows">
+          <div class="rowitem"><span><strong>#01 · Wallet …4A91</strong><br><span class="muted tiny">Waiting · 2h 10m elapsed</span></span><span class="tag">WAITING</span></div>
+          <div class="rowitem"><span><strong>#02 · Wallet …7C20</strong><br><span class="muted tiny">Waiting · 1h 42m elapsed</span></span><span class="tag">WAITING</span></div>
+          <div class="rowitem"><span><strong>#03 · Wallet …A118</strong><br><span class="muted tiny">Analysis · evidence required</span></span><span class="tag amber">ANALYSIS</span></div>
+        </div>
+      </article>
+      <article class="card">
+        <div class="cardhead"><h2>Current readiness</h2><span class="tag amber">Pre-launch</span></div>
+        <div class="rows">
+          <div class="rowitem"><span>Queue & quote domain logic</span><span class="up">Implemented</span></div>
+          <div class="rowitem"><span>Persistent treasury reservation</span><span class="up">Implemented</span></div>
+          <div class="rowitem"><span>Read-only treasury audit</span><span class="up">Implemented</span></div>
+          <div class="rowitem"><span>Market valuation evidence</span><span class="warn">Provider blocked</span></div>
+          <div class="rowitem"><span>Live auth/API & deployment</span><span class="warn">Not connected</span></div>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section class="section" id="queue">
+    <div class="grid two">
+      <article class="card">
+        <div class="cardhead"><h2>Participant queue</h2><div class="toolbar"><button class="btn primary" id="addDemo">+ Add demo entry</button></div></div>
+        <div class="tablewrap"><table><thead><tr><th>Position</th><th>Wallet</th><th>Requested</th><th>Wait elapsed</th><th>Status</th></tr></thead><tbody id="queueRows">
+          <tr><td>#01</td><td>0x…4A91</td><td>$60</td><td>2h 10m</td><td><span class="tag">WAITING</span></td></tr>
+          <tr><td>#02</td><td>0x…7C20</td><td>$50</td><td>1h 42m</td><td><span class="tag">WAITING</span></td></tr>
+          <tr><td>#03</td><td>0x…A118</td><td>$40</td><td>1h 05m</td><td><span class="tag amber">ANALYSIS</span></td></tr>
+          <tr><td>#04</td><td>0x…C903</td><td>$35</td><td>48m</td><td><span class="tag">WAITING</span></td></tr>
+          <tr><td>#05</td><td>0x…B521</td><td>$75</td><td>31m</td><td><span class="tag">WAITING</span></td></tr>
+          <tr><td>#06</td><td>0x…D040</td><td>$30</td><td>14m</td><td><span class="tag">WAITING</span></td></tr>
+          <tr><td>#07</td><td>0x…E277</td><td>$50</td><td>4m</td><td><span class="tag">WAITING</span></td></tr>
+        </tbody></table></div>
+        <p class="footnote">Demo entries are stored only in this page's temporary browser memory. Refreshing resets them.</p>
+      </article>
+      <article class="card">
+        <div class="cardhead"><h2>Queue rules</h2><span class="tag blue">Domain logic</span></div>
+        <div class="rows">
+          <div class="rowitem"><span class="muted">Ordering</span><strong>First in, first out</strong></div>
+          <div class="rowitem"><span class="muted">Waiting period</span><strong>1–24 hours</strong></div>
+          <div class="rowitem"><span class="muted">Active entry</span><strong>One per trader</strong></div>
+          <div class="rowitem"><span class="muted">Cancellation</span><strong>Before quote issue</strong></div>
+          <div class="rowitem"><span class="muted">Wallet usage</span><strong>Rolling 24 hours</strong></div>
+        </div>
+        <div class="footnote">The demo button below adds a visual sample only; it does not call the backend queue service.</div>
+      </article>
+    </div>
+  </section>
+
+  <section class="section" id="quotes">
+    <div class="grid two">
+      <article class="card">
+        <div class="cardhead"><h2>Illustrative quote calculator</h2><span class="tag amber">Not executable</span></div>
+        <div class="field"><label for="cost">Participant purchase cost (USDG)</label><input id="cost" type="number" min="1" step="0.01" value="100"></div>
+        <div class="field"><label for="returnPct">Illustrative net return target (%)</label><input id="returnPct" type="number" min="0" max="20" step="0.1" value="3"></div>
+        <div class="field"><label for="costs">Estimated execution costs (USDG)</label><input id="costs" type="number" min="0" step="0.01" value="0.50"></div>
+        <button class="btn primary" id="calculate">Calculate sample only</button>
+        <div class="quote-result" aria-live="polite"><div class="tiny muted">Illustrative USDG buyback amount</div><div class="big" id="buyback">$103.50</div><div class="tiny" id="netline">Net return: $3.00 · 3.00%</div></div>
+        <p class="footnote">This is arithmetic only. No market price, ABC quantity, quote evidence, expiry, treasury reservation or approval is generated. A real quote must be based on trusted market evidence and fully reserved treasury funds.</p>
+      </article>
+      <article class="card">
+        <div class="cardhead"><h2>Quote issuance gates</h2><span class="tag">Required checks</span></div>
+        <div class="check"><i>✓</i><span>Queue waiting period completed</span></div>
+        <div class="check"><i>✓</i><span>Rolling wallet usage checked transactionally</span></div>
+        <div class="check"><i>✓</i><span>Treasury reserve checked and committed atomically</span></div>
+        <div class="check"><i>✓</i><span>Quote idempotency and expiry handling</span></div>
+        <div class="check"><i>!</i><span>Trusted live market valuation — not available yet</span></div>
+        <div class="check"><i>!</i><span>Live quote API and authenticated user — not connected</span></div>
+      </article>
+    </div>
+  </section>
+
+  <section class="section" id="treasury">
+    <div class="grid metrics">
+      <article class="card"><div class="metric-label">Creator fees received</div><div class="metric-value">$510</div><div class="metric-foot">Sample fee receipts only</div></article>
+      <article class="card"><div class="metric-label">Buyback available</div><div class="metric-value">$1,250</div><div class="metric-foot">Illustrative USDG balance</div></article>
+      <article class="card"><div class="metric-label">Buyback committed</div><div class="metric-value">$420</div><div class="metric-foot">Illustrative active reservations</div></article>
+      <article class="card"><div class="metric-label">Buyback spent</div><div class="metric-value">$180</div><div class="metric-foot">Illustrative settled amount</div></article>
+    </div>
+    <div class="grid two">
+      <article class="card">
+        <div class="cardhead"><h2>Treasury allocation (illustrative)</h2><span class="pill">USDG</span></div>
+        <div class="split"><span>Available</span><strong>$1,250</strong></div><div class="progress"><span style="width:68%"></span></div>
+        <div class="split"><span>Committed to quotes</span><strong>$420</strong></div><div class="progress"><span style="width:23%;background:#6d9eff"></span></div>
+        <div class="split"><span>Spent on buybacks</span><strong>$180</strong></div><div class="progress"><span style="width:10%;background:#d4aa60"></span></div>
+        <p class="footnote">Values are illustrative and are not read from a wallet or database.</p>
+      </article>
+      <article class="card">
+        <div class="cardhead"><h2>Accounting invariants</h2><span class="tag">Audit logic</span></div>
+        <div class="check"><i>✓</i><span>Creator-fee total compared with ledger</span></div>
+        <div class="check"><i>✓</i><span>Creator-fee total compared with receipt records</span></div>
+        <div class="check"><i>✓</i><span>Committed funds compared with active reservations</span></div>
+        <div class="check"><i>✓</i><span>Spent funds compared with consumed reservations</span></div>
+        <div class="check"><i>✓</i><span>Quote and reservation states cross-checked</span></div>
+        <div class="footnote">Read-only reconciliation reports mismatches; it never auto-repairs balances.</div>
+      </article>
+    </div>
+  </section>
+
+  <section class="section" id="controls">
+    <div class="grid two">
+      <article class="card">
+        <div class="cardhead"><h2>Execution safety</h2><span class="tag">Disabled</span></div>
+        <div class="check"><i>✓</i><span>Wallet signing — disabled</span></div>
+        <div class="check"><i>✓</i><span>Transaction broadcasting — disabled</span></div>
+        <div class="check"><i>✓</i><span>Participant payouts — disabled</span></div>
+        <div class="check"><i>✓</i><span>Project buybacks — disabled</span></div>
+        <div class="check"><i>✓</i><span>Production Supabase writes — not connected</span></div>
+        <div class="check"><i>✓</i><span>Live Pons/CA provider — intentionally absent</span></div>
+      </article>
+      <article class="card">
+        <div class="cardhead"><h2>What's implemented vs outstanding</h2><span class="pill">Build status</span></div>
+        <div class="rows">
+          <div class="rowitem"><span>Domain accounting & fees</span><span class="up">Built</span></div>
+          <div class="rowitem"><span>Queue & waiting logic</span><span class="up">Built</span></div>
+          <div class="rowitem"><span>Persistent quote reservations</span><span class="up">Built</span></div>
+          <div class="rowitem"><span>Expiry release worker</span><span class="up">Built</span></div>
+          <div class="rowitem"><span>Read-only treasury audit</span><span class="up">Built</span></div>
+          <div class="rowitem"><span>Market evidence & live price</span><span class="warn">Blocked</span></div>
+          <div class="rowitem"><span>Auth, API routes & scheduler</span><span class="warn">Not wired</span></div>
+          <div class="rowitem"><span>Settlement verification</span><span class="warn">Not complete</span></div>
+        </div>
+      </article>
+    </div>
+  </section>
+  <footer class="footer"><span>ABC Exchange · Independent project · Demo build</span><span>Sample data only · No live execution · No guarantee of returns</span></footer>
+</main>
+</div>
+<script>
+const nav=[...document.querySelectorAll("[data-page]")], sections=[...document.querySelectorAll(".section")];
+const titles={overview:"Overview",queue:"Participant queue",quotes:"Quote preview",treasury:"Treasury accounting",controls:"Safety & controls"};
+function showPage(id){sections.forEach(s=>s.classList.toggle("active",s.id===id));nav.forEach(n=>n.classList.toggle("active",n.dataset.page===id));document.getElementById("pageTitle").textContent=titles[id]||"Overview";}
+nav.forEach(n=>n.addEventListener("click",()=>showPage(n.dataset.page)));
+document.querySelectorAll("[data-goto]").forEach(b=>b.addEventListener("click",()=>showPage(b.dataset.goto)));
+let added=0;
+document.getElementById("addDemo").addEventListener("click",()=>{
+ added++;const tbody=document.getElementById("queueRows");const tr=document.createElement("tr");
+ const wallet="0x…"+Math.random().toString(16).slice(2,6).toUpperCase();tr.innerHTML="<td>#"+String(tbody.children.length+1).padStart(2,"0")+"</td><td>"+wallet+"</td><td>$25</td><td>0m</td><td><span class='tag blue'>DEMO ONLY</span></td>";tbody.appendChild(tr);
+ document.getElementById("queueCount").textContent=String(7+added);document.getElementById("queueValue").textContent="$"+(340+25*added); 
+});
+function calc(){const cost=Number(document.getElementById("cost").value),pct=Number(document.getElementById("returnPct").value),fees=Number(document.getElementById("costs").value);
+ if(!Number.isFinite(cost)||!Number.isFinite(pct)||!Number.isFinite(fees)||cost<=0||pct<0||pct>20||fees<0){document.getElementById("buyback").textContent="Invalid input";document.getElementById("netline").textContent="Enter positive cost, 0–20% return and non-negative costs.";return;}
+ const net=cost*pct/100,buyback=cost+fees+net;
+ document.getElementById("buyback").textContent=buyback.toLocaleString("en-US",{style:"currency",currency:"USD",minimumFractionDigits:2});
+ document.getElementById("netline").textContent="Net return: "+net.toFixed(2)+" USDG · "+pct.toFixed(2)+"% (before any omitted costs or market impact)";
+}
+document.getElementById("calculate").addEventListener("click",calc);calc();
+</script>
+</body>
+</html>
