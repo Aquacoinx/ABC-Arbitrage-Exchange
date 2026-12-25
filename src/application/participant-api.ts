@@ -1,4 +1,5 @@
 import type { SqlPool } from "./quote-issuer.js";
+import { estimateParticipantWait, type QueueStatus } from "../domain/queue.js";
 
 export interface SupabaseIdentity { id: string; }
 export type AccessTokenVerifier = (token: string) => Promise<SupabaseIdentity | null>;
@@ -27,8 +28,9 @@ export function createSupabaseAccessTokenVerifier(
 }
 
 interface ParticipantQueueRow {
-  queue_status: string; queue_position: number; waiting_started_at: Date | null;
-  waiting_period_ms: string; throughput_per_hour: string | null;
+  queue_status: QueueStatus; queue_position: number; queued_ahead_count: number;
+  waiting_started_at: Date | null; waiting_period_ms: string; throughput_per_hour: string | null;
+  quote_net_return_usdg_atomic: string | null; quote_net_return_bps: number | null; quote_expires_at: Date | null;
 }
 function json(status: number, body: Record<string, unknown>): Response {
   return new Response(JSON.stringify(body), { status, headers: {
@@ -52,10 +54,20 @@ export function createParticipantStatusHandler(pool: SqlPool, verifyAccessToken:
         "(SELECT count(*)::integer + 1 FROM abc_private.queue_entries ahead " +
         " WHERE ahead.status IN ('QUEUED','WAITING') " +
         " AND (ahead.enqueued_at,ahead.id) < (q.enqueued_at,q.id)) AS queue_position, " +
+        "(SELECT count(*)::integer FROM abc_private.queue_entries ahead " +
+        " WHERE ahead.status = 'QUEUED' " +
+        " AND (ahead.enqueued_at,ahead.id) < (q.enqueued_at,q.id)) AS queued_ahead_count, " +
         "q.waiting_started_at,q.waiting_period_ms::text, " +
         "(SELECT count(*)::numeric / 24 FROM abc_private.queue_entries done " +
-        " WHERE done.status='COMPLETED' AND done.completed_at >= clock_timestamp()-interval '24 hours') AS throughput_per_hour " +
+        " WHERE done.status='COMPLETED' AND done.completed_at >= clock_timestamp()-interval '24 hours') AS throughput_per_hour, " +
+        "active_quote.net_return_usdg_atomic::text AS quote_net_return_usdg_atomic, " +
+        "active_quote.net_return_bps AS quote_net_return_bps, " +
+        "active_quote.expires_at AS quote_expires_at " +
         "FROM abc_private.traders t JOIN abc_private.queue_entries q ON q.trader_id=t.id " +
+        "LEFT JOIN LATERAL (SELECT quote.net_return_usdg_atomic, quote.net_return_bps, quote.expires_at " +
+        " FROM abc_private.quotes quote WHERE quote.queue_entry_id=q.id AND quote.trader_id=t.id " +
+        " AND quote.status='ISSUED' AND quote.expires_at > clock_timestamp() " +
+        " ORDER BY quote.issued_at DESC LIMIT 1) active_quote ON true " +
         "WHERE t.auth_user_id=$1 AND t.status='ACTIVE' " +
         "AND q.status IN ('QUEUED','WAITING','ANALYSIS','QUOTED') " +
         "ORDER BY q.enqueued_at DESC,q.id DESC LIMIT 1",
@@ -70,14 +82,34 @@ export function createParticipantStatusHandler(pool: SqlPool, verifyAccessToken:
           estimatedProfit: null, opportunityAvailable: false,
         });
       }
-      const remaining = row.waiting_started_at === null ? Number(row.waiting_period_ms) :
-        Math.max(0, row.waiting_started_at.getTime() + Number(row.waiting_period_ms) - Date.now());
       const throughput = row.throughput_per_hour === null ? 0 : Number(row.throughput_per_hour);
+      const wait = estimateParticipantWait(
+        row.queue_status,
+        row.queued_ahead_count,
+        throughput,
+        Number(row.waiting_period_ms),
+        row.waiting_started_at?.getTime() ?? null,
+        Date.now(),
+      );
+      const hasActiveQuote = row.queue_status === "QUOTED" &&
+        row.quote_net_return_usdg_atomic !== null &&
+        row.quote_net_return_bps !== null &&
+        row.quote_expires_at instanceof Date &&
+        row.quote_expires_at.getTime() > Date.now();
       return json(200, {
         queue: { status: row.queue_status, position: row.queue_position,
-          estimatedWaitMs: throughput > 0 ? Math.ceil(row.queue_position * 3_600_000 / throughput) : null,
-          waitingTimeRemainingMs: remaining },
-        estimatedProfit: null, opportunityAvailable: false,
+          estimatedWaitMs: wait.estimatedWaitMs,
+          estimatedQueueDelayMs: wait.estimatedQueueDelayMs,
+          waitingTimeRemainingMs: wait.waitingTimeRemainingMs },
+        estimatedProfit: hasActiveQuote ? {
+          amountUsdGAtomic: row.quote_net_return_usdg_atomic!,
+          currency: "USDG",
+          amountUnit: "atomic",
+          returnBps: String(row.quote_net_return_bps),
+          expiresAt: row.quote_expires_at!.toISOString(),
+          label: "ESTIMATE",
+        } : null,
+        opportunityAvailable: hasActiveQuote,
       });
     } catch {
       return json(503, { error: "PARTICIPANT_STATUS_TEMPORARILY_UNAVAILABLE" });
