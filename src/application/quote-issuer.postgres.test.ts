@@ -104,7 +104,7 @@ test("persistent quote issuer reserves wallet allowance, treasury and ledger in 
   );
 
   await pool.query(
-    "UPDATE abc_private.quotes SET expires_at = clock_timestamp() - interval '1 second' WHERE id = $1",
+    "UPDATE abc_private.quotes SET issued_at = issued_at - interval '6 minutes', expires_at = expires_at - interval '6 minutes' WHERE id = $1",
     [first.id],
   );
   await assert.rejects(
