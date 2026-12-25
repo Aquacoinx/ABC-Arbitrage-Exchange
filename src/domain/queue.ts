@@ -1,5 +1,10 @@
 export type QueueStatus = "QUEUED" | "WAITING" | "ANALYSIS" | "QUOTED" | "CANCELLED" | "EXPIRED" | "COMPLETED";
 export interface QueueEntry { id: string; wallet: string; enqueuedAt: number; status: QueueStatus; waitingPeriodMs: number; startedAt?: number; completedAt?: number; }
+export const MIN_TRADE_WAITING_PERIOD_MS = 60 * 60 * 1000;
+export const MAX_TRADE_WAITING_PERIOD_MS = 24 * 60 * 60 * 1000;
+export function isValidTradeWaitingPeriod(ms: number): boolean {
+  return Number.isSafeInteger(ms) && ms >= MIN_TRADE_WAITING_PERIOD_MS && ms <= MAX_TRADE_WAITING_PERIOD_MS;
+}
 export interface QueueStats { activeCount: number; completedCount: number; cancelledCount: number; averageWaitMs: number; estimatedWaitMs: number; throughputPerHour: number; }
 export function queuePosition(entries: readonly QueueEntry[], id: string): number | null {
   const active = entries.filter(e => e.status === "QUEUED" || e.status === "WAITING").sort((a,b) => a.enqueuedAt-b.enqueuedAt || a.id.localeCompare(b.id));
@@ -11,7 +16,7 @@ export function estimatedWaitMs(position: number, throughputPerHour: number): nu
   return Math.ceil(position * 3_600_000 / throughputPerHour);
 }
 export function canStartAnalysis(entry: QueueEntry, now: number): boolean {
-  return entry.status === "WAITING" && entry.startedAt !== undefined && now >= entry.startedAt + entry.waitingPeriodMs;
+  return entry.status === "WAITING" && entry.startedAt !== undefined && isValidTradeWaitingPeriod(entry.waitingPeriodMs) && now >= entry.startedAt + entry.waitingPeriodMs;
 }
 export function summarizeQueue(entries: readonly QueueEntry[], throughputPerHour: number): QueueStats {
   const active = entries.filter(e => e.status === "QUEUED" || e.status === "WAITING");
