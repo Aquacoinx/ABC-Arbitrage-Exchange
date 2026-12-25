@@ -145,7 +145,10 @@ create table if not exists abc_private.settlements (
 );
 
 -- Concurrency contract (caller executes each block in one DB transaction):
--- 1. Lock the singleton treasury row: SELECT ... FOR UPDATE.
+-- 1. For quote issuance, lock the trader row FOR UPDATE first, then lock the
+--    singleton treasury row FOR UPDATE. This is the global lock order for every
+--    quote path. Fee-receipt ingestion that does not touch a trader locks only
+--    the treasury row.
 -- 2. Reserve only with a conditional UPDATE:
 --    UPDATE abc_private.treasury_state
 --       SET buyback_available_usdg = buyback_available_usdg - :amount,
