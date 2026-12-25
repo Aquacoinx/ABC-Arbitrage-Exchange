@@ -22,3 +22,7 @@ export {
   type EnqueueQueueRequest,
   type PersistentQueueEntry,
 } from "./queue-service.js";
+export {
+  readTreasuryReconciliation,
+  type TreasuryReconciliation,
+} from "./treasury-audit.js";
