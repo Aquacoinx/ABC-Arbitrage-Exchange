@@ -40,8 +40,8 @@ test("participant status is isolated to the authenticated Supabase account", asy
        VALUES ($1, $2) RETURNING id`, [walletB, userB],
     );
     const queueA = await pool.query<{ id: string }>(
-      `INSERT INTO abc_private.queue_entries(trader_id, status, waiting_period_ms, idempotency_key)
-       VALUES ($1, 'QUEUED', 3600000, $2) RETURNING id`, [a.rows[0]!.id, "participant-isolation-a"],
+      `INSERT INTO abc_private.queue_entries(trader_id, status, waiting_period_ms, idempotency_key, enqueued_at)
+       VALUES ($1, 'QUEUED', 3600000, $2, clock_timestamp()-interval '1 second') RETURNING id`, [a.rows[0]!.id, "participant-isolation-a"],
     );
     const queueB = await pool.query<{ id: string }>(
       `INSERT INTO abc_private.queue_entries(trader_id, status, waiting_period_ms, idempotency_key)
@@ -62,16 +62,19 @@ test("participant status is isolated to the authenticated Supabase account", asy
       "https://local.test/api/participant/status?traderId=" + a.rows[0]!.id + "&wallet=" + walletA,
       { headers: { authorization: "Bearer account-b" } },
     ));
-    const bodyA = await responseA.json() as { queue: { status: string; waitingTimeRemainingMs: number } };
-    const bodyB = await responseB.json() as { queue: { status: string; waitingTimeRemainingMs: number } };
+    const bodyA = await responseA.json() as { queue: { status: string; position: number; estimatedWaitMs: number | null; waitingTimeRemainingMs: number | null } };
+    const bodyB = await responseB.json() as { queue: { status: string; position: number; estimatedWaitMs: number | null; waitingTimeRemainingMs: number | null } };
 
     assert.equal(responseA.status, 200);
     assert.equal(responseB.status, 200);
     assert.equal(bodyA.queue.status, "QUEUED");
     assert.equal(bodyB.queue.status, "QUEUED");
-    assert.equal(bodyA.queue.waitingTimeRemainingMs, 3600000);
-    assert.equal(bodyB.queue.waitingTimeRemainingMs, 7200000);
-    assert.notEqual(bodyA.queue.waitingTimeRemainingMs, bodyB.queue.waitingTimeRemainingMs);
+    assert.equal(bodyA.queue.position, 1);
+    assert.equal(bodyB.queue.position, 2);
+    assert.equal(bodyA.queue.waitingTimeRemainingMs, null);
+    assert.equal(bodyB.queue.waitingTimeRemainingMs, null);
+    assert.equal(bodyA.queue.estimatedWaitMs, null);
+    assert.equal(bodyB.queue.estimatedWaitMs, null);
     assert.equal(queueA.rows.length, 1);
     assert.equal(queueB.rows.length, 1);
   } finally {
