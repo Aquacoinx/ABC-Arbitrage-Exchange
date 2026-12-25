@@ -9,6 +9,26 @@ permissions:
 jobs:
   checks:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: abc_test
+          POSTGRES_PASSWORD: abc_test
+          POSTGRES_DB: abc_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U abc_test -d abc_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: abc_test
+      PGPASSWORD: abc_test
+      PGDATABASE: abc_test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -16,3 +36,7 @@ jobs:
           node-version: 22
       - run: npm install
       - run: npm run check
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Test database schema and concurrency
+        run: bash database/tests/run-postgres-tests.sh
