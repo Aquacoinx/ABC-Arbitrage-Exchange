@@ -1,5 +1,5 @@
 -- ABC-only persistent foundation for the USDG <-> ABC participant flow.
--- Creator fees are received by the ABC project in USDG (300 bps).
+-- Total trade fee is 300 bps: project revenue 270 bps, Pons protocol 30 bps.
 -- All amounts are unsigned atomic-unit integers stored as NUMERIC(78,0).
 -- Token decimals and contract/pool identifiers intentionally remain unset.
 
@@ -51,6 +51,7 @@ create table if not exists abc_private.treasury_state (
   buyback_available_usdg numeric(78,0) not null default 0 check (buyback_available_usdg >= 0),
   buyback_committed_usdg numeric(78,0) not null default 0 check (buyback_committed_usdg >= 0),
   buyback_spent_usdg numeric(78,0) not null default 0 check (buyback_spent_usdg >= 0),
+  operations_retained_usdg numeric(78,0) not null default 0 check (operations_retained_usdg >= 0),
   updated_at timestamptz not null default now()
 );
 
@@ -64,7 +65,9 @@ create table if not exists abc_private.creator_fee_receipts (
   transaction_hash text not null,
   log_index integer not null check (log_index >= 0),
   recipient_wallet text not null,
-  fee_bps integer not null default 300 check (fee_bps = 300),
+  fee_bps integer not null default 270 check (fee_bps = 270),
+  total_fee_bps integer not null default 300 check (total_fee_bps = 300),
+  pons_protocol_fee_bps integer not null default 30 check (pons_protocol_fee_bps = 30),
   gross_trade_usdg_atomic numeric(78,0) not null check (gross_trade_usdg_atomic > 0),
   amount_usdg_atomic numeric(78,0) not null check (amount_usdg_atomic > 0),
   eligible_abc_trade boolean not null check (eligible_abc_trade),
@@ -122,7 +125,7 @@ create table if not exists abc_private.treasury_ledger (
   id uuid primary key default gen_random_uuid(),
   journal_id uuid not null,
   account text not null
-    check (account in ('CREATOR_FEES_RECEIVED', 'BUYBACK_AVAILABLE', 'BUYBACK_COMMITTED', 'BUYBACK_SPENT')),
+    check (account in ('CREATOR_FEES_RECEIVED', 'BUYBACK_AVAILABLE', 'BUYBACK_COMMITTED', 'BUYBACK_SPENT', 'OPERATIONS_RETAINED')),
   delta_usdg_atomic numeric(78,0) not null check (delta_usdg_atomic <> 0),
   event_type text not null
     check (event_type in ('CREATOR_FEE_RECEIPT', 'QUOTE_RESERVATION', 'RESERVATION_RELEASE', 'BUYBACK_SETTLEMENT', 'RESERVE_ALLOCATION')),
@@ -166,7 +169,7 @@ create table if not exists abc_private.settlements (
 --    quote's promised USDG buyback amount.
 -- 4. For each finalized eligible ABC trade fee receipt, record the gross USDG
 --    trade notional and the actual finalized USDG receipt. Reconcile the received
---    amount against the 300-bps fee calculation using the launchpad's documented
+--    amount against the 270-bps project fee calculation using the launchpad's documented
 --    rounding rule before crediting treasury balances. Insert with ON CONFLICT
 --    DO NOTHING RETURNING id; only a returned row may be credited, in the same
 --    transaction, to prevent duplicate fee recognition.
@@ -179,6 +182,7 @@ create table if not exists abc_private.settlements (
 --
 -- Treasury reconciliation:
 --   creator_fees_received_usdg = sum(CREATOR_FEES_RECEIVED ledger deltas)
+--   operations_retained_usdg = sum(OPERATIONS_RETAINED ledger deltas)
 --   buyback_available_usdg, buyback_committed_usdg and buyback_spent_usdg
 --   must reconcile to their respective ledger accounts. The ledger is the
 --   auditable movement record; the state row is the concurrency control balance.
