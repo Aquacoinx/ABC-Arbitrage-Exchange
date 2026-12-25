@@ -72,4 +72,4 @@ create table if not exists abc_private.referral_ledger (
 create index if not exists referral_ledger_referrer_created
   on abc_private.referral_ledger(referrer_trader_id, created_at);
 
-revoke all on all tables in schema abc_private from public, anon, authenticated;
+revoke all on all tables in schema abc_private from public;
