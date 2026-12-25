@@ -372,7 +372,12 @@ async function joinQueue() {
         "content-type": "application/json",
         "idempotency-key": "abc-enrollment-" + session.user.id
       },
-      body: JSON.stringify({ waitingPeriodMs: 3600000 }),
+      body: JSON.stringify({
+        waitingPeriodMs: 3600000,
+        ...(new URLSearchParams(window.location.search).get("ref")
+          ? { referralCode: new URLSearchParams(window.location.search).get("ref") }
+          : {})
+      }),
       cache: "no-store"
     });
     const result = await response.json().catch(() => ({}));
@@ -399,7 +404,12 @@ async function joinQueue() {
     }
     hasActiveQueue = true;
     renderQueueStatus(result.queue);
-    setQueueFeedback("Enrollment confirmed. Loading your current queue position…", "success");
+    setQueueFeedback(
+      result.referralCode
+        ? "Enrollment confirmed. Your referral code: " + result.referralCode
+        : "Enrollment confirmed. Loading your current queue position…",
+      "success"
+    );
     const refreshed = await loadQueueStatus(session);
     if (!refreshed) setQueueFeedback("Enrollment is confirmed. Your queue position will appear when the status service responds.", "success");
   } catch (error) {
