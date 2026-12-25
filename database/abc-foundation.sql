@@ -180,9 +180,11 @@ create table if not exists abc_private.settlements (
 --   auditable movement record; the state row is the concurrency control balance.
 --
 -- Wallet rolling-24-hour quote reservation protocol (same transaction):
--- 1. Resolve the canonical lower-case wallet to abc_private.traders.id and
---    SELECT that trader row FOR UPDATE. This is the per-wallet mutex; every
---    quote-issuing path MUST acquire it before reading usage.
+-- 1. Run the transaction at READ COMMITTED isolation. Resolve the canonical
+--    lower-case wallet to abc_private.traders.id and SELECT that trader row
+--    FOR UPDATE. This is the per-wallet mutex; every quote path MUST acquire
+--    it before reading usage. READ COMMITTED ensures the post-lock usage query
+--    sees a quote committed by the transaction that previously held this lock.
 -- 2. After acquiring the lock, capture clock_timestamp() (not now(), whose
 --    value is fixed at transaction start and may predate a lock wait).
 -- 3. Sum quotes.purchase_cost_usdg_atomic for that trader where issued_at is
