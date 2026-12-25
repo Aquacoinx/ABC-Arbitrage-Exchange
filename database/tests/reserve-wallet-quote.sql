@@ -72,8 +72,36 @@ reserved AS (
       updated_at = clock_timestamp()
   FROM inserted i
   WHERE t.singleton = true
-  RETURNING t.singleton
+  RETURNING i.id AS quote_id, i.buyback_amount_usdg_atomic
+),
+reservation AS (
+  INSERT INTO abc_private.quote_reservations(quote_id, amount_usdg_atomic)
+  SELECT quote_id, buyback_amount_usdg_atomic
+  FROM reserved
+  RETURNING quote_id, amount_usdg_atomic
+),
+journal AS (
+  SELECT gen_random_uuid() AS journal_id
+  FROM reservation
+  LIMIT 1
+),
+ledger AS (
+  INSERT INTO abc_private.treasury_ledger(
+    journal_id, account, delta_usdg_atomic, event_type, reference_id, idempotency_key
+  )
+  SELECT
+    j.journal_id, entry.account, entry.delta_usdg_atomic,
+    'QUOTE_RESERVATION', r.quote_id,
+    'quote-reservation:' || r.quote_id::text || ':' || entry.account
+  FROM reservation r
+  CROSS JOIN journal j
+  CROSS JOIN LATERAL (
+    VALUES
+      ('BUYBACK_AVAILABLE'::text, -r.amount_usdg_atomic),
+      ('BUYBACK_COMMITTED'::text, r.amount_usdg_atomic)
+  ) AS entry(account, delta_usdg_atomic)
+  RETURNING id
 )
-SELECT EXISTS (SELECT 1 FROM reserved) AS accepted;
+SELECT EXISTS (SELECT 1 FROM ledger) AS accepted;
 
 COMMIT;
