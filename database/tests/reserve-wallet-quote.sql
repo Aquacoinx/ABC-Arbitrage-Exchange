@@ -2,6 +2,7 @@
 -- Caller supplies wallet, amount and configured limit as psql variables.
 -- The trader row lock serializes every quote attempt for this wallet.
 BEGIN;
+SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
 
 SELECT id AS trader_id
 FROM abc_private.traders
