@@ -72,7 +72,6 @@ test("participant registration enrolls once and status reads the authenticated a
     assert.equal(invalid.status, 401);
   } finally {
     await cleanup();
-    await pool.end();
   }
 });
 
@@ -104,4 +103,8 @@ test("participant registration rejects a wallet already linked to another accoun
     await pool.query("DELETE FROM abc_private.traders WHERE auth_user_id=ANY($1::uuid[])", [[userA, userB]]);
     await pool.end();
   }
+});
+
+test.after(async () => {
+  await pool.end();
 });
