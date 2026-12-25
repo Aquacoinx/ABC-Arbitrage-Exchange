@@ -14,3 +14,11 @@ export {
   type PonsMarketConfiguration,
   type ReadOnlyPonsMarketProvider,
 } from "./pons-market-reader.js";
+export {
+  enqueueQueueEntry,
+  startNextQueueEntry,
+  advanceQueueEntryToAnalysis,
+  cancelQueueEntry,
+  type EnqueueQueueRequest,
+  type PersistentQueueEntry,
+} from "./queue-service.js";
