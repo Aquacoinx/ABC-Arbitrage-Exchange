@@ -1,4 +1,4 @@
-import type { SqlPool } from "./quote-issuer.js";
+import { randomBytes } from "node:crypto";\nimport type { SqlPool } from "./quote-issuer.js";
 import type { AccessTokenVerifier } from "./participant-api.js";
 import { requestReferralWithdrawal } from "./referral-accounting.js";
 
@@ -24,11 +24,41 @@ export function createParticipantReferralHandler(
     const client = await pool.connect();
     let traderId: string | undefined;
     try {
-      const owner = await client.query<{ id: string }>(
-        "SELECT id FROM abc_private.traders WHERE auth_user_id=$1 AND status='ACTIVE' LIMIT 1",
+      await client.query("BEGIN");
+      const owner = await client.query<{ id: string; referral_code: string | null }>(
+        "SELECT id,referral_code FROM abc_private.traders WHERE auth_user_id=$1 AND status='ACTIVE' FOR UPDATE",
         [identity.id],
       );
       traderId = owner.rows[0]?.id;
+      if (traderId && !owner.rows[0]!.referral_code) {
+        let allocated = false;
+        for (let attempt = 0; attempt < 5 && !allocated; attempt += 1) {
+          await client.query("SAVEPOINT referral_summary_code");
+          try {
+            const code = randomBytes(8).toString("hex").toUpperCase();
+            const saved = await client.query(
+              "UPDATE abc_private.traders SET referral_code=$2,updated_at=clock_timestamp() WHERE id=$1 AND referral_code IS NULL",
+              [traderId, code],
+            );
+            allocated = saved.rowCount === 1;
+            await client.query("RELEASE SAVEPOINT referral_summary_code");
+          } catch (error) {
+            await client.query("ROLLBACK TO SAVEPOINT referral_summary_code");
+            await client.query("RELEASE SAVEPOINT referral_summary_code");
+            if ((error as { code?: string }).code !== "23505" || attempt === 4) throw error;
+          }
+        }
+        if (!allocated) {
+          const check = await client.query<{ referral_code: string | null }>(
+            "SELECT referral_code FROM abc_private.traders WHERE id=$1", [traderId],
+          );
+          if (!check.rows[0]?.referral_code) throw new Error("Could not allocate referral code");
+        }
+      }
+      await client.query("COMMIT");
+    } catch (error) {
+      try { await client.query("ROLLBACK"); } catch { /* preserve original failure */ }
+      throw error;
     } finally { client.release(); }
     if (!traderId) return json(403, { error: "PARTICIPANT_PROFILE_NOT_PROVISIONED" });
 
