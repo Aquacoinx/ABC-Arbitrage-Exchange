@@ -1,0 +1,97 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { Pool } from "pg";
+import { issuePersistentQuote } from "./quote-issuer.js";
+
+const pool = new Pool({
+  host: process.env.PGHOST ?? "localhost",
+  port: Number(process.env.PGPORT ?? 5432),
+  user: process.env.PGUSER ?? "abc_test",
+  password: process.env.PGPASSWORD ?? "abc_test",
+  database: process.env.PGDATABASE ?? "abc_test",
+  max: 4,
+});
+
+const wallet = "0x00000000000000000000000000000000000000ab";
+const policy = {
+  maxRolling24hUsdGAtomic: 100n,
+  minimumNetReturnBps: 200n,
+  maximumNetReturnBps: 500n,
+  maximumQuoteTtlMs: 10 * 60 * 1000,
+};
+
+test("persistent quote issuer reserves wallet allowance, treasury and ledger in PostgreSQL", async () => {
+  await pool.query(`TRUNCATE abc_private.settlements, abc_private.treasury_ledger,
+    abc_private.quote_reservations, abc_private.quotes,
+    abc_private.creator_fee_receipts, abc_private.queue_entries,
+    abc_private.traders RESTART IDENTITY CASCADE`);
+  await pool.query(`UPDATE abc_private.treasury_state
+    SET creator_fees_received_usdg = 0, buyback_available_usdg = 1000,
+        buyback_committed_usdg = 0, buyback_spent_usdg = 0
+    WHERE singleton = true`);
+
+  const trader = await pool.query<{ id: string }>(
+    "INSERT INTO abc_private.traders(wallet_address) VALUES ($1) RETURNING id",
+    [wallet],
+  );
+  const traderId = trader.rows[0]!.id;
+  const queueOne = await pool.query<{ id: string }>(
+    `INSERT INTO abc_private.queue_entries(trader_id, status, waiting_period_ms, idempotency_key)
+     VALUES ($1, 'ANALYSIS', 3600000, 'runtime-quote-one') RETURNING id`,
+    [traderId],
+  );
+
+  const first = await issuePersistentQuote(pool, {
+    id: "00000000-0000-4000-8000-000000000001",
+    wallet, queueEntryId: queueOne.rows[0]!.id,
+    purchaseCostUsdG: 60n, buybackAmountUsdG: 63n,
+    abcQuantityAtomic: 100n, executionCostsUsdG: 0n,
+    ttlMs: 300_000, analysisEvidence: { source: "isolated-ci-fixture" },
+  }, policy);
+  assert.equal(first.netReturnBps, 500n);
+
+  const queueStatus = await pool.query<{ status: string }>(
+    "SELECT status FROM abc_private.queue_entries WHERE id = $1",
+    [queueOne.rows[0]!.id],
+  );
+  assert.equal(queueStatus.rows[0]?.status, "QUOTED");
+
+  await pool.query("UPDATE abc_private.queue_entries SET status = 'COMPLETED' WHERE id = $1", [queueOne.rows[0]!.id]);
+  const queueTwo = await pool.query<{ id: string }>(
+    `INSERT INTO abc_private.queue_entries(trader_id, status, waiting_period_ms, idempotency_key)
+     VALUES ($1, 'ANALYSIS', 3600000, 'runtime-quote-two') RETURNING id`,
+    [traderId],
+  );
+
+  await assert.rejects(
+    issuePersistentQuote(pool, {
+      id: "00000000-0000-4000-8000-000000000002",
+      wallet, queueEntryId: queueTwo.rows[0]!.id,
+      purchaseCostUsdG: 50n, buybackAmountUsdG: 52n,
+      abcQuantityAtomic: 80n, executionCostsUsdG: 0n,
+      ttlMs: 300_000, analysisEvidence: { source: "isolated-ci-fixture" },
+    }, policy),
+    /Rolling 24-hour USDG wallet limit exceeded/,
+  );
+
+  const result = await pool.query<{
+    quote_count: string; reservation_count: string; ledger_count: string;
+    available: string; committed: string; queue_status: string;
+  }>(`SELECT
+      (SELECT count(*) FROM abc_private.quotes)::text AS quote_count,
+      (SELECT count(*) FROM abc_private.quote_reservations)::text AS reservation_count,
+      (SELECT count(*) FROM abc_private.treasury_ledger WHERE event_type = 'QUOTE_RESERVATION')::text AS ledger_count,
+      buyback_available_usdg::text AS available,
+      buyback_committed_usdg::text AS committed,
+      (SELECT status FROM abc_private.queue_entries WHERE id = $1) AS queue_status
+    FROM abc_private.treasury_state WHERE singleton = true`, [queueTwo.rows[0]!.id]);
+
+  assert.deepEqual(result.rows[0], {
+    quote_count: "1", reservation_count: "1", ledger_count: "2",
+    available: "937", committed: "63", queue_status: "ANALYSIS",
+  });
+});
+
+test.after(async () => {
+  await pool.end();
+});
