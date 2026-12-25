@@ -22,5 +22,5 @@ test("rejects unverified receipts", () => {
 });
 
 test("rejects non-USDG settlement", () => {
-  assert.throws(() => validateCreatorFeeReceipt({ ...valid, asset: "ABC" as "USDG" }));
+  assert.throws(() => validateCreatorFeeReceipt({ ...valid, asset: "ABC" as unknown as "USDG" }));
 });
