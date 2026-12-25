@@ -117,19 +117,14 @@ export async function issuePersistentQuote(
               q.abc_quantity_atomic::text, q.execution_costs_usdg_atomic::text,
               q.net_return_usdg_atomic::text, q.net_return_bps,
               q.status AS quote_status, qr.status AS reservation_status,
-              q.analysis_evidence = $8::jsonb AS evidence_matches,
-              q.expires_at = q.issued_at + ($7::bigint * interval '1 millisecond') AS ttl_matches,
+              q.analysis_evidence = $4::jsonb AS evidence_matches,
+              q.expires_at = q.issued_at + ($3::bigint * interval '1 millisecond') AS ttl_matches,
               q.expires_at > clock_timestamp() AS is_unexpired
          FROM abc_private.quotes q
          JOIN abc_private.quote_reservations qr ON qr.quote_id = q.id
         WHERE q.id = $1 AND q.trader_id = $2
         FOR UPDATE OF q, qr`,
-      [
-        request.id, trader.id, request.queueEntryId,
-        request.purchaseCostUsdG.toString(), request.buybackAmountUsdG.toString(),
-        request.abcQuantityAtomic.toString(), request.ttlMs,
-        JSON.stringify(request.analysisEvidence),
-      ],
+      [request.id, trader.id, request.ttlMs, JSON.stringify(request.analysisEvidence)],
     );
     const existing = existingResult.rows[0];
     if (existing) {
