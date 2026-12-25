@@ -20,7 +20,8 @@ TRUNCATE abc_private.settlements, abc_private.treasury_ledger,
 UPDATE abc_private.treasury_state
 SET creator_fees_received_usdg = 0,
     buyback_available_usdg = 1000,
-    buyback_committed_usdg = 0
+    buyback_committed_usdg = 0,
+    buyback_spent_usdg = 0
 WHERE singleton = true;
 SQL
 
@@ -57,9 +58,10 @@ SQL
 receipt_sql="WITH inserted AS (
   INSERT INTO abc_private.creator_fee_receipts
     (chain_id, transaction_hash, log_index, recipient_wallet, fee_bps,
-     amount_usdg_atomic, eligible_abc_trade, finalized, block_number)
+     gross_trade_usdg_atomic, amount_usdg_atomic,
+     eligible_abc_trade, finalized, block_number)
   VALUES ('4663', '0xabc-ci-duplicate-receipt', 7, '0xabcprojectwallet',
-          300, 250, true, true, 12345)
+          300, 10000, 300, true, true, 12345)
   ON CONFLICT (chain_id, transaction_hash, log_index) DO NOTHING
   RETURNING amount_usdg_atomic
 ), applied AS (
@@ -88,7 +90,7 @@ BEGIN
   SELECT creator_fees_received_usdg, buyback_available_usdg, buyback_committed_usdg
     INTO fees, available, committed
     FROM abc_private.treasury_state WHERE singleton = true;
-  IF receipts <> 1 OR fees <> 250 OR available <> 450 OR committed <> 800 THEN
+  IF receipts <> 1 OR fees <> 300 OR available <> 500 OR committed <> 800 THEN
     RAISE EXCEPTION 'Duplicate receipt was not idempotent: receipts %, fees %, available %, committed %',
       receipts, fees, available, committed;
   END IF;
