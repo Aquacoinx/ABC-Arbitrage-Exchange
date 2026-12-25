@@ -194,17 +194,15 @@ test("concurrent TypeScript quote issuer calls serialize treasury reservations i
     analysisEvidence: { source: "concurrent-issuer-ci-fixture", request: index },
   }));
 
-  // Both service calls begin together and use independent PostgreSQL clients.
-  // The trader FOR UPDATE lock must serialize the rolling-cap read + quote insert.
+  // Both service calls begin together for distinct wallets and use independent PostgreSQL clients.
+  // The singleton treasury FOR UPDATE lock must serialize the shared reserve checks and updates.
   const outcomes = await Promise.allSettled(
     requests.map((request) => issuePersistentQuote(pool, request, policy)),
   );
   const fulfilled = outcomes.filter((outcome) => outcome.status === "fulfilled");
   const rejected = outcomes.filter((outcome) => outcome.status === "rejected");
-  assert.equal(fulfilled.length, 1, "exactly one concurrent request should issue a quote");
-  assert.equal(rejected.length, 1, "the second request should fail the rolling wallet cap");
-  const rejection = rejected[0] as PromiseRejectedResult;
-  assert.match(String(rejection.reason), /Rolling 24-hour USDG wallet limit exceeded/);
+  assert.equal(fulfilled.length, 2, "both independently eligible requests should issue quotes");
+  assert.equal(rejected.length, 0, "neither request should be rejected while treasury funds both");
 
   const state = await pool.query<{
     quote_count: string;
@@ -225,13 +223,13 @@ test("concurrent TypeScript quote issuer calls serialize treasury reservations i
     FROM abc_private.treasury_state WHERE singleton = true`, [traderIds]);
 
   assert.deepEqual(state.rows[0], {
-    quote_count: "1",
-    reservation_count: "1",
-    reservation_ledger_count: "2",
-    available: "937",
-    committed: "63",
-    quoted_queues: "1",
-    analysis_queues: "1",
+    quote_count: "2",
+    reservation_count: "2",
+    reservation_ledger_count: "4",
+    available: "874",
+    committed: "126",
+    quoted_queues: "2",
+    analysis_queues: "0",
   });
 });
 
