@@ -23,11 +23,13 @@ test("rejects a trade that would exceed the rolling 24-hour cap", () => {
 });
 
 test("excludes usage at or before the rolling-window cutoff and other wallets", () => {
+  const now = 100_000_000;
+  const currentCandidate = { ...candidate, acceptedAt: now };
   const history: WalletTradeUsage[] = [
-    { id: "old", wallet: "0xabc", acceptedAt: 50_000 - WALLET_LIMIT_WINDOW_MS, amountUsdG: 90_000n, status: "COMPLETED" },
-    { id: "other", wallet: "0xdef", acceptedAt: 49_000, amountUsdG: 90_000n, status: "COMPLETED" },
+    { id: "old", wallet: "0xabc", acceptedAt: now - WALLET_LIMIT_WINDOW_MS, amountUsdG: 90_000n, status: "COMPLETED" },
+    { id: "other", wallet: "0xdef", acceptedAt: now - 1_000, amountUsdG: 90_000n, status: "COMPLETED" },
   ];
-  const result = reserveWalletRollingLimit(history, candidate, policy, 50_000);
+  const result = reserveWalletRollingLimit(history, currentCandidate, policy, now);
   assert.equal(result.accepted, true);
 });
 
