@@ -1,0 +1,105 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { Pool } from "pg";
+import {
+  accrueReferralReward,
+  confirmReferralPayout,
+  requestReferralWithdrawal,
+  reservePendingReferralWithdrawal,
+} from "./referral-accounting.js";
+
+const pool = new Pool({
+  host: process.env.PGHOST ?? "localhost",
+  port: Number(process.env.PGPORT ?? 5432),
+  user: process.env.PGUSER ?? "abc_test",
+  password: process.env.PGPASSWORD ?? "abc_test",
+  database: process.env.PGDATABASE ?? "abc_test",
+  max: 2,
+});
+
+test("referral accrual is idempotent and withdrawals wait for operations funds and require $10", async () => {
+  await pool.query(`TRUNCATE abc_private.referral_ledger, abc_private.referral_withdrawals,
+    abc_private.referral_rewards, abc_private.settlements, abc_private.treasury_ledger,
+    abc_private.quote_reservations, abc_private.quotes, abc_private.creator_fee_receipts,
+    abc_private.queue_entries, abc_private.traders RESTART IDENTITY CASCADE`);
+  await pool.query(`UPDATE abc_private.treasury_state
+    SET creator_fees_received_usdg=0, buyback_available_usdg=1000000000,
+        buyback_committed_usdg=0, buyback_spent_usdg=0, operations_retained_usdg=5000000
+    WHERE singleton=true`);
+
+  const referrer = await pool.query<{ id: string }>(
+    "INSERT INTO abc_private.traders(wallet_address) VALUES($1) RETURNING id",
+    ["0x0000000000000000000000000000000000000a01"],
+  );
+  const trader = await pool.query<{ id: string }>(
+    "INSERT INTO abc_private.traders(wallet_address,referred_by_trader_id) VALUES($1,$2) RETURNING id",
+    ["0x0000000000000000000000000000000000000a02", referrer.rows[0]!.id],
+  );
+  const queue = await pool.query<{ id: string }>(
+    `INSERT INTO abc_private.queue_entries
+      (trader_id,status,waiting_period_ms,waiting_started_at,idempotency_key)
+     VALUES($1,'COMPLETED',3600000,clock_timestamp()-interval '2 hours','referral-test-queue')
+     RETURNING id`,
+    [trader.rows[0]!.id],
+  );
+
+  async function createSettlement(paid: string, suffix: string) {
+    const quote = await pool.query<{ id: string }>(
+      `INSERT INTO abc_private.quotes
+        (queue_entry_id,trader_id,status,purchase_cost_usdg_atomic,buyback_amount_usdg_atomic,
+         abc_quantity_atomic,execution_costs_usdg_atomic,net_return_usdg_atomic,net_return_bps,
+         issued_at,expires_at,analysis_evidence)
+       VALUES($1,$2,'SETTLED',100000000,$3,1000,0,$4,300,clock_timestamp()-interval '1 minute',
+         clock_timestamp()+interval '1 minute','{"label":"TEST_ONLY_REFERRAL"}'::jsonb)
+       RETURNING id`,
+      [queue.rows[0]!.id, trader.rows[0]!.id, paid, (BigInt(paid)-100000000n).toString()],
+    );
+    const settlement = await pool.query<{ id: string }>(
+      `INSERT INTO abc_private.settlements
+        (quote_id,trader_id,transaction_hash,log_index,project_paid_usdg_atomic,project_received_abc_atomic,finalized)
+       VALUES($1,$2,$3,0,$4,1000,true) RETURNING id`,
+      [quote.rows[0]!.id, trader.rows[0]!.id, "0x" + suffix.repeat(64), paid],
+    );
+    return settlement.rows[0]!.id;
+  }
+
+  const smallCycle = await createSettlement("103000000", "a");
+  const first = await accrueReferralReward(pool, smallCycle);
+  assert.equal(first.accrued, true);
+  assert.equal(first.rewardUsdGAtomic, 300000n); // 10% of 3 USDG realized return.
+  const duplicate = await accrueReferralReward(pool, smallCycle);
+  assert.equal(duplicate.accrued, false);
+
+  const qualifyingCycle = await createSettlement("220000000", "b");
+  const second = await accrueReferralReward(pool, qualifyingCycle);
+  assert.equal(second.accrued, true);
+  assert.equal(second.rewardUsdGAtomic, 12000000n); // 10% of 120 USDG realized return.
+
+  const belowMinimum = await pool.query<{ balance: string }>(
+    "SELECT sum(delta_usdg_atomic)::text AS balance FROM abc_private.referral_ledger WHERE referrer_trader_id=$1",
+    [referrer.rows[0]!.id],
+  );
+  assert.equal(BigInt(belowMinimum.rows[0]!.balance), 12300000n);
+  const request = await requestReferralWithdrawal(pool, referrer.rows[0]!.id, "referral-test-withdrawal");
+  assert.equal(request.amountUsdGAtomic, 12300000n);
+  assert.equal(request.status, "PENDING_FUNDS");
+
+  await pool.query("UPDATE abc_private.treasury_state SET operations_retained_usdg=20000000 WHERE singleton=true");
+  assert.equal(await reservePendingReferralWithdrawal(pool, request.withdrawalId), "RESERVED_FOR_MANUAL_PAYOUT");
+  const ops = await pool.query<{ amount: string }>(
+    "SELECT operations_retained_usdg::text AS amount FROM abc_private.treasury_state WHERE singleton=true",
+  );
+  assert.equal(BigInt(ops.rows[0]!.amount), 7700000n);
+
+  await confirmReferralPayout(pool, request.withdrawalId, "0x" + "c".repeat(64), true);
+  await assert.rejects(
+    confirmReferralPayout(pool, request.withdrawalId, "0x" + "d".repeat(64), true),
+    /not reserved or was already paid/,
+  );
+  const paid = await pool.query<{ status: string }>(
+    "SELECT status FROM abc_private.referral_withdrawals WHERE id=$1", [request.withdrawalId],
+  );
+  assert.equal(paid.rows[0]?.status, "PAID");
+});
+
+test.after(async () => { await pool.end(); });
