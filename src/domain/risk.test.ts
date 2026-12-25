@@ -1,11 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { assessBuybackRisk } from "./risk.js";
-import { emptyTreasury, recordVerifiedReceipt, allocate } from "./treasury.js";
+import { emptyTreasury, recordVerifiedReceipt } from "./treasury.js";
 
 test("requires funded buyback and safety reserves before accepting an opportunity", () => {
   const funded = recordVerifiedReceipt(emptyTreasury(), 100_000n);
-  const treasury = allocate(funded, { buyback: 70_000n, tradingFloat: 10_000n, safety: 10_000n, operations: 10_000n });
+  const treasury = { ...funded, reserves: { ...funded.reserves,
+    buyback: 60_000n, tradingFloat: 10_000n, safety: 10_000n,
+  } };
   const result = assessBuybackRisk(treasury, {
     purchaseCostUsdG: 10_000n, buybackProceedsUsdG: 10_400n, executionCostsUsdG: 50n, quoteExpiresAt: 5_000,
   }, {
