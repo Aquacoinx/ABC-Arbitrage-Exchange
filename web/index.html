@@ -33,6 +33,8 @@
  .partner-robinhood img{width:96px;height:22px}
 }
 
+
+.queue-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:15px}.queue-actions .btn{min-width:170px}.queue-details{margin-top:12px;padding:10px 12px;border:1px solid #30485b;border-radius:10px;background:#101f2e;color:#c8d8e8;font-size:11px;line-height:1.7}.queue-details[hidden]{display:none}.queue-feedback{margin-top:10px;min-height:18px}.queue-feedback[data-state=error]{color:var(--red)}.queue-feedback[data-state=success]{color:var(--mint)}#join-queue:disabled{opacity:.5;cursor:not-allowed;transform:none}
 </style>
 </head>
 <body>
@@ -123,7 +125,7 @@
 <section class="wrap dashboard" id="dashboard" aria-live="polite">
  <div class="dash-head"><div><div class="eyebrow">Private participant workspace</div><h2>Your ABC overview.</h2></div><span class="secure">AUTHENTICATED SESSION</span></div>
  <div class="dash-grid">
-  <article class="dash-card"><div class="eyebrow">Queue status</div><h3 id="welcome-name">Welcome</h3><p>Your wallet is authenticated. Your private participant account and queue position will appear here once the server-side account mapping and queue enrollment API are enabled.</p><div class="queue-empty"><b>Queue enrollment is not connected yet</b><span>No live queue position, wait time or offer is being fabricated in this preview.</span><div class="queue-state"><i></i> Awaiting participant service integration</div></div></article>
+  <article class="dash-card"><div class="eyebrow">Queue status</div><h3 id="welcome-name">Welcome</h3><p>Your authenticated account is linked to your private participant workspace. Join the queue to begin the review process.</p><div class="queue-empty" id="queue-panel"><b id="queue-heading">Not enrolled yet</b><span id="queue-description">Complete your profile, then join the queue. A one-hour waiting period applies after queue processing starts.</span><div class="queue-state"><i></i><span id="queue-state-text">Ready to join</span></div><div class="queue-details" id="queue-details" hidden></div><div class="queue-actions"><button class="btn btn-main" id="join-queue" type="button" disabled>Complete profile to join</button></div><div class="status queue-feedback" id="queue-feedback" role="status" aria-live="polite"></div></div></article>
   <article class="dash-card"><div class="eyebrow">Account security</div><h3>Wallet verified</h3><p id="dash-address">Your wallet session is active.</p><div class="privacy">Your session is private. Treasury reserves, internal operating balances and other participants' information are never displayed here.</div></article>
  </div>
 </section>
@@ -146,6 +148,9 @@ let mode = "signup";
 let busy = false;
 let activeAddress = "";
 let activeProvider = null;
+let profileComplete = false;
+let queueBusy = false;
+let hasActiveQueue = false;
 
 function setStatus(message, state = "info") {
   status.textContent = message;
@@ -259,16 +264,161 @@ async function authenticate(key) {
     renderWallets();
   }
 }
+function setQueueFeedback(message, state = "info") {
+  const feedback = $("queue-feedback");
+  feedback.textContent = message;
+  feedback.dataset.state = state;
+}
+function syncQueueButton() {
+  const button = $("join-queue");
+  if (!button) return;
+  button.disabled = queueBusy || !profileComplete;
+  button.textContent = queueBusy ? "Please wait…" :
+    hasActiveQueue ? "Refresh queue status" :
+    profileComplete ? "Join Queue →" : "Complete profile to join";
+}
+function renderNotEnrolled() {
+  hasActiveQueue = false;
+  $("queue-heading").textContent = "Not enrolled yet";
+  $("queue-description").textContent = "Your wallet is authenticated. Join the queue when you are ready. A one-hour waiting period applies after queue processing starts.";
+  $("queue-state-text").textContent = "Ready to join";
+  $("queue-details").hidden = true;
+  $("queue-details").textContent = "";
+  syncQueueButton();
+}
+function formatDuration(milliseconds) {
+  const minutes = Math.max(0, Math.ceil(milliseconds / 60000));
+  const hours = Math.floor(minutes / 60);
+  const remainder = minutes % 60;
+  return hours ? hours + "h " + remainder + "m" : minutes + "m";
+}
+function renderQueueStatus(queue) {
+  if (!queue || queue.status === "NOT_QUEUED") {
+    renderNotEnrolled();
+    setQueueFeedback("Your account is ready. Join the queue to enroll.", "info");
+    return;
+  }
+  hasActiveQueue = true;
+  $("queue-heading").textContent = "Your enrollment is confirmed";
+  $("queue-description").textContent = "Your queue status is shown below. Position and estimated wait may change as the queue is processed.";
+  $("queue-state-text").textContent = "Status: " + String(queue.status || "UNKNOWN");
+  const details = [];
+  if (Number.isFinite(queue.position)) details.push("Position: " + queue.position);
+  if (Number.isFinite(queue.estimatedWaitMs)) details.push("Estimated wait: " + formatDuration(queue.estimatedWaitMs));
+  if (Number.isFinite(queue.waitingTimeRemainingMs)) details.push("Waiting time remaining: " + formatDuration(queue.waitingTimeRemainingMs));
+  const detailNode = $("queue-details");
+  detailNode.textContent = details.join(" · ") || "Your queue entry has been recorded.";
+  detailNode.hidden = false;
+  syncQueueButton();
+}
+async function loadQueueStatus(existingSession) {
+  try {
+    const sessionResult = existingSession
+      ? { data: { session: existingSession }, error: null }
+      : await supabase.auth.getSession();
+    const session = sessionResult.data.session;
+    if (!session?.access_token) {
+      setQueueFeedback("Your session has expired. Sign in again to view your queue.", "error");
+      return false;
+    }
+    const response = await fetch("/api/participant/status", {
+      method: "GET",
+      headers: { authorization: "Bearer " + session.access_token },
+      cache: "no-store"
+    });
+    const body = await response.json().catch(() => ({}));
+    if (response.status === 403 && body.error === "PARTICIPANT_PROFILE_NOT_PROVISIONED") {
+      renderNotEnrolled();
+      setQueueFeedback("Your account is ready. Join the queue to create your participant record.", "info");
+      return true;
+    }
+    if (!response.ok) throw new Error(body.error || "QUEUE_STATUS_UNAVAILABLE");
+    renderQueueStatus(body.queue);
+    setQueueFeedback("Queue status updated.", "success");
+    return true;
+  } catch {
+    setQueueFeedback("Queue status could not be loaded. Please try again.", "error");
+    return false;
+  }
+}
+async function joinQueue() {
+  if (queueBusy) return;
+  if (!profileComplete) {
+    setQueueFeedback("Save your display name before joining the queue.", "error");
+    return;
+  }
+  if (hasActiveQueue) {
+    queueBusy = true;
+    syncQueueButton();
+    await loadQueueStatus();
+    queueBusy = false;
+    syncQueueButton();
+    return;
+  }
+  queueBusy = true;
+  syncQueueButton();
+  setQueueFeedback("Submitting your enrollment request…");
+  try {
+    const { data, error } = await supabase.auth.getSession();
+    if (error) throw error;
+    const session = data.session;
+    if (!session?.access_token || !session.user?.id) {
+      throw new Error("Your session has expired. Sign in again.");
+    }
+    const response = await fetch("/api/participant/register", {
+      method: "POST",
+      headers: {
+        authorization: "Bearer " + session.access_token,
+        "content-type": "application/json",
+        "idempotency-key": "abc-enrollment-" + session.user.id
+      },
+      body: JSON.stringify({ waitingPeriodMs: 3600000 }),
+      cache: "no-store"
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const messages = {
+        AUTHENTICATION_REQUIRED: "Sign in again before joining the queue.",
+        INVALID_WEB3_SESSION: "Your wallet identity could not be verified. Sign out and sign in again.",
+        VALID_IDEMPOTENCY_KEY_REQUIRED: "The enrollment request could not be validated. Please retry.",
+        WAITING_PERIOD_MUST_BE_1_TO_24_HOURS: "The queue waiting period was rejected. Please contact programme support.",
+        PARTICIPANT_ACCOUNT_NOT_ACTIVE: "Your participant account is not active. Please contact programme support.",
+        AUTHENTICATED_ACCOUNT_ALREADY_LINKED_TO_ANOTHER_WALLET: "This account is already linked to a different wallet.",
+        WALLET_ALREADY_LINKED_TO_ANOTHER_ACCOUNT: "This wallet is already linked to another account.",
+        QUEUE_ENROLLMENT_TEMPORARILY_UNAVAILABLE: "Queue enrollment is temporarily unavailable. Your request has not been confirmed."
+      };
+      throw new Error(messages[result.error] || "Queue enrollment could not be completed. Please try again.");
+    }
+    if (!result.registered || !result.queue?.status) {
+      throw new Error("The service did not confirm queue enrollment. Please refresh and try again.");
+    }
+    hasActiveQueue = true;
+    renderQueueStatus(result.queue);
+    setQueueFeedback("Enrollment confirmed. Loading your current queue position…", "success");
+    const refreshed = await loadQueueStatus(session);
+    if (!refreshed) setQueueFeedback("Enrollment is confirmed. Your queue position will appear when the status service responds.", "success");
+  } catch (error) {
+    setQueueFeedback(error instanceof Error ? error.message : "Queue enrollment failed. Please try again.", "error");
+  } finally {
+    queueBusy = false;
+    syncQueueButton();
+  }
+}
+$("join-queue").addEventListener("click", joinQueue);
+
 function renderAuthenticated(user, address) {
   $("session").style.display = "block";
   $("wallet-address").textContent = address || "Wallet identity verified by Supabase";
   $("onboarding").style.display = "block";
   $("display-name").value = user?.user_metadata?.display_name || "";
+  profileComplete = Boolean(user?.user_metadata?.display_name?.trim());
+  syncQueueButton();
   $("dashboard").style.display = "block";
   $("welcome-name").textContent = "Welcome" + (user?.user_metadata?.display_name ? ", " + user.user_metadata.display_name : "");
   $("dash-address").textContent = address ? compact(address) : "Authenticated EVM wallet";
   $("dashboard").scrollIntoView({ behavior: "smooth", block: "start" });
   setStatus("Your wallet has authenticated successfully.", "success");
+  void loadQueueStatus();
 }
 async function restoreSession() {
   const { data } = await supabase.auth.getSession();
@@ -290,7 +440,7 @@ $("profile-form").addEventListener("submit", async (event) => {
   try {
     const { data, error } = await supabase.auth.updateUser({ data: { display_name: displayName } });
     if (error) throw error;
-    $("welcome-name").textContent = "Welcome, " + displayName;
+    renderAuthenticated(data.user, activeAddress);
     setStatus("Your display name has been saved to your authenticated profile.", "success");
   } catch (error) {
     setStatus(error instanceof Error ? error.message : "Profile could not be saved.", "error");
