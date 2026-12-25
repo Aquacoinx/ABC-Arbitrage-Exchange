@@ -7,7 +7,7 @@
 - Creator-fee treasury receipt accounting, explicit reserve allocations, committed buyback reservations and release.
 - Net USDG return and basis-point calculations after execution costs, with quote expiry.
 - FIFO queue position, waiting-period enforcement, throughput-based wait estimates and queue summaries.
-- Rolling 24-hour per-wallet USDG cap: the pure domain model validates the configurable atomic-unit limit, and a persistent PostgreSQL transaction protocol now locks the trader row, checks quote history, inserts the quote and reserves treasury funds atomically. A partial index supports the rolling-window lookup.
+- Rolling 24-hour per-wallet USDG cap: the pure domain model validates the configurable atomic-unit limit, and a persistent PostgreSQL transaction protocol now locks the trader row under READ COMMITTED isolation, checks quote history, inserts the quote and reserves treasury funds atomically. A partial index supports the rolling-window lookup.
 - Persistent quote accounting counts unexpired ISSUED quotes and all ACCEPTED/SETTLED quotes; expired, cancelled and expired-status quotes no longer consume the rolling allowance.
 - PonsFamily market evidence gates for configured token/pool identity, freshness, quote expiry, minimum output, depth and price impact.
 - Treasury-backed quote issuance: refuses unfunded requests and reserves USDG before issuing an expiring quote.
