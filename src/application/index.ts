@@ -7,3 +7,10 @@ export {
   type SqlPool,
   type SqlResult,
 } from "./quote-issuer.js";
+export {
+  readValidatedPonsMarketEvidence,
+  type ConfiguredMarketEvidence,
+  type MarketReadResult,
+  type PonsMarketConfiguration,
+  type ReadOnlyPonsMarketProvider,
+} from "./pons-market-reader.js";
