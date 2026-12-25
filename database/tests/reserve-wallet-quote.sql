@@ -6,6 +6,7 @@ BEGIN;
 SELECT id AS trader_id
 FROM abc_private.traders
 WHERE wallet_address = lower(:'wallet')
+  AND status = 'ACTIVE'
 FOR UPDATE
 \gset
 
