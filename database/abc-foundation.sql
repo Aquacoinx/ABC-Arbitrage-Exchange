@@ -96,6 +96,12 @@ create index if not exists quotes_expiry
   on abc_private.quotes(expires_at)
   where status = 'ISSUED';
 
+-- Supports the per-trader rolling 24-hour purchase-notional lookup.
+create index if not exists quotes_wallet_limit_window
+  on abc_private.quotes(trader_id, issued_at desc)
+  include (purchase_cost_usdg_atomic, status, expires_at)
+  where status in ('ISSUED', 'ACCEPTED', 'SETTLED');
+
 create table if not exists abc_private.quote_reservations (
   id uuid primary key default gen_random_uuid(),
   quote_id uuid not null,
@@ -169,6 +175,28 @@ create table if not exists abc_private.settlements (
 --   buyback_available_usdg, buyback_committed_usdg and buyback_spent_usdg
 --   must reconcile to their respective ledger accounts. The ledger is the
 --   auditable movement record; the state row is the concurrency control balance.
+--
+-- Wallet rolling-24-hour quote reservation protocol (same transaction):
+-- 1. Resolve the canonical lower-case wallet to abc_private.traders.id and
+--    SELECT that trader row FOR UPDATE. This is the per-wallet mutex; every
+--    quote-issuing path MUST acquire it before reading usage.
+-- 2. After acquiring the lock, capture clock_timestamp() (not now(), whose
+--    value is fixed at transaction start and may predate a lock wait).
+-- 3. Sum quotes.purchase_cost_usdg_atomic for that trader where issued_at is
+--    strictly newer than captured_time - interval '24 hours' and <= captured_time,
+--    counting ACCEPTED/SETTLED plus ISSUED quotes whose expires_at is still
+--    in the future. CANCELLED, EXPIRED and stale ISSUED quotes do not count.
+-- 4. Validate the configured USDG atomic-unit cap and requested amount are
+--    positive NUMERIC(78,0) values. Insert the ISSUED quote with issued_at set
+--    to the captured time only when used + requested <= configured cap.
+-- 5. Keep the wallet lock, usage calculation, quote insert, and matching
+--    treasury reservation in one transaction. Commit all or roll back all.
+--    Never perform the usage check in a separate transaction or before locking.
+-- 6. All code paths must lock the trader row first, then treasury_state, to
+--    maintain one global lock order and avoid wallet/treasury deadlocks.
+-- Expired ISSUED quotes stop consuming wallet allowance by predicate even if
+-- a cleanup worker has not yet changed their status. Accepted/settled quotes
+-- remain in the rolling window for the full 24 hours from issued_at.
 --
 -- No database functions, triggers, workers, public API grants, or RLS policies
 -- are created here. No live trading or payout is enabled by this schema.
