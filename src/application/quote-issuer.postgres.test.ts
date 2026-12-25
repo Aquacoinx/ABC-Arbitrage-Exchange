@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { Pool } from "pg";
 import { issuePersistentQuote } from "./quote-issuer.js";
 import { advanceQueueEntryToAnalysis, cancelQueueEntry, enqueueQueueEntry, startNextQueueEntry } from "./queue-service.js";
+import { readTreasuryReconciliation } from "./treasury-audit.js";
 
 const pool = new Pool({
   host: process.env.PGHOST ?? "localhost",
@@ -287,6 +288,54 @@ test("persistent queue lifecycle enforces idempotency, single-active-entry and t
     enqueueQueueEntry(pool, { ...request, waitingPeriodMs: 59 * 60 * 1000, idempotencyKey: "queue-service-invalid-wait" }),
     /between 1 and 24 hours/,
   );
+});
+
+test("read-only treasury audit reconciles verified fee receipts, ledger and balances", async () => {
+  await pool.query(`TRUNCATE abc_private.settlements, abc_private.treasury_ledger,
+    abc_private.quote_reservations, abc_private.quotes,
+    abc_private.creator_fee_receipts, abc_private.queue_entries,
+    abc_private.traders RESTART IDENTITY CASCADE`);
+  await pool.query(`UPDATE abc_private.treasury_state
+    SET creator_fees_received_usdg = 0, buyback_available_usdg = 0,
+        buyback_committed_usdg = 0, buyback_spent_usdg = 0
+    WHERE singleton = true`);
+
+  const receipt = await pool.query<{ id: string }>(
+    `INSERT INTO abc_private.creator_fee_receipts
+       (chain_id, transaction_hash, log_index, recipient_wallet, fee_bps,
+        gross_trade_usdg_atomic, amount_usdg_atomic, eligible_abc_trade,
+        finalized, block_number)
+     VALUES ('4663', '0xabc-treasury-audit-fixture', 0, '0xabcprojectwallet',
+             300, 10000, 300, true, true, 12345)
+     RETURNING id`,
+  );
+  await pool.query(
+    `WITH journal AS (SELECT gen_random_uuid() AS id)
+     INSERT INTO abc_private.treasury_ledger
+       (journal_id, account, delta_usdg_atomic, event_type, reference_id, idempotency_key)
+     SELECT journal.id, entry.account, entry.delta, 'CREATOR_FEE_RECEIPT', $1, entry.key
+       FROM journal
+       CROSS JOIN (VALUES
+         ('CREATOR_FEES_RECEIVED'::text, 300::numeric, 'audit-receipt:creator-fees'),
+         ('BUYBACK_AVAILABLE'::text, 300::numeric, 'audit-receipt:buyback-available')
+       ) AS entry(account, delta, key)`,
+    [receipt.rows[0]!.id],
+  );
+
+  const valid = await readTreasuryReconciliation(pool);
+  assert.equal(valid.reconciled, true);
+  assert.equal(valid.creatorFeesReceivedUsdG, 300n);
+  assert.equal(valid.buybackAvailableUsdG, 300n);
+  assert.equal(valid.checks.creatorFeesMatchReceipts, true);
+  assert.equal(valid.checks.availableMatchesLedger, true);
+
+  await pool.query(
+    "UPDATE abc_private.treasury_state SET buyback_available_usdg = buyback_available_usdg + 1 WHERE singleton = true",
+  );
+  const mismatch = await readTreasuryReconciliation(pool);
+  assert.equal(mismatch.reconciled, false);
+  assert.equal(mismatch.checks.availableMatchesLedger, false,
+    "audit reports a balance discrepancy and never repairs it");
 });
 
 test.after(async () => {
