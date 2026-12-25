@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { issueQuote } from "./quote.js";
-import { emptyTreasury, recordVerifiedReceipt, allocate } from "./treasury.js";
+import { emptyTreasury, recordVerifiedReceipt } from "./treasury.js";
 
 const policy = {
   minimumNetReturnBps: 200n, maximumNetReturnBps: 500n, maximumQuoteTtlMs: 60_000,
@@ -11,9 +11,12 @@ const request = (id: string, wallet = "w1", purchaseCostUsdG = 10_000n) => ({
   id, wallet, purchaseCostUsdG, buybackProceedsUsdG: 10_400n, executionCostsUsdG: 50n,
   abcQuantityAtomic: 1_000n, now: 1_000, ttlMs: 30_000,
 });
-const fundedTreasury = () => allocate(recordVerifiedReceipt(emptyTreasury(), 100_000n), {
-  buyback: 70_000n, tradingFloat: 10_000n, safety: 10_000n, operations: 10_000n,
-});
+const fundedTreasury = () => {
+  const receipt = recordVerifiedReceipt(emptyTreasury(), 100_000n);
+  return { ...receipt, reserves: { ...receipt.reserves,
+    buyback: 60_000n, tradingFloat: 10_000n, safety: 10_000n,
+  } };
+};
 
 test("issues an expiring quote only when USDG is reserved and wallet allowance is reserved", () => {
   const r = issueQuote(fundedTreasury(), request("q1"), policy, []);
