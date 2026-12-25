@@ -26,9 +26,12 @@ test("Supabase verifier asks Auth to validate the session and validates returned
 
 test("response is limited to the participant's queue and hides treasury and market details", async () => {
   const pool = { connect: async () => ({
-    query: async (sql: string) => sql.includes("JOIN abc_private.queue_entries")
-      ? { rows: [{ queue_status: "WAITING", queue_position: 2, waiting_started_at: new Date(Date.now()-60_000), waiting_period_ms: "3600000", throughput_per_hour: "2" }], rowCount: 1 }
-      : { rows: [{ ok: 1 }], rowCount: 1 },
+    query: async <Row = Record<string, unknown>>(sql: string) => {
+      const rows: unknown[] = sql.includes("JOIN abc_private.queue_entries")
+        ? [{ queue_status: "WAITING", queue_position: 2, waiting_started_at: new Date(Date.now()-60_000), waiting_period_ms: "3600000", throughput_per_hour: "2" }]
+        : [{ ok: 1 }];
+      return { rows: rows as Row[], rowCount: rows.length };
+    },
     release: () => {},
   })};
   const handler = createParticipantStatusHandler(pool, async () => ({ id: "00000000-0000-4000-8000-000000000001" }));
