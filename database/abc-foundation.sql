@@ -9,12 +9,16 @@ revoke all on schema abc_private from public;
 create table if not exists abc_private.traders (
   id uuid primary key default gen_random_uuid(),
   wallet_address text not null unique,
+  auth_user_id uuid unique,
   status text not null default 'ACTIVE'
     check (status in ('ACTIVE', 'SUSPENDED', 'CLOSED')),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   check (wallet_address = lower(wallet_address) and length(wallet_address) between 20 and 128)
 );
+
+alter table abc_private.traders add column if not exists auth_user_id uuid;
+create unique index if not exists traders_auth_user_id_unique on abc_private.traders(auth_user_id) where auth_user_id is not null;
 
 create table if not exists abc_private.queue_entries (
   id uuid primary key default gen_random_uuid(),
