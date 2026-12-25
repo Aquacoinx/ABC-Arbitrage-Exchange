@@ -17,6 +17,7 @@ const configuration: PonsMarketConfiguration = {
   quoteAssetAddress: "0x0000000000000000000000000000000000000003",
   tokenDecimals: 18,
   quoteAssetDecimals: 6,
+  contractConfiguration: { fixtureManifest: "synthetic-only" },
 };
 
 const evidence: ConfiguredMarketEvidence = {
@@ -99,6 +100,7 @@ test("loads only complete operator-supplied Pons configuration and never invents
     ABC_USDG_TOKEN_ADDRESS: configuration.quoteAssetAddress,
     ABC_TOKEN_DECIMALS: "18",
     ABC_USDG_DECIMALS: "6",
+    ABC_PONS_CONTRACT_CONFIGURATION_JSON: JSON.stringify({ fixtureManifest: "synthetic-only" }),
   });
   assert.deepEqual(loaded, {
     ...configuration,
@@ -114,5 +116,6 @@ test("loads only complete operator-supplied Pons configuration and never invents
     ABC_USDG_TOKEN_ADDRESS: configuration.quoteAssetAddress,
     ABC_TOKEN_DECIMALS: "18",
     ABC_USDG_DECIMALS: "not-a-decimal",
+    ABC_PONS_CONTRACT_CONFIGURATION_JSON: JSON.stringify({ fixtureManifest: "synthetic-only" }),
   }), null);
 });
