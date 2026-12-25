@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Pool } from "pg";
 import { issuePersistentQuote } from "./quote-issuer.js";
+import { finalizeVerifiedSettlement } from "./verified-settlement.js";
 
 const pool = new Pool({
   host: process.env.PGHOST ?? "localhost",
@@ -47,30 +48,43 @@ test("settlement persistence accepts finalized quote-linked fixture and rejects 
   });
 
   const transactionHash = "0x" + "e".repeat(64);
-  const insert = `INSERT INTO abc_private.settlements
-    (quote_id,trader_id,transaction_hash,log_index,project_paid_usdg_atomic,project_received_abc_atomic,finalized)
-    VALUES($1,$2,$3,0,103,1000,true) RETURNING id`;
-  const saved = await pool.query<{ id: string }>(insert, [quote.id, traderId, transactionHash]);
-  assert.equal(saved.rowCount, 1);
+  const projectWallet = "0x00000000000000000000000000000000000000f1";
+  const finalized = await finalizeVerifiedSettlement(pool, quote.id, projectWallet, async (input) => ({
+    tradeId: input.quoteId,
+    wallet: input.projectWallet,
+    usdgPaidAtomic: input.expectedUsdGAtomic,
+    abcReceivedAtomic: input.expectedAbcAtomic,
+    transactionHash,
+    confirmed: true,
+    finalized: true,
+    logIndex: 0,
+  }));
+  assert.equal(finalized.transactionHash, transactionHash);
+  assert.equal(finalized.referralAccrual.accrued, false);
 
   await assert.rejects(
-    pool.query(insert, [quote.id, traderId, transactionHash]),
-    (error: unknown) => (error as { code?: string }).code === "23505",
-  );
-  await assert.rejects(
-    pool.query(
-      `INSERT INTO abc_private.settlements
-        (quote_id,trader_id,transaction_hash,log_index,project_paid_usdg_atomic,project_received_abc_atomic,finalized)
-       VALUES($1,$2,$3,1,103,1000,false)`,
-      [quote.id, traderId, "0x" + "f".repeat(64)],
-    ),
-    (error: unknown) => (error as { code?: string }).code === "23514",
+    finalizeVerifiedSettlement(pool, quote.id, projectWallet, async (input) => ({
+      tradeId: input.quoteId,
+      wallet: input.projectWallet,
+      usdgPaidAtomic: input.expectedUsdGAtomic,
+      abcReceivedAtomic: input.expectedAbcAtomic,
+      transactionHash: "0x" + "f".repeat(64),
+      confirmed: true,
+      finalized: true,
+      logIndex: 1,
+    })),
+    /not eligible for settlement|already settled/,
   );
 
   const count = await pool.query<{ count: string }>(
     "SELECT count(*)::text AS count FROM abc_private.settlements WHERE quote_id=$1", [quote.id],
   );
   assert.equal(count.rows[0]?.count, "1");
+  const treasury = await pool.query<{ committed: string; spent: string }>(
+    "SELECT buyback_committed_usdg::text AS committed,buyback_spent_usdg::text AS spent FROM abc_private.treasury_state WHERE singleton=true",
+  );
+  assert.equal(treasury.rows[0]?.committed, "0");
+  assert.equal(treasury.rows[0]?.spent, "103");
 });
 
 test.after(async () => {
