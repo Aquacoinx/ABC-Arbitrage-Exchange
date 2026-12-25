@@ -1,4 +1,5 @@
--- ABC-only persistent foundation. No NBD/NBB identifiers or integrations.
+-- ABC-only persistent foundation for the USDG <-> ABC participant flow.
+-- Creator fees are received by the ABC project in USDG (300 bps).
 -- All amounts are unsigned atomic-unit integers stored as NUMERIC(78,0).
 -- Token decimals and contract/pool identifiers intentionally remain unset.
 
@@ -28,6 +29,7 @@ create table if not exists abc_private.queue_entries (
   cooldown_until timestamptz,
   idempotency_key text not null unique,
   created_at timestamptz not null default now(),
+  unique (id, trader_id),
   check (completed_at is null or completed_at >= enqueued_at)
 );
 
@@ -44,6 +46,7 @@ create table if not exists abc_private.treasury_state (
   creator_fees_received_usdg numeric(78,0) not null default 0 check (creator_fees_received_usdg >= 0),
   buyback_available_usdg numeric(78,0) not null default 0 check (buyback_available_usdg >= 0),
   buyback_committed_usdg numeric(78,0) not null default 0 check (buyback_committed_usdg >= 0),
+  buyback_spent_usdg numeric(78,0) not null default 0 check (buyback_spent_usdg >= 0),
   updated_at timestamptz not null default now()
 );
 
@@ -58,6 +61,7 @@ create table if not exists abc_private.creator_fee_receipts (
   log_index integer not null check (log_index >= 0),
   recipient_wallet text not null,
   fee_bps integer not null default 300 check (fee_bps = 300),
+  gross_trade_usdg_atomic numeric(78,0) not null check (gross_trade_usdg_atomic > 0),
   amount_usdg_atomic numeric(78,0) not null check (amount_usdg_atomic > 0),
   eligible_abc_trade boolean not null check (eligible_abc_trade),
   finalized boolean not null check (finalized),
@@ -68,8 +72,8 @@ create table if not exists abc_private.creator_fee_receipts (
 
 create table if not exists abc_private.quotes (
   id uuid primary key default gen_random_uuid(),
-  queue_entry_id uuid not null references abc_private.queue_entries(id),
-  trader_id uuid not null references abc_private.traders(id),
+  queue_entry_id uuid not null,
+  trader_id uuid not null,
   status text not null default 'ISSUED'
     check (status in ('ISSUED', 'ACCEPTED', 'EXPIRED', 'CANCELLED', 'SETTLED')),
   purchase_cost_usdg_atomic numeric(78,0) not null check (purchase_cost_usdg_atomic > 0),
@@ -82,6 +86,9 @@ create table if not exists abc_private.quotes (
   expires_at timestamptz not null,
   analysis_evidence jsonb not null,
   unique (id, trader_id),
+  unique (id, buyback_amount_usdg_atomic),
+  foreign key (queue_entry_id, trader_id)
+    references abc_private.queue_entries(id, trader_id),
   check (expires_at > issued_at)
 );
 
@@ -91,19 +98,21 @@ create index if not exists quotes_expiry
 
 create table if not exists abc_private.quote_reservations (
   id uuid primary key default gen_random_uuid(),
-  quote_id uuid not null unique references abc_private.quotes(id),
+  quote_id uuid not null,
   amount_usdg_atomic numeric(78,0) not null check (amount_usdg_atomic > 0),
   status text not null default 'ACTIVE'
     check (status in ('ACTIVE', 'RELEASED', 'CONSUMED')),
   created_at timestamptz not null default now(),
-  resolved_at timestamptz
+  resolved_at timestamptz,
+  foreign key (quote_id, amount_usdg_atomic)
+    references abc_private.quotes(id, buyback_amount_usdg_atomic)
 );
 
 create table if not exists abc_private.treasury_ledger (
   id uuid primary key default gen_random_uuid(),
   journal_id uuid not null,
   account text not null
-    check (account in ('CREATOR_FEES_RECEIVED', 'BUYBACK_AVAILABLE', 'BUYBACK_COMMITTED')),
+    check (account in ('CREATOR_FEES_RECEIVED', 'BUYBACK_AVAILABLE', 'BUYBACK_COMMITTED', 'BUYBACK_SPENT')),
   delta_usdg_atomic numeric(78,0) not null check (delta_usdg_atomic <> 0),
   event_type text not null
     check (event_type in ('CREATOR_FEE_RECEIPT', 'QUOTE_RESERVATION', 'RESERVATION_RELEASE', 'BUYBACK_SETTLEMENT', 'RESERVE_ALLOCATION')),
@@ -117,14 +126,15 @@ create index if not exists treasury_ledger_journal
 
 create table if not exists abc_private.settlements (
   id uuid primary key default gen_random_uuid(),
-  quote_id uuid not null unique references abc_private.quotes(id),
-  trader_id uuid not null references abc_private.traders(id),
+  quote_id uuid not null,
+  trader_id uuid not null,
   transaction_hash text not null,
   log_index integer not null check (log_index >= 0),
-  usdg_paid_atomic numeric(78,0) not null check (usdg_paid_atomic > 0),
-  abc_received_atomic numeric(78,0) not null check (abc_received_atomic > 0),
+  project_paid_usdg_atomic numeric(78,0) not null check (project_paid_usdg_atomic > 0),
+  project_received_abc_atomic numeric(78,0) not null check (project_received_abc_atomic > 0),
   finalized boolean not null check (finalized),
   settled_at timestamptz not null default now(),
+  foreign key (quote_id, trader_id) references abc_private.quotes(id, trader_id),
   unique (transaction_hash, log_index)
 );
 
@@ -138,15 +148,28 @@ create table if not exists abc_private.settlements (
 --     WHERE singleton = true AND buyback_available_usdg >= :amount
 --     RETURNING singleton;
 --    Zero returned rows means insufficient reserve; abort the transaction.
--- 3. Insert quote, ACTIVE quote_reservations row and the corresponding ledger rows
---    before commit. A unique quote_id/idempotency_key prevents duplicate reservation.
--- 4. For a finalized creator-fee receipt, insert with ON CONFLICT DO NOTHING
---    RETURNING id; only when a row is returned may the same transaction increment
---    creator_fees_received_usdg and buyback_available_usdg and append ledger rows.
--- 5. Release/consume reservations by locking the reservation row and changing
+-- 3. Insert quote, ACTIVE quote_reservations row and corresponding ledger rows
+--    before commit. The composite FK guarantees the reservation equals the
+--    quote's promised USDG buyback amount.
+-- 4. For each finalized eligible ABC trade fee receipt, record the gross USDG
+--    trade notional and the actual finalized USDG receipt. Reconcile the received
+--    amount against the 300-bps fee calculation using the launchpad's documented
+--    rounding rule before crediting treasury balances. Insert with ON CONFLICT
+--    DO NOTHING RETURNING id; only a returned row may be credited, in the same
+--    transaction, to prevent duplicate fee recognition.
+-- 5. At completed buyback settlement, record USDG paid by the project and ABC
+--    received by the project. Move the reservation from committed to spent;
+--    do not count the buyback as creator-fee income or participant profit.
+-- 6. Release/consume reservations by locking the reservation row and changing
 --    ACTIVE to RELEASED/CONSUMED conditionally. Only the transaction that changes
 --    one row may move committed reserve and append the corresponding ledger rows.
 --
--- No database functions, triggers, workers, public API grants, or RLS policies are
--- created here. This schema is private by default; backend access must be granted
--- explicitly after the ABC database environment and auth model are selected.
+-- Treasury reconciliation:
+--   creator_fees_received_usdg = sum(CREATOR_FEES_RECEIVED ledger deltas)
+--   buyback_available_usdg, buyback_committed_usdg and buyback_spent_usdg
+--   must reconcile to their respective ledger accounts. The ledger is the
+--   auditable movement record; the state row is the concurrency control balance.
+--
+-- No database functions, triggers, workers, public API grants, or RLS policies
+-- are created here. No live trading or payout is enabled by this schema.
+-- Backend access must be granted explicitly after the ABC auth model is selected.
