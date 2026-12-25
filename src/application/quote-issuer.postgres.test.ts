@@ -60,6 +60,25 @@ test("persistent quote issuer reserves wallet allowance, treasury and ledger in 
   assert.equal(retry.id, first.id);
   assert.equal(retry.expiresAt.getTime(), first.expiresAt.getTime());
 
+  await assert.rejects(
+    issuePersistentQuote(pool, {
+      id: first.id, wallet, queueEntryId: queueOne.rows[0]!.id,
+      purchaseCostUsdG: 60n, buybackAmountUsdG: 63n,
+      abcQuantityAtomic: 100n, executionCostsUsdG: 1n,
+      ttlMs: 300_000, analysisEvidence: { source: "isolated-ci-fixture" },
+    }, policy),
+    /different immutable terms/,
+  );
+  await assert.rejects(
+    issuePersistentQuote(pool, {
+      id: first.id, wallet, queueEntryId: queueOne.rows[0]!.id,
+      purchaseCostUsdG: 60n, buybackAmountUsdG: 63n,
+      abcQuantityAtomic: 100n, executionCostsUsdG: 0n,
+      ttlMs: 300_000, analysisEvidence: { source: "tampered-evidence" },
+    }, policy),
+    /different immutable terms/,
+  );
+
   const queueStatus = await pool.query<{ status: string }>(
     "SELECT status FROM abc_private.queue_entries WHERE id = $1",
     [queueOne.rows[0]!.id],
@@ -84,21 +103,48 @@ test("persistent quote issuer reserves wallet allowance, treasury and ledger in 
     /Rolling 24-hour USDG wallet limit exceeded/,
   );
 
+  await pool.query(
+    "UPDATE abc_private.quotes SET expires_at = clock_timestamp() - interval '1 second' WHERE id = $1",
+    [first.id],
+  );
+  await assert.rejects(
+    issuePersistentQuote(pool, {
+      id: first.id, wallet, queueEntryId: queueOne.rows[0]!.id,
+      purchaseCostUsdG: 60n, buybackAmountUsdG: 63n,
+      abcQuantityAtomic: 100n, executionCostsUsdG: 0n,
+      ttlMs: 300_000, analysisEvidence: { source: "isolated-ci-fixture" },
+    }, policy),
+    /Quote expired; its treasury reservation was released/,
+  );
+  await assert.rejects(
+    issuePersistentQuote(pool, {
+      id: first.id, wallet, queueEntryId: queueOne.rows[0]!.id,
+      purchaseCostUsdG: 60n, buybackAmountUsdG: 63n,
+      abcQuantityAtomic: 100n, executionCostsUsdG: 0n,
+      ttlMs: 300_000, analysisEvidence: { source: "isolated-ci-fixture" },
+    }, policy),
+    /non-retryable state/,
+  );
+
   const result = await pool.query<{
-    quote_count: string; reservation_count: string; ledger_count: string;
-    available: string; committed: string; queue_status: string;
+    quote_count: string; reservation_count: string; reservation_status: string;
+    quote_status: string; release_ledger_count: string; available: string;
+    committed: string; queue_status: string;
   }>(`SELECT
       (SELECT count(*) FROM abc_private.quotes)::text AS quote_count,
       (SELECT count(*) FROM abc_private.quote_reservations)::text AS reservation_count,
-      (SELECT count(*) FROM abc_private.treasury_ledger WHERE event_type = 'QUOTE_RESERVATION')::text AS ledger_count,
+      (SELECT status FROM abc_private.quote_reservations WHERE quote_id = $2) AS reservation_status,
+      (SELECT status FROM abc_private.quotes WHERE id = $2) AS quote_status,
+      (SELECT count(*) FROM abc_private.treasury_ledger WHERE event_type = 'RESERVATION_RELEASE')::text AS release_ledger_count,
       buyback_available_usdg::text AS available,
       buyback_committed_usdg::text AS committed,
       (SELECT status FROM abc_private.queue_entries WHERE id = $1) AS queue_status
-    FROM abc_private.treasury_state WHERE singleton = true`, [queueTwo.rows[0]!.id]);
+    FROM abc_private.treasury_state WHERE singleton = true`, [queueTwo.rows[0]!.id, first.id]);
 
   assert.deepEqual(result.rows[0], {
-    quote_count: "1", reservation_count: "1", ledger_count: "2",
-    available: "937", committed: "63", queue_status: "ANALYSIS",
+    quote_count: "1", reservation_count: "1", reservation_status: "RELEASED",
+    quote_status: "EXPIRED", release_ledger_count: "2",
+    available: "1000", committed: "0", queue_status: "ANALYSIS",
   });
 });
 
