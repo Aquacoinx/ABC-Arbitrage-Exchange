@@ -16,9 +16,9 @@ export interface ExpectedSettlement {
 }
 
 export function validateSettlement(evidence: SettlementEvidence): void {
-  if (!evidence.tradeId || !evidence.wallet) throw new Error("Trade and wallet identifiers are required");
+  if (!evidence.tradeId || !/^0x[0-9a-fA-F]{40}$/.test(evidence.wallet)) throw new Error("Trade and valid EVM wallet identifiers are required");
   if (evidence.abcReceivedAtomic <= 0n || evidence.usdgPaidAtomic <= 0n) throw new Error("Settlement quantities must be positive");
-  if (!evidence.transactionHash) throw new Error("Settlement transaction hash is required");
+  if (!evidence.transactionHash || !/^0x[0-9a-fA-F]{64}$/.test(evidence.transactionHash)) throw new Error("A valid EVM settlement transaction hash is required");
   if (!evidence.confirmed || !evidence.finalized) throw new Error("Settlement must be confirmed and finalized");
 }
 
@@ -31,7 +31,7 @@ export function validateSettlementAgainstQuote(
   if (!expected.tradeId || evidence.tradeId !== expected.tradeId) {
     throw new Error("Settlement trade identity does not match the issued quote");
   }
-  if (!expected.projectWallet || evidence.wallet.toLowerCase() !== expected.projectWallet.toLowerCase()) {
+  if (!/^0x[0-9a-fA-F]{40}$/.test(expected.projectWallet) || evidence.wallet.toLowerCase() !== expected.projectWallet.toLowerCase()) {
     throw new Error("Settlement recipient does not match the project wallet");
   }
   if (evidence.usdgPaidAtomic !== expected.usdgPaidAtomic) {
