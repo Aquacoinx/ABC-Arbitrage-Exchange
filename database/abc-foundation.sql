@@ -214,3 +214,6 @@ create table if not exists abc_private.settlements (
 -- No database functions, triggers, workers, public API grants, or RLS policies
 -- are created here. No live trading or payout is enabled by this schema.
 -- Backend access must be granted explicitly after the ABC auth model is selected.
+
+-- Keep the isolated PostgreSQL fixture schema aligned with the production referral migration.
+\ir ../supabase/migrations/20261225230000_abc_referral_rewards.sql
