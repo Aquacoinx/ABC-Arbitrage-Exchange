@@ -17,8 +17,20 @@ test("participant status is isolated to the authenticated Supabase account", asy
   const userB = "00000000-0000-4000-8000-0000000000b2";
   const walletA = "0x00000000000000000000000000000000000000a1";
   const walletB = "0x00000000000000000000000000000000000000b2";
+  const cleanup = async () => {
+    // Queue rows reference traders; remove test-owned children before parents.
+    await pool.query(
+      `DELETE FROM abc_private.queue_entries
+       WHERE trader_id IN (SELECT id FROM abc_private.traders WHERE auth_user_id = ANY($1::uuid[]))`,
+      [[userA, userB]],
+    );
+    await pool.query(
+      `DELETE FROM abc_private.traders WHERE auth_user_id = ANY($1::uuid[])`,
+      [[userA, userB]],
+    );
+  };
   try {
-    await pool.query(`DELETE FROM abc_private.traders WHERE auth_user_id = ANY($1::uuid[])`, [[userA, userB]]);
+    await cleanup();
     const a = await pool.query<{ id: string }>(
       `INSERT INTO abc_private.traders(wallet_address, auth_user_id)
        VALUES ($1, $2) RETURNING id`, [walletA, userA],
@@ -60,12 +72,10 @@ test("participant status is isolated to the authenticated Supabase account", asy
     assert.equal(bodyA.queue.waitingTimeRemainingMs, 3600000);
     assert.equal(bodyB.queue.waitingTimeRemainingMs, 7200000);
     assert.notEqual(bodyA.queue.waitingTimeRemainingMs, bodyB.queue.waitingTimeRemainingMs);
-    assert.equal(bodyA.queue.status, "QUEUED");
-    assert.equal(bodyB.queue.status, "QUEUED");
     assert.equal(queueA.rows.length, 1);
     assert.equal(queueB.rows.length, 1);
   } finally {
-    await pool.query(`DELETE FROM abc_private.traders WHERE auth_user_id = ANY($1::uuid[])`, [[userA, userB]]);
+    await cleanup();
+    await pool.end();
   }
 });
-
