@@ -26,3 +26,8 @@ export {
   readTreasuryReconciliation,
   type TreasuryReconciliation,
 } from "./treasury-audit.js";
+export {
+  releaseExpiredQuoteReservation,
+  releaseExpiredQuoteReservations,
+  type ExpiredQuoteBatchResult,
+} from "./quote-expiry-worker.js";

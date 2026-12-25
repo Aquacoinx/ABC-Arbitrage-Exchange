@@ -4,6 +4,7 @@ import { Pool } from "pg";
 import { issuePersistentQuote } from "./quote-issuer.js";
 import { advanceQueueEntryToAnalysis, cancelQueueEntry, enqueueQueueEntry, startNextQueueEntry } from "./queue-service.js";
 import { readTreasuryReconciliation } from "./treasury-audit.js";
+import { releaseExpiredQuoteReservation, releaseExpiredQuoteReservations } from "./quote-expiry-worker.js";
 
 const pool = new Pool({
   host: process.env.PGHOST ?? "localhost",
@@ -288,6 +289,65 @@ test("persistent queue lifecycle enforces idempotency, single-active-entry and t
     enqueueQueueEntry(pool, { ...request, waitingPeriodMs: 59 * 60 * 1000, idempotencyKey: "queue-service-invalid-wait" }),
     /between 1 and 24 hours/,
   );
+});
+
+test("expiry worker releases expired USDG reservations once and reopens the queue entry", async () => {
+  await pool.query(`TRUNCATE abc_private.settlements, abc_private.treasury_ledger,
+    abc_private.quote_reservations, abc_private.quotes,
+    abc_private.creator_fee_receipts, abc_private.queue_entries,
+    abc_private.traders RESTART IDENTITY CASCADE`);
+  await pool.query(`UPDATE abc_private.treasury_state
+    SET creator_fees_received_usdg = 0, buyback_available_usdg = 100,
+        buyback_committed_usdg = 50, buyback_spent_usdg = 0
+    WHERE singleton = true`);
+  const trader = await pool.query<{ id: string }>(
+    "INSERT INTO abc_private.traders(wallet_address) VALUES ($1) RETURNING id",
+    ["0x00000000000000000000000000000000000000ee"],
+  );
+  const traderId = trader.rows[0]!.id;
+  const queue = await pool.query<{ id: string }>(
+    `INSERT INTO abc_private.queue_entries
+       (trader_id, status, waiting_period_ms, waiting_started_at, idempotency_key)
+     VALUES ($1, 'QUOTED', 3600000, clock_timestamp() - interval '2 hours', 'expiry-worker-queue')
+     RETURNING id`,
+    [traderId],
+  );
+  const quoteId = "00000000-0000-4000-8000-000000000021";
+  await pool.query(
+    `INSERT INTO abc_private.quotes
+       (id, queue_entry_id, trader_id, status, purchase_cost_usdg_atomic,
+        buyback_amount_usdg_atomic, abc_quantity_atomic, execution_costs_usdg_atomic,
+        net_return_usdg_atomic, net_return_bps, issued_at, expires_at, analysis_evidence)
+     VALUES ($1, $2, $3, 'ISSUED', 40, 50, 100, 0, 10, 2500,
+             clock_timestamp() - interval '10 minutes',
+             clock_timestamp() - interval '5 minutes', '{"source":"expiry-worker-ci"}'::jsonb)`,
+    [quoteId, queue.rows[0]!.id, traderId],
+  );
+  await pool.query(
+    "INSERT INTO abc_private.quote_reservations(quote_id, amount_usdg_atomic) VALUES ($1, 50)",
+    [quoteId],
+  );
+  const batch = await releaseExpiredQuoteReservations(pool, 10);
+  assert.deepEqual(batch, { scanned: 1, released: [quoteId] });
+  assert.equal(await releaseExpiredQuoteReservation(pool, quoteId), false);
+  assert.deepEqual(await releaseExpiredQuoteReservations(pool, 10), { scanned: 0, released: [] });
+  const state = await pool.query<{
+    quote_status: string; reservation_status: string; available: string;
+    committed: string; release_ledger_count: string; queue_status: string;
+  }>(`SELECT
+      (SELECT status FROM abc_private.quotes WHERE id = $1) AS quote_status,
+      (SELECT status FROM abc_private.quote_reservations WHERE quote_id = $1) AS reservation_status,
+      buyback_available_usdg::text AS available,
+      buyback_committed_usdg::text AS committed,
+      (SELECT count(*) FROM abc_private.treasury_ledger WHERE event_type = 'RESERVATION_RELEASE')::text AS release_ledger_count,
+      (SELECT status FROM abc_private.queue_entries WHERE id = $2) AS queue_status
+    FROM abc_private.treasury_state WHERE singleton = true`,
+    [quoteId, queue.rows[0]!.id],
+  );
+  assert.deepEqual(state.rows[0], {
+    quote_status: "EXPIRED", reservation_status: "RELEASED", available: "150",
+    committed: "0", release_ledger_count: "2", queue_status: "ANALYSIS",
+  });
 });
 
 test("read-only treasury audit reconciles verified fee receipts, ledger and balances", async () => {
