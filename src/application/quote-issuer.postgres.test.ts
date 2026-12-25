@@ -30,7 +30,7 @@ test("persistent quote issuer reserves wallet allowance, treasury and ledger in 
     abc_private.traders RESTART IDENTITY CASCADE`);
   await pool.query(`UPDATE abc_private.treasury_state
     SET creator_fees_received_usdg = 0, buyback_available_usdg = 1000,
-        buyback_committed_usdg = 0, buyback_spent_usdg = 0
+        buyback_committed_usdg = 0, buyback_spent_usdg = 0, operations_retained_usdg = 0
     WHERE singleton = true`);
 
   const trader = await pool.query<{ id: string }>(
@@ -158,7 +158,7 @@ test("concurrent TypeScript quote issuer calls serialize treasury reservations i
     abc_private.traders RESTART IDENTITY CASCADE`);
   await pool.query(`UPDATE abc_private.treasury_state
     SET creator_fees_received_usdg = 0, buyback_available_usdg = 1000,
-        buyback_committed_usdg = 0, buyback_spent_usdg = 0
+        buyback_committed_usdg = 0, buyback_spent_usdg = 0, operations_retained_usdg = 0
     WHERE singleton = true`);
 
   const wallets = [
@@ -356,17 +356,17 @@ test("read-only treasury audit reconciles verified fee receipts, ledger and bala
     abc_private.creator_fee_receipts, abc_private.queue_entries,
     abc_private.traders RESTART IDENTITY CASCADE`);
   await pool.query(`UPDATE abc_private.treasury_state
-    SET creator_fees_received_usdg = 300, buyback_available_usdg = 300,
-        buyback_committed_usdg = 0, buyback_spent_usdg = 0
+    SET creator_fees_received_usdg = 270, buyback_available_usdg = 216,
+        buyback_committed_usdg = 0, buyback_spent_usdg = 0, operations_retained_usdg = 54, operations_retained_usdg = 0
     WHERE singleton = true`);
 
   const receipt = await pool.query<{ id: string }>(
     `INSERT INTO abc_private.creator_fee_receipts
        (chain_id, transaction_hash, log_index, recipient_wallet, fee_bps,
-        gross_trade_usdg_atomic, amount_usdg_atomic, eligible_abc_trade,
+        total_fee_bps, pons_protocol_fee_bps, gross_trade_usdg_atomic, amount_usdg_atomic, eligible_abc_trade,
         finalized, block_number)
      VALUES ('4663', '0xabc-treasury-audit-fixture', 0, '0xabcprojectwallet',
-             300, 10000, 300, true, true, 12345)
+             270, 300, 30, 10000, 270, true, true, 12345)
      RETURNING id`,
   );
   await pool.query(
@@ -376,16 +376,19 @@ test("read-only treasury audit reconciles verified fee receipts, ledger and bala
      SELECT journal.id, entry.account, entry.delta, 'CREATOR_FEE_RECEIPT', $1, entry.key
        FROM journal
        CROSS JOIN (VALUES
-         ('CREATOR_FEES_RECEIVED'::text, 300::numeric, 'audit-receipt:creator-fees'),
-         ('BUYBACK_AVAILABLE'::text, 300::numeric, 'audit-receipt:buyback-available')
+         ('CREATOR_FEES_RECEIVED'::text, 270::numeric, 'audit-receipt:creator-fees'),
+         ('BUYBACK_AVAILABLE'::text, 216::numeric, 'audit-receipt:buyback-available'),
+         ('OPERATIONS_RETAINED'::text, 54::numeric, 'audit-receipt:operations-retained')
        ) AS entry(account, delta, key)`,
     [receipt.rows[0]!.id],
   );
 
   const valid = await readTreasuryReconciliation(pool);
   assert.equal(valid.reconciled, true);
-  assert.equal(valid.creatorFeesReceivedUsdG, 300n);
-  assert.equal(valid.buybackAvailableUsdG, 300n);
+  assert.equal(valid.creatorFeesReceivedUsdG, 270n);
+  assert.equal(valid.buybackAvailableUsdG, 216n);
+  assert.equal(valid.operationsRetainedUsdG, 54n);
+  assert.equal(valid.checks.operationsRetainedMatchesLedger, true);
   assert.equal(valid.checks.creatorFeesMatchReceipts, true);
   assert.equal(valid.checks.availableMatchesLedger, true);
 
