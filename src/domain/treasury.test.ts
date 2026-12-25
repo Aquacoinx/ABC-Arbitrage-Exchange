@@ -1,19 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { ARBITRAGE_ALLOCATION_BPS } from "./fees.js";
 import { availableBuybackUsdG, emptyTreasury, recordVerifiedReceipt, reserveBuyback } from "./treasury.js";
 
-test("only actual verified project receipts fund reserves using the 80% arbitrage allocation", () => {
+test("only actual verified project receipts fund reserves with exactly 80% allocated to arbitrage", () => {
   const t = recordVerifiedReceipt(emptyTreasury(), 100_000n);
+  assert.equal(t.arbitrageAllocationBps, 8_000n);
+  assert.equal(t.arbitrageAllocationBps, ARBITRAGE_ALLOCATION_BPS);
   assert.equal(t.totalCreatorFeesReceived, 100_000n);
   assert.equal(t.reserves.buyback, 80_000n);
   assert.equal(t.reserves.operations, 20_000n);
-});
-
-test("the arbitrage allocation can later be reduced to 50% without changing fee revenue", () => {
-  const t = recordVerifiedReceipt(emptyTreasury(), 100_000n, 5_000n);
-  assert.equal(t.totalCreatorFeesReceived, 100_000n);
-  assert.equal(t.reserves.buyback, 50_000n);
-  assert.equal(t.reserves.operations, 50_000n);
 });
 
 test("buyback reserve excludes committed obligations and cannot be overdrawn", () => {
