@@ -1,4 +1,5 @@
-import { randomBytes } from "node:crypto";\nimport type { SqlPool } from "./quote-issuer.js";
+import { randomBytes } from "node:crypto";
+import type { SqlPool } from "./quote-issuer.js";
 import type { AccessTokenVerifier } from "./participant-api.js";
 import { requestReferralWithdrawal } from "./referral-accounting.js";
 
