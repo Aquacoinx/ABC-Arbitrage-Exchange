@@ -1,3 +1,5 @@
+import { DEFAULT_ARBITRAGE_ALLOCATION_BPS } from "./fees.js";
+
 export interface TreasuryReserves {
   buyback: bigint;
   tradingFloat: bigint;
@@ -8,21 +10,41 @@ export interface TreasuryReserves {
 export interface Treasury {
   projectRecipient: string;
   creatorFeeBps: bigint;
+  arbitrageAllocationBps: bigint;
   totalCreatorFeesReceived: bigint;
   reserves: TreasuryReserves;
 }
 export function emptyTreasury(): Treasury {
-  return { projectRecipient: "", creatorFeeBps: 300n, totalCreatorFeesReceived: 0n,
+  return { projectRecipient: "", creatorFeeBps: 270n, arbitrageAllocationBps: DEFAULT_ARBITRAGE_ALLOCATION_BPS,
+    totalCreatorFeesReceived: 0n,
     reserves: { buyback: 0n, tradingFloat: 0n, safety: 0n, operations: 0n, committed: 0n } };
 }
 export function availableBuybackUsdG(t: Treasury): bigint {
   const n = t.reserves.buyback - t.reserves.committed;
   return n > 0n ? n : 0n;
 }
-export function recordVerifiedReceipt(t: Treasury, amountUsdG: bigint): Treasury {
+/** Credits only actual, verified project-wallet receipts. The allocation is applied to project revenue, never to gross trade volume. */
+export function recordVerifiedReceipt(
+  t: Treasury,
+  amountUsdG: bigint,
+  arbitrageAllocationBps = t.arbitrageAllocationBps,
+): Treasury {
   if (amountUsdG <= 0n) throw new Error("Creator fee must be positive");
-  return { ...t, totalCreatorFeesReceived: t.totalCreatorFeesReceived + amountUsdG,
-    reserves: { ...t.reserves, buyback: t.reserves.buyback + amountUsdG } };
+  if (arbitrageAllocationBps < 0n || arbitrageAllocationBps > 10_000n) {
+    throw new Error("Arbitrage allocation must be between 0 and 10000 basis points");
+  }
+  const buyback = amountUsdG * arbitrageAllocationBps / 10_000n;
+  const retained = amountUsdG - buyback;
+  return {
+    ...t,
+    arbitrageAllocationBps,
+    totalCreatorFeesReceived: t.totalCreatorFeesReceived + amountUsdG,
+    reserves: {
+      ...t.reserves,
+      buyback: t.reserves.buyback + buyback,
+      operations: t.reserves.operations + retained,
+    },
+  };
 }
 export function allocate(t: Treasury, a: { buyback: bigint; tradingFloat: bigint; safety: bigint; operations: bigint }): Treasury {
   const values = Object.values(a);
