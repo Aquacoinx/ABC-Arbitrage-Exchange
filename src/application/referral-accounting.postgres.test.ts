@@ -43,7 +43,7 @@ test("referral accrual is idempotent and withdrawals wait for operations funds a
     [trader.rows[0]!.id],
   );
 
-  async function createSettlement(paid: string, suffix: string) {
+  async function createSettlement(paid: string, transactionHash: string) {
     const quote = await pool.query<{ id: string }>(
       `INSERT INTO abc_private.quotes
         (queue_entry_id,trader_id,status,purchase_cost_usdg_atomic,buyback_amount_usdg_atomic,
@@ -58,30 +58,43 @@ test("referral accrual is idempotent and withdrawals wait for operations funds a
       `INSERT INTO abc_private.settlements
         (quote_id,trader_id,transaction_hash,log_index,project_paid_usdg_atomic,project_received_abc_atomic,finalized)
        VALUES($1,$2,$3,0,$4,1000,true) RETURNING id`,
-      [quote.rows[0]!.id, trader.rows[0]!.id, "0x" + suffix.repeat(64), paid],
+      [quote.rows[0]!.id, trader.rows[0]!.id, transactionHash, paid],
     );
     return settlement.rows[0]!.id;
   }
 
-  const smallCycle = await createSettlement("103000000", "a");
+  const lossCycle = await createSettlement("99000000", "0x" + "f".repeat(64));
+  const loss = await accrueReferralReward(pool, lossCycle);
+  assert.equal(loss.accrued, false);
+
+  const smallCycle = await createSettlement("103000000", "0x" + "a".repeat(64));
   const first = await accrueReferralReward(pool, smallCycle);
   assert.equal(first.accrued, true);
   assert.equal(first.rewardUsdGAtomic, 300000n); // 10% of 3 USDG realized return.
   const duplicate = await accrueReferralReward(pool, smallCycle);
   assert.equal(duplicate.accrued, false);
 
-  const qualifyingCycle = await createSettlement("220000000", "b");
-  const second = await accrueReferralReward(pool, qualifyingCycle);
-  assert.equal(second.accrued, true);
-  assert.equal(second.rewardUsdGAtomic, 12000000n); // 10% of 120 USDG realized return.
+  for (let i = 0; i < 19; i++) {
+    const cycle = await createSettlement("105000000", "0x" + i.toString(16).padStart(64, "0"));
+    const reward = await accrueReferralReward(pool, cycle);
+    assert.equal(reward.accrued, true);
+    assert.equal(reward.rewardUsdGAtomic, 500000n); // 10% of 5 USDG realized return.
+  }
+  await assert.rejects(
+    requestReferralWithdrawal(pool, referrer.rows[0]!.id, "below-minimum"),
+    /MINIMUM_REFERRAL_WITHDRAWAL_NOT_REACHED/,
+  );
+  const finalCycle = await createSettlement("105000000", "0x" + "e".repeat(64));
+  const finalReward = await accrueReferralReward(pool, finalCycle);
+  assert.equal(finalReward.rewardUsdGAtomic, 500000n);
 
   const belowMinimum = await pool.query<{ balance: string }>(
     "SELECT sum(delta_usdg_atomic)::text AS balance FROM abc_private.referral_ledger WHERE referrer_trader_id=$1",
     [referrer.rows[0]!.id],
   );
-  assert.equal(BigInt(belowMinimum.rows[0]!.balance), 12300000n);
+  assert.equal(BigInt(belowMinimum.rows[0]!.balance), 10300000n);
   const request = await requestReferralWithdrawal(pool, referrer.rows[0]!.id, "referral-test-withdrawal");
-  assert.equal(request.amountUsdGAtomic, 12300000n);
+  assert.equal(request.amountUsdGAtomic, 10300000n);
   assert.equal(request.status, "PENDING_FUNDS");
 
   await pool.query("UPDATE abc_private.treasury_state SET operations_retained_usdg=20000000 WHERE singleton=true");
@@ -89,7 +102,7 @@ test("referral accrual is idempotent and withdrawals wait for operations funds a
   const ops = await pool.query<{ amount: string }>(
     "SELECT operations_retained_usdg::text AS amount FROM abc_private.treasury_state WHERE singleton=true",
   );
-  assert.equal(BigInt(ops.rows[0]!.amount), 7700000n);
+  assert.equal(BigInt(ops.rows[0]!.amount), 9700000n);
 
   await confirmReferralPayout(pool, request.withdrawalId, "0x" + "c".repeat(64), true);
   await assert.rejects(
