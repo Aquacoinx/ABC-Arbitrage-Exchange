@@ -11,6 +11,33 @@ PSQL=(psql -X -v ON_ERROR_STOP=1)
 
 "${PSQL[@]}" -f database/abc-foundation.sql
 
+# Verify the private schema cannot be reached by browser-facing roles.
+"${PSQL[@]}" <<'SQL'
+DO $
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+    CREATE ROLE anon NOLOGIN;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+    CREATE ROLE authenticated NOLOGIN;
+  END IF;
+END
+$;
+DO $
+BEGIN
+  IF has_schema_privilege('anon', 'abc_private', 'USAGE')
+     OR has_schema_privilege('authenticated', 'abc_private', 'USAGE') THEN
+    RAISE EXCEPTION 'Browser-facing roles must not have abc_private schema usage';
+  END IF;
+  IF has_table_privilege('anon', 'abc_private.traders', 'SELECT')
+     OR has_table_privilege('authenticated', 'abc_private.traders', 'SELECT') THEN
+    RAISE EXCEPTION 'Browser-facing roles must not read private trader records';
+  END IF;
+END
+$;
+SQL
+
+
 # Start each test from a known isolated state.
 "${PSQL[@]}" <<'SQL'
 TRUNCATE abc_private.settlements, abc_private.treasury_ledger,
