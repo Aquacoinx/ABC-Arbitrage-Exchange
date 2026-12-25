@@ -1,0 +1,86 @@
+import type { SqlPool } from "./quote-issuer.js";
+
+export interface SupabaseIdentity { id: string; }
+export type AccessTokenVerifier = (token: string) => Promise<SupabaseIdentity | null>;
+
+export function createSupabaseAccessTokenVerifier(
+  supabaseUrl: string, anonKey: string, request: typeof fetch = fetch,
+): AccessTokenVerifier {
+  const base = supabaseUrl.replace(/\/+$/, "");
+  if (!/^https:\/\//i.test(base) || !anonKey.trim()) throw new Error("Supabase Auth URL and anon key are required");
+  return async (token) => {
+    if (!token || token.length > 16_384) return null;
+    try {
+      const response = await request(base + "/auth/v1/user", {
+        method: "GET",
+        headers: { apikey: anonKey, authorization: "Bearer " + token },
+        signal: AbortSignal.timeout(5_000),
+      });
+      if (!response.ok) return null;
+      const body: unknown = await response.json();
+      if (!body || typeof body !== "object" || !("id" in body) ||
+          typeof body.id !== "string" ||
+          !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.id)) return null;
+      return { id: body.id };
+    } catch { return null; }
+  };
+}
+
+interface ParticipantQueueRow {
+  queue_status: string; queue_position: number; waiting_started_at: Date | null;
+  waiting_period_ms: string; throughput_per_hour: string | null;
+}
+function json(status: number, body: Record<string, unknown>): Response {
+  return new Response(JSON.stringify(body), { status, headers: {
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "private, no-store", vary: "authorization",
+  }});
+}
+
+/** Authenticated, participant-scoped status. Never accepts caller-supplied wallet or trader IDs. */
+export function createParticipantStatusHandler(pool: SqlPool, verifyAccessToken: AccessTokenVerifier) {
+  return async (request: Request): Promise<Response> => {
+    if (request.method !== "GET") return json(405, { error: "METHOD_NOT_ALLOWED" });
+    const match = /^Bearer ([^\s]+)$/i.exec(request.headers.get("authorization") ?? "");
+    if (!match) return json(401, { error: "AUTHENTICATION_REQUIRED" });
+    const identity = await verifyAccessToken(match[1]!);
+    if (!identity) return json(401, { error: "INVALID_SESSION" });
+    const client = await pool.connect();
+    try {
+      const result = await client.query<ParticipantQueueRow>(
+        "SELECT q.status AS queue_status, " +
+        "(SELECT count(*)::integer + 1 FROM abc_private.queue_entries ahead " +
+        " WHERE ahead.status IN ('QUEUED','WAITING') " +
+        " AND (ahead.enqueued_at,ahead.id) < (q.enqueued_at,q.id)) AS queue_position, " +
+        "q.waiting_started_at,q.waiting_period_ms::text, " +
+        "(SELECT count(*)::numeric / 24 FROM abc_private.queue_entries done " +
+        " WHERE done.status='COMPLETED' AND done.completed_at >= clock_timestamp()-interval '24 hours') AS throughput_per_hour " +
+        "FROM abc_private.traders t JOIN abc_private.queue_entries q ON q.trader_id=t.id " +
+        "WHERE t.auth_user_id=$1 AND t.status='ACTIVE' " +
+        "AND q.status IN ('QUEUED','WAITING','ANALYSIS','QUOTED') " +
+        "ORDER BY q.enqueued_at DESC,q.id DESC LIMIT 1",
+        [identity.id],
+      );
+      const row = result.rows[0];
+      if (!row) {
+        const profile = await client.query("SELECT 1 FROM abc_private.traders WHERE auth_user_id=$1 AND status='ACTIVE' LIMIT 1", [identity.id]);
+        if (!profile.rows.length) return json(403, { error: "PARTICIPANT_PROFILE_NOT_PROVISIONED" });
+        return json(200, {
+          queue: { status: "NOT_QUEUED", position: null, estimatedWaitMs: null, waitingTimeRemainingMs: null },
+          estimatedProfit: null, opportunityAvailable: false,
+        });
+      }
+      const remaining = row.waiting_started_at === null ? Number(row.waiting_period_ms) :
+        Math.max(0, row.waiting_started_at.getTime() + Number(row.waiting_period_ms) - Date.now());
+      const throughput = row.throughput_per_hour === null ? 0 : Number(row.throughput_per_hour);
+      return json(200, {
+        queue: { status: row.queue_status, position: row.queue_position,
+          estimatedWaitMs: throughput > 0 ? Math.ceil(row.queue_position * 3_600_000 / throughput) : null,
+          waitingTimeRemainingMs: remaining },
+        estimatedProfit: null, opportunityAvailable: false,
+      });
+    } catch {
+      return json(503, { error: "PARTICIPANT_STATUS_TEMPORARILY_UNAVAILABLE" });
+    } finally { client.release(); }
+  };
+}
