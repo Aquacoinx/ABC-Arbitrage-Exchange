@@ -103,15 +103,33 @@ export async function issuePersistentQuote(
 
     // Idempotent retry after a lost commit response: return the already-issued
     // quote only when its identity, queue, amounts and active reserve all match.
-    const existingResult = await client.query<QuoteRow & { queue_entry_id: string; reservation_status: string }>(
+    const existingResult = await client.query<QuoteRow & {
+      queue_entry_id: string;
+      reservation_status: string;
+      quote_status: string;
+      execution_costs_usdg_atomic: string;
+      evidence_matches: boolean;
+      ttl_matches: boolean;
+      is_unexpired: boolean;
+    }>(
       `SELECT q.id, q.queue_entry_id, q.issued_at, q.expires_at,
               q.purchase_cost_usdg_atomic::text, q.buyback_amount_usdg_atomic::text,
-              q.abc_quantity_atomic::text, q.net_return_usdg_atomic::text,
-              q.net_return_bps, qr.status AS reservation_status
+              q.abc_quantity_atomic::text, q.execution_costs_usdg_atomic::text,
+              q.net_return_usdg_atomic::text, q.net_return_bps,
+              q.status AS quote_status, qr.status AS reservation_status,
+              q.analysis_evidence = $8::jsonb AS evidence_matches,
+              q.expires_at = q.issued_at + ($7::bigint * interval '1 millisecond') AS ttl_matches,
+              q.expires_at > clock_timestamp() AS is_unexpired
          FROM abc_private.quotes q
          JOIN abc_private.quote_reservations qr ON qr.quote_id = q.id
-        WHERE q.id = $1 AND q.trader_id = $2`,
-      [request.id, trader.id],
+        WHERE q.id = $1 AND q.trader_id = $2
+        FOR UPDATE OF q, qr`,
+      [
+        request.id, trader.id, request.queueEntryId,
+        request.purchaseCostUsdG.toString(), request.buybackAmountUsdG.toString(),
+        request.abcQuantityAtomic.toString(), request.ttlMs,
+        JSON.stringify(request.analysisEvidence),
+      ],
     );
     const existing = existingResult.rows[0];
     if (existing) {
@@ -119,8 +137,67 @@ export async function issuePersistentQuote(
           existing.purchase_cost_usdg_atomic !== request.purchaseCostUsdG.toString() ||
           existing.buyback_amount_usdg_atomic !== request.buybackAmountUsdG.toString() ||
           existing.abc_quantity_atomic !== request.abcQuantityAtomic.toString() ||
-          existing.reservation_status !== "ACTIVE") {
-        throw new Error("Quote identity already exists with different or inactive terms");
+          existing.execution_costs_usdg_atomic !== request.executionCostsUsdG.toString() ||
+          existing.evidence_matches !== true || existing.ttl_matches !== true) {
+        throw new Error("Quote identity already exists with different immutable terms");
+      }
+      if (existing.quote_status !== "ISSUED" || existing.reservation_status !== "ACTIVE") {
+        throw new Error("Quote identity already exists in a non-retryable state");
+      }
+      if (!existing.is_unexpired) {
+        const expired = await client.query(
+          `UPDATE abc_private.quotes
+              SET status = 'EXPIRED'
+            WHERE id = $1 AND status = 'ISSUED' AND expires_at <= clock_timestamp()
+            RETURNING id`,
+          [existing.id],
+        );
+        const released = await client.query<{ amount_usdg_atomic: string }>(
+          `UPDATE abc_private.quote_reservations
+              SET status = 'RELEASED', resolved_at = clock_timestamp()
+            WHERE quote_id = $1 AND status = 'ACTIVE'
+            RETURNING amount_usdg_atomic::text`,
+          [existing.id],
+        );
+        if (expired.rowCount !== 1 || released.rowCount !== 1) {
+          throw new Error("Expired quote release lost its state transition; transaction rolled back");
+        }
+        const amount = released.rows[0]!.amount_usdg_atomic;
+        const treasuryRelease = await client.query(
+          `UPDATE abc_private.treasury_state
+              SET buyback_available_usdg = buyback_available_usdg + $1,
+                  buyback_committed_usdg = buyback_committed_usdg - $1,
+                  updated_at = clock_timestamp()
+            WHERE singleton = true AND buyback_committed_usdg >= $1
+            RETURNING singleton`,
+          [amount],
+        );
+        if (treasuryRelease.rowCount !== 1) {
+          throw new Error("Committed treasury reserve cannot cover expired quote release");
+        }
+        const journalId = randomUUID();
+        await client.query(
+          `INSERT INTO abc_private.treasury_ledger
+             (journal_id, account, delta_usdg_atomic, event_type, reference_id, idempotency_key)
+           VALUES
+             ($1, 'BUYBACK_AVAILABLE', $2, 'RESERVATION_RELEASE', $3, $4),
+             ($1, 'BUYBACK_COMMITTED', $5, 'RESERVATION_RELEASE', $3, $6)`,
+          [
+            journalId, amount, existing.id,
+            `quote-expiry-release:${existing.id}:BUYBACK_AVAILABLE`,
+            (-BigInt(amount)).toString(),
+            `quote-expiry-release:${existing.id}:BUYBACK_COMMITTED`,
+          ],
+        );
+        await client.query(
+          `UPDATE abc_private.queue_entries
+              SET status = 'ANALYSIS'
+            WHERE id = $1 AND trader_id = $2 AND status = 'QUOTED'`,
+          [existing.queue_entry_id, trader.id],
+        );
+        await client.query("COMMIT");
+        transactionOpen = false;
+        throw new Error("Quote expired; its treasury reservation was released. Issue a new quote with a new identity.");
       }
       await client.query("COMMIT");
       transactionOpen = false;
