@@ -67,6 +67,8 @@ export async function finalizeVerifiedSettlement(
     usdgPaidAtomic: BigInt(expected.buyback_amount_usdg_atomic),
     abcReceivedAtomic: BigInt(expected.abc_quantity_atomic),
   });
+  if (!evidence.transactionHash) throw new Error("Verified transaction hash is missing");
+  const transactionHash = evidence.transactionHash;
 
   const client = await pool.connect();
   let open = false;
@@ -108,7 +110,7 @@ export async function finalizeVerifiedSettlement(
           project_received_abc_atomic,finalized)
        VALUES($1,$2,$3,$4,$5,$6,true)
        RETURNING id`,
-      [quote.id, quote.trader_id, evidence.transactionHash, evidence.logIndex,
+      [quote.id, quote.trader_id, transactionHash, evidence.logIndex,
        evidence.usdgPaidAtomic.toString(), evidence.abcReceivedAtomic.toString()],
     );
     settlementId = inserted.rows[0]?.id ?? "";
@@ -151,5 +153,5 @@ export async function finalizeVerifiedSettlement(
   } finally { client.release(); }
 
   const referralAccrual = await accrueReferralReward(pool, settlementId);
-  return { settlementId, transactionHash: evidence.transactionHash, referralAccrual };
+  return { settlementId, transactionHash, referralAccrual };
 }
