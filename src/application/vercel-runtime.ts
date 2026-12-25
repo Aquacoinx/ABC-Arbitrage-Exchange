@@ -22,6 +22,7 @@ function getHandlers() {
   if (!pool) pool = new Pool({ connectionString, max: 5, idleTimeoutMillis: 10_000, connectionTimeoutMillis: 5_000 });
   if (!registration) registration = createParticipantRegistrationHandler(
     pool, createSupabaseParticipantIdentityVerifier(supabaseUrl, anonKey),
+    process.env.ABC_REFERRALS_ENABLED === "true",
   );
   if (!status) status = createParticipantStatusHandler(
     pool, createSupabaseAccessTokenVerifier(supabaseUrl, anonKey),
