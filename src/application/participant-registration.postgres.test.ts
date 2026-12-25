@@ -101,7 +101,6 @@ test("participant registration rejects a wallet already linked to another accoun
       [[userA, userB]],
     );
     await pool.query("DELETE FROM abc_private.traders WHERE auth_user_id=ANY($1::uuid[])", [[userA, userB]]);
-    await pool.end();
   }
 });
 
