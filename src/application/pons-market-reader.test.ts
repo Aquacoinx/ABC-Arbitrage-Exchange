@@ -77,7 +77,7 @@ test("rejects wrong quote asset, chain, protocol version and executable size", a
 test("fails closed for stale evidence or provider failure", async () => {
   const stale = await readValidatedPonsMarketEvidence(providerFor({
     ...evidence, observedAt: 1,
-  }), configuration, 100n, policy, 2_000);
+  }), configuration, 100n, policy, 4_000);
   assert.equal(stale.ok, false);
 
   const broken: ReadOnlyPonsMarketProvider = {
