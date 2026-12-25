@@ -8,11 +8,38 @@ export interface SettlementEvidence {
   finalized: boolean;
 }
 
+export interface ExpectedSettlement {
+  tradeId: string;
+  projectWallet: string;
+  usdgPaidAtomic: bigint;
+  abcReceivedAtomic: bigint;
+}
+
 export function validateSettlement(evidence: SettlementEvidence): void {
   if (!evidence.tradeId || !evidence.wallet) throw new Error("Trade and wallet identifiers are required");
   if (evidence.abcReceivedAtomic <= 0n || evidence.usdgPaidAtomic <= 0n) throw new Error("Settlement quantities must be positive");
   if (!evidence.transactionHash) throw new Error("Settlement transaction hash is required");
   if (!evidence.confirmed || !evidence.finalized) throw new Error("Settlement must be confirmed and finalized");
+}
+
+/** Exact quote-to-settlement check. Evidence must identify the project recipient and match both promised atomic amounts. */
+export function validateSettlementAgainstQuote(
+  evidence: SettlementEvidence,
+  expected: ExpectedSettlement,
+): void {
+  validateSettlement(evidence);
+  if (!expected.tradeId || evidence.tradeId !== expected.tradeId) {
+    throw new Error("Settlement trade identity does not match the issued quote");
+  }
+  if (!expected.projectWallet || evidence.wallet.toLowerCase() !== expected.projectWallet.toLowerCase()) {
+    throw new Error("Settlement recipient does not match the project wallet");
+  }
+  if (evidence.usdgPaidAtomic !== expected.usdgPaidAtomic) {
+    throw new Error("Project USDG payment does not match the quoted amount");
+  }
+  if (evidence.abcReceivedAtomic !== expected.abcReceivedAtomic) {
+    throw new Error("Project ABC receipt does not match the quoted amount");
+  }
 }
 
 /** Idempotency guard for a caller-maintained settlement ledger. */
