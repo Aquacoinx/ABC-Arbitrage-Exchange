@@ -27,3 +27,59 @@ export function summarizeQueue(entries: readonly QueueEntry[], throughputPerHour
     averageWaitMs: waits.length ? Math.floor(waits.reduce((a,b)=>a+b,0)/waits.length) : 0,
     estimatedWaitMs: estimatedWaitMs(active.length, throughputPerHour), throughputPerHour };
 }
+
+
+export interface ParticipantWaitEstimate {
+  /** Estimated time until the mandatory wait/analysis stage can finish. */
+  estimatedWaitMs: number | null;
+  /** Estimated delay before a QUEUED entry is started; null without throughput history. */
+  estimatedQueueDelayMs: number | null;
+  /** Mandatory wait remaining; null until the entry actually enters WAITING. */
+  waitingTimeRemainingMs: number | null;
+}
+
+/**
+ * Keeps FIFO queue delay separate from the participant's mandatory wait.
+ * Throughput is completed cycles per hour; it is an estimate, not a promise.
+ */
+export function estimateParticipantWait(
+  status: QueueStatus,
+  queuedAhead: number,
+  throughputPerHour: number,
+  waitingPeriodMs: number,
+  waitingStartedAt: number | null,
+  now: number,
+): ParticipantWaitEstimate {
+  if (!Number.isSafeInteger(queuedAhead) || queuedAhead < 0 ||
+      !Number.isFinite(throughputPerHour) || throughputPerHour < 0 ||
+      !isValidTradeWaitingPeriod(waitingPeriodMs) ||
+      !Number.isFinite(now) ||
+      (waitingStartedAt !== null && !Number.isFinite(waitingStartedAt))) {
+    throw new Error("Invalid participant wait estimate inputs");
+  }
+  if (status === "QUEUED") {
+    const delay = throughputPerHour > 0
+      ? estimatedWaitMs(queuedAhead + 1, throughputPerHour)
+      : null;
+    return {
+      estimatedWaitMs: delay === null ? null : delay + waitingPeriodMs,
+      estimatedQueueDelayMs: delay,
+      waitingTimeRemainingMs: null,
+    };
+  }
+  if (status === "WAITING") {
+    const remaining = waitingStartedAt === null
+      ? null
+      : Math.max(0, waitingStartedAt + waitingPeriodMs - now);
+    return {
+      estimatedWaitMs: remaining,
+      estimatedQueueDelayMs: 0,
+      waitingTimeRemainingMs: remaining,
+    };
+  }
+  return {
+    estimatedWaitMs: 0,
+    estimatedQueueDelayMs: 0,
+    waitingTimeRemainingMs: 0,
+  };
+}
