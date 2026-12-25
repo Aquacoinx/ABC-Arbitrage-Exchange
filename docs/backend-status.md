@@ -17,7 +17,7 @@
 
 ## Not implemented yet
 
-- Runtime quote-issuance repository/API wired to the persistent SQL transaction. `src/domain/quote.ts` remains an in-memory domain model and is not production persistence.
+- HTTP/API route, authentication and deployment wiring for quote issuance. The application-level `issuePersistentQuote` service now performs the persistent PostgreSQL transaction; `src/domain/quote.ts` remains a pure in-memory calculation model and is not the persistence boundary.
 - Wallet authentication, trader registration, queue API and admin authorization.
 - PonsFamily/Robinhood Chain read-only adapters and authoritative on-chain receipt ingestion.
 - Durable quote reservation expiry/release worker and idempotent settlement ledger.
@@ -25,4 +25,4 @@
 
 The persistent wallet-cap SQL uses a required positive USDG atomic-unit limit supplied by its caller; the CI race test uses a synthetic 100-unit limit only. The production $100-equivalent value must be populated from verified USDG token metadata/configuration before use; no token decimals are assumed or guessed. The PostgreSQL concurrency test proves two simultaneous 60-unit quote attempts against a 100-unit cap produce exactly one quote, and that quote insertion and treasury reservation commit together. Token address, pool address, decimals and launch-dependent identifiers remain unset until ABC is deployed. Market statistics require actual PonsFamily observations; no synthetic volume or price is treated as live evidence.
 
-The schema and transaction tests remain isolated on the build branch; no migration has been applied to Supabase. The runtime quote API is not yet wired to the SQL transaction. All functionality is pre-launch and simulation/read-only. No signing, broadcasting, transfers, payouts, buybacks or production deployment are enabled.
+The schema and transaction tests remain isolated on the build branch; no migration has been applied to Supabase. The application service requires an injected PostgreSQL pool and is not exposed through an HTTP route or connected to a deployed runtime. All functionality is pre-launch and simulation/read-only. No signing, broadcasting, transfers, payouts, buybacks or production deployment are enabled.
