@@ -11,11 +11,11 @@ let registration: ReturnType<typeof createParticipantRegistrationHandler> | unde
 let status: ReturnType<typeof createParticipantStatusHandler> | undefined;
 
 function getHandlers() {
-  const supabaseUrl = process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anonKey = process.env.SUPABASE_ANON_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  const connectionString = process.env.DATABASE_URL ??
-    process.env.POSTGRES_URL_NON_POOLING ??
-    process.env.POSTGRES_URL;
+  const supabaseUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anonKey = process.env.SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const connectionString = process.env.DATABASE_URL ||
+    process.env.POSTGRES_URL ||
+    process.env.POSTGRES_URL_NON_POOLING;
   if (!supabaseUrl || !anonKey || !connectionString) {
     throw new Error("Participant API runtime environment is incomplete");
   }
