@@ -70,14 +70,14 @@ test("participant status exposes only the active quote's estimated net profit", 
   const expiresAt = new Date(Date.now() + 60_000);
   const pool = { connect: async () => ({
     query: async <Row = Record<string, unknown>>(sql: string) => ({
-      rows: sql.includes("JOIN abc_private.queue_entries") ? [{
+      rows: (sql.includes("JOIN abc_private.queue_entries") ? [{
         queue_status: "QUOTED", queue_position: 1, queued_ahead_count: 0,
         waiting_started_at: new Date(Date.now() - 3_600_000), waiting_period_ms: "3600000",
         throughput_per_hour: "1", quote_net_return_usdg_atomic: "2500000",
         quote_net_return_bps: 250, quote_expires_at: expiresAt,
-      }] : [{ ok: 1 }],
+      }] : [{ ok: 1 }]) as Row[],
       rowCount: 1,
-    }) as { rows: Row[]; rowCount: number },
+    }),
     release: () => {},
   })};
   const handler = createParticipantStatusHandler(pool, async () => ({ id: "00000000-0000-4000-8000-000000000001" }));
