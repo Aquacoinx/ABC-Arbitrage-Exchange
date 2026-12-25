@@ -33,7 +33,7 @@ test("queued participants do not appear to have started their mandatory wait", (
 });
 
 test("waiting participants see only the actual mandatory wait remaining", () => {
- const e = estimateParticipantWait("WAITING", 0, 2, MIN_TRADE_WAITING_PERIOD_MS, 1_000, 601_000);
+ const e = estimateParticipantWait("WAITING", 0, 2, MIN_TRADE_WAITING_PERIOD_MS, 1_000, 3_601_000);
  assert.equal(e.estimatedQueueDelayMs, 0);
  assert.equal(e.estimatedWaitMs, 0);
  assert.equal(e.waitingTimeRemainingMs, 0);
