@@ -21,7 +21,8 @@ UPDATE abc_private.treasury_state
 SET creator_fees_received_usdg = 0,
     buyback_available_usdg = 1000,
     buyback_committed_usdg = 0,
-    buyback_spent_usdg = 0
+    buyback_spent_usdg = 0,
+    operations_retained_usdg = 0
 WHERE singleton = true;
 SQL
 
@@ -51,16 +52,17 @@ fi
 receipt_sql="WITH inserted AS (
   INSERT INTO abc_private.creator_fee_receipts
     (chain_id, transaction_hash, log_index, recipient_wallet, fee_bps,
-     gross_trade_usdg_atomic, amount_usdg_atomic,
+     total_fee_bps, pons_protocol_fee_bps, gross_trade_usdg_atomic, amount_usdg_atomic,
      eligible_abc_trade, finalized, block_number)
   VALUES ('4663', '0xabc-ci-duplicate-receipt', 7, '0xabcprojectwallet',
-          300, 10000, 300, true, true, 12345)
+          270, 300, 30, 10000, 270, true, true, 12345)
   ON CONFLICT (chain_id, transaction_hash, log_index) DO NOTHING
   RETURNING amount_usdg_atomic
 ), applied AS (
   UPDATE abc_private.treasury_state t
   SET creator_fees_received_usdg = t.creator_fees_received_usdg + i.amount_usdg_atomic,
-      buyback_available_usdg = t.buyback_available_usdg + i.amount_usdg_atomic,
+      buyback_available_usdg = t.buyback_available_usdg + (i.amount_usdg_atomic * 8000 / 10000),
+      operations_retained_usdg = t.operations_retained_usdg + (i.amount_usdg_atomic - (i.amount_usdg_atomic * 8000 / 10000)),
       updated_at = now()
   FROM inserted i
   WHERE t.singleton = true
@@ -74,9 +76,9 @@ pid_b=$!
 wait "$pid_a"
 wait "$pid_b"
 
-receipt_result=$("${PSQL[@]}" -Atc "SELECT (SELECT count(*) FROM abc_private.creator_fee_receipts WHERE chain_id='4663' AND transaction_hash='0xabc-ci-duplicate-receipt' AND log_index=7)::text || '|' || creator_fees_received_usdg::text || '|' || buyback_available_usdg::text || '|' || buyback_committed_usdg::text FROM abc_private.treasury_state WHERE singleton=true;")
-if [[ "$receipt_result" != "1|300|500|800" ]]; then
-  echo "Duplicate receipt idempotency failed: expected 1|300|500|800, got $receipt_result"
+receipt_result=$("${PSQL[@]}" -Atc "SELECT (SELECT count(*) FROM abc_private.creator_fee_receipts WHERE chain_id='4663' AND transaction_hash='0xabc-ci-duplicate-receipt' AND log_index=7)::text || '|' || creator_fees_received_usdg::text || '|' || buyback_available_usdg::text || '|' || buyback_committed_usdg::text || '|' || operations_retained_usdg::text FROM abc_private.treasury_state WHERE singleton=true;")
+if [[ "$receipt_result" != "1|270|416|800|54" ]]; then
+  echo "Duplicate receipt idempotency failed: expected 1|270|416|800|54, got $receipt_result"
   exit 1
 fi
 
@@ -127,7 +129,8 @@ UPDATE abc_private.treasury_state
 SET creator_fees_received_usdg = 0,
     buyback_available_usdg = 0,
     buyback_committed_usdg = 0,
-    buyback_spent_usdg = 0
+    buyback_spent_usdg = 0,
+    operations_retained_usdg = 0
 WHERE singleton = true;
 SQL
 
