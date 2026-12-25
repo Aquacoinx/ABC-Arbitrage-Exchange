@@ -15,15 +15,13 @@ PSQL=(psql -X -v ON_ERROR_STOP=1)
 "${PSQL[@]}" <<'SQL'
 CREATE ROLE anon NOLOGIN;
 CREATE ROLE authenticated NOLOGIN;
-SELECT
-  CASE WHEN has_schema_privilege('anon', 'abc_private', 'USAGE')
-         OR has_schema_privilege('authenticated', 'abc_private', 'USAGE')
-    THEN 1 / 0 ELSE 1 END;
-SELECT
-  CASE WHEN has_table_privilege('anon', 'abc_private.traders', 'SELECT')
-         OR has_table_privilege('authenticated', 'abc_private.traders', 'SELECT')
-    THEN 1 / 0 ELSE 1 END;
 SQL
+schema_usage=$("${PSQL[@]}" -Atc "SELECT has_schema_privilege('anon','abc_private','USAGE') OR has_schema_privilege('authenticated','abc_private','USAGE');")
+table_read=$("${PSQL[@]}" -Atc "SELECT has_table_privilege('anon','abc_private.traders','SELECT') OR has_table_privilege('authenticated','abc_private.traders','SELECT');")
+if [[ "$schema_usage" != "f" || "$table_read" != "f" ]]; then
+  echo "Private-schema access leaked to anon/authenticated roles: schema=$schema_usage table=$table_read"
+  exit 1
+fi
 
 # Start each test from a known isolated state.
 "${PSQL[@]}" <<'SQL'
