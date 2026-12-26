@@ -57,7 +57,7 @@ async function quote(from, zeroForOne, amount) {
 }
 const chainId = BigInt(await rpc("eth_chainId", []));
 if (chainId !== 4663n) throw new Error("Wrong chain ID: " + chainId);
-const [abcDecimalsRaw, usdgDecimalsRaw, managerCode, stateViewCode, quoterCode, hookCode, abcCode, usdgCode, slot0, liquidity, blockNumber] = await Promise.all([
+const [abcDecimalsRaw, usdgDecimalsRaw, managerCode, stateViewCode, quoterCode, hookCode, abcCode, usdgCode, slot0, liquidity, hookConfigRaw, blockNumber] = await Promise.all([
   rpc("eth_call", [{ to: market.token, data: "0x313ce567" }, "latest"]),
   rpc("eth_call", [{ to: market.usdg, data: "0x313ce567" }, "latest"]),
   rpc("eth_getCode", [market.manager, "latest"]),
@@ -68,6 +68,7 @@ const [abcDecimalsRaw, usdgDecimalsRaw, managerCode, stateViewCode, quoterCode, 
   rpc("eth_getCode", [market.usdg, "latest"]),
   rpc("eth_call", [{ to: market.stateView, data: "0xc815641c" + market.poolId.slice(2) }, "latest"]),
   rpc("eth_call", [{ to: market.stateView, data: "0xfa6793d5" + market.poolId.slice(2) }, "latest"]),
+  rpc("eth_call", [{ to: market.hook, data: "0xad091230" + market.poolId.slice(2) }, "latest"]),
   rpc("eth_blockNumber", []),
 ]);
 const abcDecimals = Number(BigInt(abcDecimalsRaw));
@@ -78,6 +79,27 @@ for (const [name, code] of Object.entries({managerCode,stateViewCode,quoterCode,
 }
 if (typeof slot0 !== "string" || !/^0x[0-9a-f]{256}$/i.test(slot0)) throw new Error("Invalid StateView slot0 response");
 if (typeof liquidity !== "string" || !/^0x[0-9a-f]{64}$/i.test(liquidity)) throw new Error("Invalid StateView liquidity response");
+if (typeof hookConfigRaw !== "string" || !/^0x[0-9a-f]{768}$/i.test(hookConfigRaw)) throw new Error("Invalid Pons hook launch configuration response");
+const hookConfig = {
+  memecoin: "0x" + hookConfigRaw.slice(2 + 24, 2 + 64),
+  quoteToken: "0x" + hookConfigRaw.slice(2 + 64 + 24, 2 + 128),
+  memecoinIsCurrency0: parseWord(hookConfigRaw, 2) === 1n,
+  registered: parseWord(hookConfigRaw, 3) === 1n,
+  creator: "0x" + hookConfigRaw.slice(2 + 4*64 + 24, 2 + 5*64),
+  protocolRecipient: "0x" + hookConfigRaw.slice(2 + 5*64 + 24, 2 + 6*64),
+  creatorTaxBps: parseWord(hookConfigRaw, 6).toString(),
+  protocolFeeShareBps: parseWord(hookConfigRaw, 7).toString(),
+  buybackBurnBps: parseWord(hookConfigRaw, 8).toString(),
+  hookFeeBps: parseWord(hookConfigRaw, 9).toString(),
+  maxInternalPriceImpactBps: parseWord(hookConfigRaw, 10).toString(),
+  buybackEnabled: parseWord(hookConfigRaw, 11) === 1n,
+};
+if (hookConfig.memecoin.toLowerCase() !== market.token.toLowerCase() ||
+    hookConfig.quoteToken.toLowerCase() !== market.usdg.toLowerCase() ||
+    !hookConfig.registered || !hookConfig.memecoinIsCurrency0 ||
+    hookConfig.creator.toLowerCase() !== market.central.toLowerCase() ||
+    /^0x0{40}$/i.test(hookConfig.protocolRecipient)) {
+  throw new Error("Pons hook launch configuration does not match ABC/USDG treasury identity");
 const sqrtPriceX96 = parseWord(slot0, 0);
 const tickWord = parseWord(slot0, 1);
 const tick = tickWord >= (1n<<255n) ? tickWord-(1n<<256n) : tickWord;
@@ -148,6 +170,7 @@ const report = {
     stateView: market.stateView, quoter: market.quoter,
     sqrtPriceX96: sqrtPriceX96.toString(), tick: tick.toString(),
     activeLiquidity: activeLiquidity.toString(),
+    hookFeeConfiguration: hookConfig,
   },
   diagnosticInput: { USDG: "10", atomic: input.toString() },
   buy: { direction: "USDG->ABC", callerContext: "participant", expectedABCAtomic: buy.output.toString(), quoterGasEstimate: buy.gasEstimate.toString() },
