@@ -4,6 +4,8 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { createParticipantStatusHandler, createSupabaseAccessTokenVerifier } from "./participant-api.js";
 import { createParticipantQuoteHandler } from "./participant-quote-api.js";
 import { issuePersistentQuote } from "./quote-issuer.js";
+import { ABC_PONS_V4_MARKET } from "./abc-pons-v4-market.js";
+import { createPonsV4ReadOnlyProvider, createRobinhoodRpcTransport } from "./pons-v4-readonly-provider.js";
 import { createParticipantReferralHandler } from "./referral-api.js";
 import {
   createParticipantRegistrationHandler,
@@ -66,8 +68,22 @@ function getHandlers() {
   if (!quote) quote = createParticipantQuoteHandler({
     pool,
     verifyAccessToken: createSupabaseAccessTokenVerifier(supabaseUrl, anonKey),
-    provider: null,
-    configuration: null,
+    provider: process.env.ABC_ROBINHOOD_RPC_URL
+      ? createPonsV4ReadOnlyProvider(createRobinhoodRpcTransport(process.env.ABC_ROBINHOOD_RPC_URL))
+      : null,
+    configuration: {
+      chainId: ABC_PONS_V4_MARKET.chainId,
+      protocolVersion: "UNISWAP_V4_PONS_HOOK",
+      poolType: "UNISWAP_V4_SINGLETON",
+      tokenAddress: ABC_PONS_V4_MARKET.tokenAddress,
+      poolAddress: ABC_PONS_V4_MARKET.poolManagerAddress,
+      poolId: ABC_PONS_V4_MARKET.poolId,
+      hookAddress: ABC_PONS_V4_MARKET.hookAddress,
+      quoteAssetAddress: ABC_PONS_V4_MARKET.quoteAssetAddress,
+      tokenDecimals: ABC_PONS_V4_MARKET.expectedTokenDecimals,
+      quoteAssetDecimals: ABC_PONS_V4_MARKET.expectedQuoteDecimals,
+    },
+    // Deliberately unset until treasury funding and quote policy are independently verified.
     policy: null,
     issueQuote: (request, policy) => issuePersistentQuote(pool!, request, policy),
   });
