@@ -261,6 +261,14 @@ export function createPonsV4ReadOnlyProvider(rpc: RpcTransport): TrustedCycleQuo
       const sellImpact = sellDifference * 10_000n / (spotSell > 0n ? spotSell : 1n);
       const impact = buyImpact > sellImpact ? buyImpact : sellImpact;
       const blockNumber = snapshot.blockNumber;
+      const treasuryBalanceRaw = await rpc("eth_call", [{
+        to: market.quoteAssetAddress,
+        data: "0x70a08231" + addressWord(market.centralWallet),
+      }, rpcHex(blockNumber)]);
+      if (typeof treasuryBalanceRaw !== "string" || !/^0x[0-9a-f]{64}$/i.test(treasuryBalanceRaw)) {
+        throw new Error("Central treasury USDG balance read failed");
+      }
+      const treasuryBalanceUsdGAtomic = BigInt(treasuryBalanceRaw);
       const blockData = await rpc("eth_getBlockByNumber", [rpcHex(blockNumber), false]) as { timestamp?: string };
       const observedAtMs = blockData?.timestamp ? Number(BigInt(blockData.timestamp) * 1000n) : Date.now();
       const executionCost = await estimateExecutionCostUsdGAtomic(rpc, buyGasEstimate);
@@ -284,6 +292,7 @@ export function createPonsV4ReadOnlyProvider(rpc: RpcTransport): TrustedCycleQuo
         executionCostsUsdGAtomic: executionCost.amount,
         priceImpactBps: impact,
         availableDepthUsdGAtomic: probeAmount,
+        treasuryBalanceUsdGAtomic,
         observedAtMs,
         expiresAtMs: observedAtMs + 20_000,
         poolIdentityVerified: true,
