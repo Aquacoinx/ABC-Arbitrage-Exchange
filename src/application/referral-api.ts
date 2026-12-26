@@ -18,7 +18,7 @@ export function createParticipantReferralHandler(
   return async (request: Request): Promise<Response> => {
     if (!enabled) return json(503, { error: "REFERRALS_NOT_ENABLED" });
     if (request.method !== "GET" && request.method !== "POST") return json(405, { error: "METHOD_NOT_ALLOWED" });
-    const match = /^Bearer ([^\\s]+)$/i.exec(request.headers.get("authorization") ?? "");
+    const match = /^Bearer ([^\s]+)$/i.exec(request.headers.get("authorization") ?? "");
     if (!match) return json(401, { error: "AUTHENTICATION_REQUIRED" });
     const identity = await verifyAccessToken(match[1]!);
     if (!identity) return json(401, { error: "INVALID_SESSION" });
