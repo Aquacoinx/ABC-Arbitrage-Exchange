@@ -165,8 +165,9 @@ export function createParticipantQuoteHandler(dependencies: QuoteApiDependencies
     }
 
     let wallet: string | undefined;
-    const client = await dependencies.pool.connect();
+    let client: Awaited<ReturnType<SqlPool["connect"]>> | undefined;
     try {
+      client = await dependencies.pool.connect();
       const owned = await client.query<{ wallet_address: string }>(
         `SELECT t.wallet_address
            FROM abc_private.traders t
@@ -180,20 +181,25 @@ export function createParticipantQuoteHandler(dependencies: QuoteApiDependencies
     } catch {
       return json(503, { error: "PARTICIPANT_QUOTE_LOOKUP_UNAVAILABLE" });
     } finally {
-      client.release();
+      client?.release();
     }
     if (!wallet) return json(409, { error: "OWNED_ANALYSIS_QUEUE_ENTRY_REQUIRED" });
 
     const now = (dependencies.now ?? Date.now)();
+    if (!Number.isSafeInteger(now) || now < 0) return json(503, { error: "QUOTE_VALIDATION_CLOCK_UNAVAILABLE" });
     let evidence: TrustedCycleQuoteEvidence;
     try {
       evidence = await dependencies.provider.readCycleEvidence(dependencies.configuration, inputUsdGAtomic);
     } catch {
       return json(503, { error: "TRUSTED_MARKET_EVIDENCE_UNAVAILABLE" });
     }
-    if (!evidenceMatches(evidence, dependencies.configuration, inputUsdGAtomic, dependencies.policy, now)) {
-      return json(503, { error: "MARKET_EVIDENCE_FAILED_VALIDATION" });
+    let acceptedEvidence = false;
+    try {
+      acceptedEvidence = evidenceMatches(evidence, dependencies.configuration, inputUsdGAtomic, dependencies.policy, now);
+    } catch {
+      acceptedEvidence = false;
     }
+    if (!acceptedEvidence) return json(503, { error: "MARKET_EVIDENCE_FAILED_VALIDATION" });
 
     const ttlMs = Math.min(
       dependencies.policy.quote.maximumQuoteTtlMs,
