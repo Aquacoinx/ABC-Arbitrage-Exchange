@@ -57,10 +57,10 @@ function fixture(overrides: Record<string, unknown> = {}) {
       if (to === market.stateViewAddress && arg.data.startsWith("0xfa6793d5")) return "0x" + word(100_000n);
       if (to === market.hookAddress && arg.data.startsWith("0xad091230")) return hookConfig;
       if (to === market.quoterAddress) return "0x" + word(5_000_000n) + word(100_000n);
-      if (to === market.ethUsdFeedAddress && arg.data === "0x7284e416") return abiString("ETH / USD");
-      if (to === market.usdgUsdFeedAddress && arg.data === "0x7284e416") return abiString("USDG / USD");
-      if (to === market.ethUsdFeedAddress && arg.data === "0xfeaf968c") return feedRound(157_650_558_944n);
-      if (to === market.usdgUsdFeedAddress && arg.data === "0xfeaf968c") return feedRound(99_999_000n);
+      if (to === market.ethUsdFeedAddress.toLowerCase() && arg.data === "0x7284e416") return abiString("ETH / USD");
+      if (to === market.usdgUsdFeedAddress.toLowerCase() && arg.data === "0x7284e416") return abiString("USDG / USD");
+      if (to === market.ethUsdFeedAddress.toLowerCase() && arg.data === "0xfeaf968c") return feedRound(157_650_558_944n);
+      if (to === market.usdgUsdFeedAddress.toLowerCase() && arg.data === "0xfeaf968c") return feedRound(99_999_000n);
     }
     return overrides[method] ?? null;
   };
