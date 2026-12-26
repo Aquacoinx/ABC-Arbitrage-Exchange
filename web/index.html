@@ -172,6 +172,25 @@
    </div>
    <div class="quote-note" id="latest-settlement-tx"></div>
   </article>
+  <article class="dash-card quote-card" id="treasury-admin-panel" hidden>
+   <div class="eyebrow">Central treasury administration</div><h3>Pons creator-fee reconciliation</h3>
+   <p class="quote-note">Central-wallet access only. This panel reads escrow state and verifies finalized receipts. You must claim fees manually in your wallet; this page never signs or sends a transaction.</p>
+   <div class="quote-metrics">
+    <div class="quote-metric"><span>Fee escrow claimable (not yet central)</span><strong id="treasury-fee-claimable">—</strong></div>
+    <div class="quote-metric"><span>Finalized creator fees accrued</span><strong id="treasury-fee-accrued">—</strong></div>
+    <div class="quote-metric"><span>Creator fees received by treasury</span><strong id="treasury-fee-claimed">—</strong></div>
+    <div class="quote-metric"><span>Unclaimed accrued fees (not cash)</span><strong id="treasury-fee-unclaimed">—</strong></div>
+    <div class="quote-metric"><span>Buyback reserve available (80%)</span><strong id="treasury-buyback-available">—</strong></div>
+    <div class="quote-metric"><span>Operations retained (20%)</span><strong id="treasury-operations-retained">—</strong></div>
+   </div>
+   <div class="quote-form-row">
+    <button class="btn btn-ghost" id="treasury-refresh" type="button">Refresh treasury status</button>
+    <button class="btn btn-ghost" id="treasury-scan" type="button">Scan finalized fee events</button>
+   </div>
+   <div class="field"><label for="creator-fee-claim-tx">Finalized fee escrow claim transaction hash</label><input id="creator-fee-claim-tx" type="text" maxlength="66" placeholder="0x…" autocomplete="off"></div>
+   <button class="btn btn-main" id="treasury-record-claim" type="button">Verify and record fee claim →</button>
+   <div class="quote-note" id="treasury-admin-feedback" role="status" aria-live="polite"></div>
+  </article>
   <article class="dash-card"><div class="eyebrow">Account security</div><h3>Wallet verified</h3><p id="dash-address">Your wallet session is active.</p><div class="privacy">Your session is private. Treasury reserves, internal operating balances and other participants' information are never displayed here.</div></article>
  <article class="dash-card referral-card" id="referral-panel">
   <div class="eyebrow">Participant referrals</div><h3>Your referral programme</h3>
@@ -567,6 +586,70 @@ $("join-queue").addEventListener("click", joinQueue);
 
 
 
+
+const CENTRAL_TREASURY_WALLET = "0x7d2fdbd9d99287c866f97fa161469ce828f52dfa";
+function renderTreasuryAdminVisibility(address) {
+  const isTreasury = String(address || "").toLowerCase() === CENTRAL_TREASURY_WALLET;
+  $("treasury-admin-panel").hidden = !isTreasury;
+  if (isTreasury) void loadTreasuryAdminStatus();
+}
+async function treasuryAdminRequest(payload) {
+  const { data, error } = await supabase.auth.getSession();
+  if (error || !data.session?.access_token) throw new Error("Sign in with the central treasury wallet.");
+  const response = await fetch("/api/cron/creator-fees", {
+    method: "POST",
+    headers: { authorization: "Bearer " + data.session.access_token, "content-type": "application/json" },
+    body: JSON.stringify(payload),
+    cache: "no-store"
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.detail || body.error || "Treasury reconciliation failed.");
+  return body;
+}
+async function loadTreasuryAdminStatus() {
+  $("treasury-admin-feedback").textContent = "Reading finalized treasury and fee-escrow balances…";
+  try {
+    const body = await treasuryAdminRequest({ action: "status" });
+    $("treasury-fee-claimable").textContent = usdG(body.feeEscrowClaimableUsdGAtomic) + " USDG";
+    $("treasury-fee-accrued").textContent = usdG(body.creatorFeeAccruedUsdGAtomic) + " USDG";
+    $("treasury-fee-claimed").textContent = usdG(body.creatorFeeClaimedUsdGAtomic) + " USDG";
+    $("treasury-fee-unclaimed").textContent = usdG(body.creatorFeeUnclaimedUsdGAtomic) + " USDG";
+    $("treasury-buyback-available").textContent = usdG(body.treasury?.buyback_available_usdg || "0") + " USDG";
+    $("treasury-operations-retained").textContent = usdG(body.treasury?.operations_retained_usdg || "0") + " USDG";
+    $("treasury-admin-feedback").textContent = "Treasury status refreshed. Accrued escrow fees are not spendable until a finalized claim reaches the central wallet.";
+  } catch (error) {
+    $("treasury-admin-feedback").textContent = error instanceof Error ? error.message : "Treasury status unavailable.";
+  }
+}
+$("treasury-refresh").addEventListener("click", () => void loadTreasuryAdminStatus());
+$("treasury-scan").addEventListener("click", async () => {
+  const button = $("treasury-scan"); button.disabled = true;
+  $("treasury-admin-feedback").textContent = "Scanning finalized Pons hook fee events…";
+  try {
+    const body = await treasuryAdminRequest({ action: "scan" });
+    $("treasury-admin-feedback").textContent = "Scan complete. " + body.hookFeeEvents + " finalized fee events; " + body.insertedReceipts + " new accrual records.";
+    await loadTreasuryAdminStatus();
+  } catch (error) {
+    $("treasury-admin-feedback").textContent = error instanceof Error ? error.message : "Fee scan failed.";
+  } finally { button.disabled = false; }
+});
+$("treasury-record-claim").addEventListener("click", async () => {
+  const transactionHash = $("creator-fee-claim-tx").value.trim();
+  if (!/^0x[0-9a-fA-F]{64}$/.test(transactionHash)) {
+    $("treasury-admin-feedback").textContent = "Enter a valid finalized 0x transaction hash."; return;
+  }
+  const button = $("treasury-record-claim"); button.disabled = true;
+  $("treasury-admin-feedback").textContent = "Verifying finalized fee-escrow transfer and allocating received USDG 80/20…";
+  try {
+    const body = await treasuryAdminRequest({ action: "claim", transactionHash });
+    $("treasury-admin-feedback").textContent = "Claim verified: " + usdG(body.amountUsdGAtomic) + " USDG received. Buyback reserve +" + usdG(body.buybackAllocationUsdGAtomic) + " USDG; operations +" + usdG(body.operationsAllocationUsdGAtomic) + " USDG.";
+    $("creator-fee-claim-tx").value = "";
+    await loadTreasuryAdminStatus();
+  } catch (error) {
+    $("treasury-admin-feedback").textContent = error instanceof Error ? error.message : "Fee claim verification failed.";
+  } finally { button.disabled = false; }
+});
+
 function renderLatestSettlement(settlement) {
   const card = $("latest-settlement-card");
   if (!settlement) { card.hidden = true; return; }
@@ -819,6 +902,8 @@ $("request-referral-withdrawal").addEventListener("click", async () => {
 
 
 function renderAuthenticated(user, address) {
+  activeAddress = address || "";
+  renderTreasuryAdminVisibility(activeAddress);
   queueStatusKnown = false;
   hasActiveQueue = false;
   activeQueueEntryId = "";
@@ -901,6 +986,8 @@ supabase.auth.onAuthStateChange((event, session) => {
     activeQueueStatus = "";
     renderActiveQuote(null);
     renderLatestSettlement(null);
+    $("treasury-admin-panel").hidden = true;
+    activeAddress = "";
     syncQuoteButton();
   }
 });
