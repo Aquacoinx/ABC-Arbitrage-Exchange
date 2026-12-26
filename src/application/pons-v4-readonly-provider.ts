@@ -30,7 +30,7 @@ export function createRobinhoodRpcTransport(url: string, fetcher: typeof fetch =
   };
 }
 
-function encodeV4Quote(zeroForOne: boolean, amount: bigint): string {
+export function encodeV4Quote(zeroForOne: boolean, amount: bigint): string {
   // IV4Quoter.quoteExactInputSingle(QuoteExactSingleParams).
   // Selector is from the deployed Uniswap v4 Quoter ABI on Robinhood Chain.
   const tuple = [
