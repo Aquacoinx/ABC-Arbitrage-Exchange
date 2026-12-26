@@ -130,7 +130,12 @@ export function createPonsV4ReadOnlyProvider(rpc: RpcTransport, executionCostUsd
       const spotUsdGPerAbcNumerator = snapshot.sqrtPriceX96 * snapshot.sqrtPriceX96 * (10n ** BigInt(snapshot.quoteDecimals));
       const spotUsdGPerAbcDenominator = (1n << 192n) * (10n ** BigInt(snapshot.tokenDecimals));
       const spotAbc = inputUsdGAtomic * spotUsdGPerAbcDenominator / spotUsdGPerAbcNumerator;
-      const impact = spotAbc > expectedAbc ? (spotAbc - expectedAbc) * 10_000n / spotAbc : 0n;
+      const buyDifference = spotAbc > expectedAbc ? spotAbc - expectedAbc : expectedAbc - spotAbc;
+      const buyImpact = buyDifference * 10_000n / (spotAbc > 0n ? spotAbc : 1n);
+      const spotSell = expectedAbc * spotUsdGPerAbcNumerator / spotUsdGPerAbcDenominator;
+      const sellDifference = spotSell > expectedUsdG ? spotSell - expectedUsdG : expectedUsdG - spotSell;
+      const sellImpact = sellDifference * 10_000n / (spotSell > 0n ? spotSell : 1n);
+      const impact = buyImpact > sellImpact ? buyImpact : sellImpact;
       const blockNumber = snapshot.blockNumber;
       const blockData = await rpc("eth_getBlockByNumber", [rpcHex(blockNumber), false]) as { timestamp?: string };
       const observedAtMs = blockData?.timestamp ? Number(BigInt(blockData.timestamp) * 1000n) : Date.now();
