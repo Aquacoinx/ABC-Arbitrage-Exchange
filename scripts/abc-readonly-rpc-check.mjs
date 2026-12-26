@@ -68,6 +68,7 @@ const [abcDecimalsRaw, usdgDecimalsRaw, managerCode, stateViewCode, quoterCode, 
   rpc("eth_getCode", [market.hook, "latest"]),
   rpc("eth_getCode", [market.token, "latest"]),
   rpc("eth_getCode", [market.usdg, "latest"]),
+  rpc("eth_getCode", [market.feeEscrow, "latest"]),
   rpc("eth_call", [{ to: market.stateView, data: "0xc815641c" + market.poolId.slice(2) }, "latest"]),
   rpc("eth_call", [{ to: market.stateView, data: "0xfa6793d5" + market.poolId.slice(2) }, "latest"]),
   rpc("eth_call", [{ to: market.hook, data: "0xad091230" + market.poolId.slice(2) }, "latest"]),
@@ -82,7 +83,7 @@ const [abcDecimalsRaw, usdgDecimalsRaw, managerCode, stateViewCode, quoterCode, 
 const abcDecimals = Number(BigInt(abcDecimalsRaw));
 const usdgDecimals = Number(BigInt(usdgDecimalsRaw));
 if (abcDecimals !== 18 || usdgDecimals !== 6) throw new Error("Decimals mismatch: ABC=" + abcDecimals + ", USDG=" + usdgDecimals);
-for (const [name, code] of Object.entries({managerCode,stateViewCode,quoterCode,hookCode,abcCode,usdgCode})) {
+for (const [name, code] of Object.entries({managerCode,stateViewCode,quoterCode,hookCode,abcCode,usdgCode,feeEscrowCode})) {
   if (typeof code !== "string" || code === "0x" || !/^0x[0-9a-f]+$/i.test(code)) throw new Error("No deployed bytecode: " + name);
 }
 if (typeof slot0 !== "string" || !/^0x[0-9a-f]{256}$/i.test(slot0)) throw new Error("Invalid StateView slot0 response");
