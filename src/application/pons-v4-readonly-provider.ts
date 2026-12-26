@@ -262,6 +262,7 @@ export function createPonsV4ReadOnlyProvider(rpc: RpcTransport): TrustedCycleQuo
       const blockNumber = snapshot.blockNumber;
       const blockData = await rpc("eth_getBlockByNumber", [rpcHex(blockNumber), false]) as { timestamp?: string };
       const observedAtMs = blockData?.timestamp ? Number(BigInt(blockData.timestamp) * 1000n) : Date.now();
+      const executionCost = await estimateExecutionCostUsdGAtomic(rpc, buyGasEstimate);
       return {
         source: "PONS_FAMILY",
         chainId: market.chainId,
@@ -279,14 +280,14 @@ export function createPonsV4ReadOnlyProvider(rpc: RpcTransport): TrustedCycleQuo
         minimumAbcOutputAtomic: minAbc,
         expectedUsdGReturnAtomic: expectedUsdG,
         minimumUsdGReturnAtomic: minUsdG,
-        executionCostsUsdGAtomic: (await estimateExecutionCostUsdGAtomic(rpc, buyGasEstimate)).amount,
+        executionCostsUsdGAtomic: executionCost.amount,
         priceImpactBps: impact,
         availableDepthUsdGAtomic: probeAmount,
         observedAtMs,
         expiresAtMs: observedAtMs + 20_000,
         poolIdentityVerified: true,
         hookFeeConfiguration: snapshot.hookFeeConfiguration,
-        executionCostEvidence: (await estimateExecutionCostUsdGAtomic(rpc, buyGasEstimate)).evidence,
+        executionCostEvidence: executionCost.evidence,
       };
     },
   };
