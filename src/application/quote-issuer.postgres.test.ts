@@ -49,7 +49,7 @@ test("persistent quote issuer reserves wallet allowance, treasury and ledger in 
     wallet, queueEntryId: queueOne.rows[0]!.id,
     purchaseCostUsdG: 60n, buybackAmountUsdG: 63n,
     abcQuantityAtomic: 100n, executionCostsUsdG: 0n,
-    ttlMs: 300_000, analysisEvidence: { source: "isolated-ci-fixture" },
+    ttlMs: 300_000, analysisEvidence: { source: "isolated-ci-fixture", treasuryBalanceUsdGAtomic: "1000" },
   }, policy);
   assert.equal(first.netReturnBps, 500n);
 
@@ -58,7 +58,7 @@ test("persistent quote issuer reserves wallet allowance, treasury and ledger in 
     wallet, queueEntryId: queueOne.rows[0]!.id,
     purchaseCostUsdG: 60n, buybackAmountUsdG: 63n,
     abcQuantityAtomic: 100n, executionCostsUsdG: 0n,
-    ttlMs: 300_000, analysisEvidence: { source: "isolated-ci-fixture" },
+    ttlMs: 300_000, analysisEvidence: { source: "isolated-ci-fixture", treasuryBalanceUsdGAtomic: "1000" },
   }, policy);
   assert.equal(retry.id, first.id);
   assert.equal(retry.expiresAt.getTime(), first.expiresAt.getTime());
@@ -68,7 +68,7 @@ test("persistent quote issuer reserves wallet allowance, treasury and ledger in 
       id: first.id, wallet, queueEntryId: queueOne.rows[0]!.id,
       purchaseCostUsdG: 60n, buybackAmountUsdG: 63n,
       abcQuantityAtomic: 100n, executionCostsUsdG: 1n,
-      ttlMs: 300_000, analysisEvidence: { source: "isolated-ci-fixture" },
+      ttlMs: 300_000, analysisEvidence: { source: "isolated-ci-fixture", treasuryBalanceUsdGAtomic: "1000" },
     }, policy),
     /different immutable terms/,
   );
@@ -77,7 +77,7 @@ test("persistent quote issuer reserves wallet allowance, treasury and ledger in 
       id: first.id, wallet, queueEntryId: queueOne.rows[0]!.id,
       purchaseCostUsdG: 60n, buybackAmountUsdG: 63n,
       abcQuantityAtomic: 100n, executionCostsUsdG: 0n,
-      ttlMs: 300_000, analysisEvidence: { source: "tampered-evidence" },
+      ttlMs: 300_000, analysisEvidence: { source: "tampered-evidence", treasuryBalanceUsdGAtomic: "1000" },
     }, policy),
     /different immutable terms/,
   );
@@ -101,30 +101,36 @@ test("persistent quote issuer reserves wallet allowance, treasury and ledger in 
       wallet, queueEntryId: queueTwo.rows[0]!.id,
       purchaseCostUsdG: 50n, buybackAmountUsdG: 52n,
       abcQuantityAtomic: 80n, executionCostsUsdG: 0n,
-      ttlMs: 300_000, analysisEvidence: { source: "isolated-ci-fixture" },
+      ttlMs: 300_000, analysisEvidence: { source: "isolated-ci-fixture", treasuryBalanceUsdGAtomic: "1000" },
     }, policy),
     /Rolling 24-hour USDG wallet limit exceeded/,
   );
 
   await pool.query(
-    "UPDATE abc_private.quotes SET issued_at = issued_at - interval '6 minutes', expires_at = expires_at - interval '6 minutes' WHERE id = $1",
+    "UPDATE abc_private.quotes SET issued_at = issued_at - interval '16 minutes', expires_at = expires_at - interval '16 minutes' WHERE id = $1",
     [first.id],
   );
+  const expiryProbe = await pool.query<{ stale: boolean }>(
+    `SELECT expires_at <= clock_timestamp() - interval '10 minutes' AS stale
+       FROM abc_private.quotes WHERE id = $1`,
+    [first.id],
+  );
+  assert.equal(expiryProbe.rows[0]?.stale, true, "test quote must be beyond the ten-minute finality grace");
   await assert.rejects(
     issuePersistentQuote(pool, {
       id: first.id, wallet, queueEntryId: queueOne.rows[0]!.id,
       purchaseCostUsdG: 60n, buybackAmountUsdG: 63n,
       abcQuantityAtomic: 100n, executionCostsUsdG: 0n,
-      ttlMs: 300_000, analysisEvidence: { source: "isolated-ci-fixture" },
+      ttlMs: 300_000, analysisEvidence: { source: "isolated-ci-fixture", treasuryBalanceUsdGAtomic: "1000" },
     }, policy),
-    /Quote expired; its treasury reservation was released/,
+    /non-retryable state/,
   );
   await assert.rejects(
     issuePersistentQuote(pool, {
       id: first.id, wallet, queueEntryId: queueOne.rows[0]!.id,
       purchaseCostUsdG: 60n, buybackAmountUsdG: 63n,
       abcQuantityAtomic: 100n, executionCostsUsdG: 0n,
-      ttlMs: 300_000, analysisEvidence: { source: "isolated-ci-fixture" },
+      ttlMs: 300_000, analysisEvidence: { source: "isolated-ci-fixture", treasuryBalanceUsdGAtomic: "1000" },
     }, policy),
     /non-retryable state/,
   );
@@ -194,7 +200,7 @@ test("concurrent TypeScript quote issuer calls serialize treasury reservations i
     abcQuantityAtomic: 100n,
     executionCostsUsdG: 0n,
     ttlMs: 300_000,
-    analysisEvidence: { source: "concurrent-issuer-ci-fixture", request: index },
+    analysisEvidence: { source: "concurrent-issuer-ci-fixture", request: index, treasuryBalanceUsdGAtomic: "1000" },
   }));
 
   // Both service calls begin together for distinct wallets and use independent PostgreSQL clients.

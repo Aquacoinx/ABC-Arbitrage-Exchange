@@ -2,9 +2,9 @@ name: ABC CI
 # Includes the referral schema migration in the isolated PostgreSQL suite.
 on:
   push:
-    branches: ["main", "build/**"]
+    branches: ["main", "build/**", "integration/**", "security/**"]
   pull_request:
-    branches: ["main"]
+    branches: ["main", "integration/**"]
 permissions:
   contents: read
 jobs:
@@ -41,3 +41,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
       - name: Test database schema and concurrency
         run: bash database/tests/run-postgres-tests.sh
+      - name: Read-only ABC/USDG live market verification
+        run: node scripts/abc-readonly-rpc-check.mjs
+        env:
+          ABC_READONLY_PARTICIPANT_WALLET: "0x00000000000000000000000000000000000000ab"

@@ -216,4 +216,4 @@ create table if not exists abc_private.settlements (
 -- Backend access must be granted explicitly after the ABC auth model is selected.
 
 -- Keep the isolated PostgreSQL fixture schema aligned with the production referral migration.
-\ir ../supabase/migrations/20261225230000_abc_referral_rewards.sql
+\ir ../supabase/migrations/20261225224704_abc_referral_rewards.sql

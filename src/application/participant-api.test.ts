@@ -27,8 +27,8 @@ test("Supabase verifier asks Auth to validate the session and validates returned
 test("response is limited to the participant's queue and hides treasury and market details", async () => {
   const pool = { connect: async () => ({
     query: async <Row = Record<string, unknown>>(sql: string) => {
-      const rows: unknown[] = sql.includes("JOIN abc_private.queue_entries")
-        ? [{ queue_status: "WAITING", queue_position: 2, queued_ahead_count: 0, waiting_started_at: new Date(Date.now()-60_000), waiting_period_ms: "3600000", throughput_per_hour: "2", quote_net_return_usdg_atomic: null, quote_net_return_bps: null, quote_expires_at: null }]
+      const rows: unknown[] = sql.includes("FROM abc_private.settlements") ? [] : sql.includes("JOIN abc_private.queue_entries")
+        ? [{ queue_entry_id: "00000000-0000-4000-8000-000000000010", queue_status: "WAITING", queue_position: 2, queued_ahead_count: 0, waiting_started_at: new Date(Date.now()-60_000), waiting_period_ms: "3600000", throughput_per_hour: "2", quote_id: null, quote_purchase_cost_usdg_atomic: null, quote_buyback_amount_usdg_atomic: null, quote_abc_quantity_atomic: null, quote_analysis_evidence: null, quote_net_return_usdg_atomic: null, quote_net_return_bps: null, quote_expires_at: null }]
         : [{ ok: 1 }];
       return { rows: rows as Row[], rowCount: rows.length };
     },
@@ -38,10 +38,12 @@ test("response is limited to the participant's queue and hides treasury and mark
   const response = await handler(new Request("https://local.test", { headers: { authorization: "Bearer valid" } }));
   const body = await response.json() as Record<string, any>;
   assert.equal(response.status, 200);
+  assert.equal(body.queue.id, "00000000-0000-4000-8000-000000000010");
   assert.equal(body.queue.status, "WAITING");
   assert.equal(body.queue.position, 2);
   assert.equal(body.opportunityAvailable, false);
   assert.equal(body.estimatedProfit, null);
+  assert.equal(body.latestSettlement, null);
   assert.equal("treasury" in body, false);
   assert.equal(response.headers.get("cache-control"), "private, no-store");
 });
@@ -49,9 +51,9 @@ test("response is limited to the participant's queue and hides treasury and mark
 
 test("participant status reports queued delay plus mandatory wait without starting the wait early", async () => {
   const pool = { connect: async () => ({
-    query: async <Row = Record<string, unknown>>() => ({
-      rows: [{
-        queue_status: "QUEUED", queue_position: 3, queued_ahead_count: 2,
+    query: async <Row = Record<string, unknown>>(sql: string) => ({
+      rows: sql.includes("FROM abc_private.settlements") ? [] : [{
+        queue_entry_id: "00000000-0000-4000-8000-000000000010", queue_status: "QUEUED", queue_position: 3, queued_ahead_count: 2,
         waiting_started_at: null, waiting_period_ms: "3600000", throughput_per_hour: "2",
         quote_net_return_usdg_atomic: null, quote_net_return_bps: null, quote_expires_at: null,
       }] as Row[], rowCount: 1,
@@ -66,15 +68,56 @@ test("participant status reports queued delay plus mandatory wait without starti
   assert.equal(body.queue.waitingTimeRemainingMs, null);
 });
 
+
+test("returns the latest finalized cycle result after the queue entry is completed", async () => {
+  const settledAt = new Date("2026-12-26T15:30:00.000Z");
+  const pool = { connect: async () => ({
+    query: async <Row = Record<string, unknown>>(sql: string) => {
+      if (sql.includes("JOIN abc_private.queue_entries")) return { rows: [] as Row[], rowCount: 0 };
+      if (sql.includes("FROM abc_private.traders WHERE auth_user_id")) return { rows: [{ ok: 1 }] as Row[], rowCount: 1 };
+      if (sql.includes("FROM abc_private.settlements s")) return {
+        rows: [{
+          id: "00000000-0000-4000-8000-000000000099",
+          transaction_hash: "0x" + "33".repeat(32),
+          project_paid_usdg_atomic: "10200000",
+          project_received_abc_atomic: "100000000000000000000",
+          realized_return_usdg_atomic: "197000",
+          realized_return_bps: 197,
+          settled_at: settledAt,
+        }] as Row[], rowCount: 1,
+      };
+      return { rows: [] as Row[], rowCount: 0 };
+    },
+    release: () => {},
+  })};
+  const handler = createParticipantStatusHandler(pool, async () => ({ id: "00000000-0000-4000-8000-000000000001" }));
+  const response = await handler(new Request("https://local.test", { headers: { authorization: "Bearer valid" } }));
+  const body = await response.json() as Record<string, any>;
+  assert.equal(response.status, 200);
+  assert.equal(body.queue.status, "NOT_QUEUED");
+  assert.deepEqual(body.latestSettlement, {
+    id: "00000000-0000-4000-8000-000000000099",
+    payoutTransactionHash: "0x" + "33".repeat(32),
+    projectPaidUsdGAtomic: "10200000",
+    projectReceivedAbcAtomic: "100000000000000000000",
+    realizedReturnUsdGAtomic: "197000",
+    realizedReturnBps: "197",
+    settledAt: settledAt.toISOString(),
+  });
+});
+
 test("participant status exposes only the active quote's estimated net profit", async () => {
   const expiresAt = new Date(Date.now() + 60_000);
   const pool = { connect: async () => ({
     query: async <Row = Record<string, unknown>>(sql: string) => ({
-      rows: (sql.includes("JOIN abc_private.queue_entries") ? [{
-        queue_status: "QUOTED", queue_position: 1, queued_ahead_count: 0,
+      rows: (sql.includes("FROM abc_private.settlements") ? [] : sql.includes("JOIN abc_private.queue_entries") ? [{
+        queue_entry_id: "00000000-0000-4000-8000-000000000010", queue_status: "QUOTED", queue_position: 1, queued_ahead_count: 0,
         waiting_started_at: new Date(Date.now() - 3_600_000), waiting_period_ms: "3600000",
-        throughput_per_hour: "1", quote_net_return_usdg_atomic: "2500000",
-        quote_net_return_bps: 250, quote_expires_at: expiresAt,
+        throughput_per_hour: "1", quote_id: "00000000-0000-4000-8000-000000000011", quote_status: "ISSUED", settlement_intent_status: null,
+        quote_purchase_cost_usdg_atomic: "10000000", quote_buyback_amount_usdg_atomic: "10220000",
+        quote_abc_quantity_atomic: "2793240437369270292532564",
+        quote_analysis_evidence: { marketSellValueUsdGAtomic: "9351282", minimumMarketSellValueUsdGAtomic: "9258053", targetReturnBps: "200", executionCostsUsdGAtomic: "20812" },
+        quote_net_return_usdg_atomic: "200000", quote_net_return_bps: 200, quote_expires_at: expiresAt,
       }] : [{ ok: 1 }]) as Row[],
       rowCount: 1,
     }),
@@ -84,9 +127,25 @@ test("participant status exposes only the active quote's estimated net profit", 
   const response = await handler(new Request("https://local.test", { headers: { authorization: "Bearer valid" } }));
   const body = await response.json() as Record<string, any>;
   assert.equal(body.opportunityAvailable, true);
+  assert.equal(body.latestSettlement, null);
+  assert.deepEqual(body.activeQuote, {
+    id: "00000000-0000-4000-8000-000000000011",
+    status: "ISSUED",
+    settlementIntentStatus: null,
+    purchaseCostUsdGAtomic: "10000000",
+    buybackAmountUsdGAtomic: "10220000",
+    abcQuantityAtomic: "2793240437369270292532564",
+    marketSellValueUsdGAtomic: "9351282",
+    minimumMarketSellValueUsdGAtomic: "9258053",
+    targetReturnBps: "200",
+    executionCostsUsdGAtomic: "20812",
+    netReturnUsdGAtomic: "200000",
+    netReturnBps: "200",
+    expiresAt: expiresAt.toISOString(),
+  });
   assert.deepEqual(body.estimatedProfit, {
-    amountUsdGAtomic: "2500000", currency: "USDG", amountUnit: "atomic",
-    returnBps: "250", expiresAt: expiresAt.toISOString(), label: "ESTIMATE",
+    amountUsdGAtomic: "200000", currency: "USDG", amountUnit: "atomic",
+    returnBps: "200", expiresAt: expiresAt.toISOString(), label: "ESTIMATE",
   });
   assert.equal("treasury" in body, false);
 });

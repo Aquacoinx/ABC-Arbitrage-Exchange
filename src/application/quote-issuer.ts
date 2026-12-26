@@ -101,6 +101,86 @@ export async function issuePersistentQuote(
     );
     if (!treasuryResult.rows[0]) throw new Error("ABC treasury state is not initialized");
 
+    // Keep an expired quote's reserve locked for a 10-minute finality-submission
+    // grace period. The settlement verifier still requires both participant
+    // transactions to have occurred before the quote's original expires_at.
+    const staleReservations = await client.query<{ quote_id: string; queue_entry_id: string; amount_usdg_atomic: string }>(
+      `WITH eligible AS (
+         SELECT q.id, q.queue_entry_id, qr.amount_usdg_atomic
+           FROM abc_private.quotes q
+           JOIN abc_private.quote_reservations qr ON qr.quote_id = q.id
+          WHERE q.status = 'ISSUED' AND qr.status = 'ACTIVE'
+            AND q.expires_at <= clock_timestamp() - interval '10 minutes'
+          FOR UPDATE OF q, qr
+       ),
+       expired AS (
+         UPDATE abc_private.quotes q
+            SET status = 'EXPIRED'
+           FROM eligible e
+          WHERE q.id = e.id
+          RETURNING q.id, q.queue_entry_id
+       ),
+       released AS (
+         UPDATE abc_private.quote_reservations qr
+            SET status = 'RELEASED', resolved_at = clock_timestamp()
+           FROM eligible e
+           JOIN expired x ON x.id = e.id
+          WHERE qr.quote_id = e.id
+          RETURNING qr.quote_id, e.queue_entry_id, e.amount_usdg_atomic
+       )
+       SELECT quote_id, queue_entry_id, amount_usdg_atomic::text FROM released`,
+    );
+    if (staleReservations.rows.length > 0) {
+      const releaseTotal = staleReservations.rows.reduce((sum, row) => sum + BigInt(row.amount_usdg_atomic), 0n);
+      const treasuryRelease = await client.query(
+        `UPDATE abc_private.treasury_state
+            SET buyback_available_usdg = buyback_available_usdg + $1,
+                buyback_committed_usdg = buyback_committed_usdg - $1,
+                updated_at = clock_timestamp()
+          WHERE singleton = true AND buyback_committed_usdg >= $1
+          RETURNING singleton`,
+        [releaseTotal.toString()],
+      );
+      if (treasuryRelease.rowCount !== 1) throw new Error("Expired quote reserve release exceeded committed treasury funds");
+      for (const row of staleReservations.rows) {
+        const journalId = randomUUID();
+        const amount = BigInt(row.amount_usdg_atomic);
+        await client.query(
+          `INSERT INTO abc_private.treasury_ledger
+             (journal_id,account,delta_usdg_atomic,event_type,reference_id,idempotency_key)
+           VALUES
+             ($1,'BUYBACK_AVAILABLE',$2,'RESERVATION_RELEASE',$3,$4),
+             ($1,'BUYBACK_COMMITTED',$5,'RESERVATION_RELEASE',$3,$6)`,
+          [
+            journalId, amount.toString(), row.quote_id,
+            `quote-expiry-release:${row.quote_id}:BUYBACK_AVAILABLE`,
+            (-amount).toString(), `quote-expiry-release:${row.quote_id}:BUYBACK_COMMITTED`,
+          ],
+        );
+        await client.query(
+          `UPDATE abc_private.queue_entries
+              SET status='ANALYSIS'
+            WHERE id=$1 AND status='QUOTED'`,
+          [row.queue_entry_id],
+        );
+      }
+      // Persist cleanup separately. A retry of the same expired quote is
+      // intentionally rejected below; it must not roll back released reserves.
+      await client.query("COMMIT");
+      transactionOpen = false;
+      await client.query("BEGIN ISOLATION LEVEL READ COMMITTED");
+      transactionOpen = true;
+      const relockedTrader = await client.query<TraderRow>(
+        "SELECT id FROM abc_private.traders WHERE id = $1 AND wallet_address = $2 AND status = 'ACTIVE' FOR UPDATE",
+        [trader.id, wallet],
+      );
+      if (!relockedTrader.rows[0]) throw new Error("Active trader wallet changed during expired-reservation cleanup");
+      const relockedTreasury = await client.query<{ singleton: boolean }>(
+        "SELECT singleton FROM abc_private.treasury_state WHERE singleton = true FOR UPDATE",
+      );
+      if (!relockedTreasury.rows[0]) throw new Error("ABC treasury state is not initialized");
+    }
+
     // Idempotent retry after a lost commit response: return the already-issued
     // quote only when its identity, queue, amounts and active reserve all match.
     const existingResult = await client.query<QuoteRow & {
@@ -119,7 +199,7 @@ export async function issuePersistentQuote(
               q.status AS quote_status, qr.status AS reservation_status,
               q.analysis_evidence = $4::jsonb AS evidence_matches,
               q.expires_at = q.issued_at + ($3::bigint * interval '1 millisecond') AS ttl_matches,
-              q.expires_at > clock_timestamp() AS is_unexpired
+              q.expires_at + interval '10 minutes' > clock_timestamp() AS is_unexpired
          FROM abc_private.quotes q
          JOIN abc_private.quote_reservations qr ON qr.quote_id = q.id
         WHERE q.id = $1 AND q.trader_id = $2
@@ -205,6 +285,26 @@ export async function issuePersistentQuote(
         netReturnUsdG: BigInt(existing.net_return_usdg_atomic),
         netReturnBps: BigInt(existing.net_return_bps),
       };
+    }
+
+    const reserveState = await client.query<{
+      buyback_available_usdg: string;
+      buyback_committed_usdg: string;
+      operations_retained_usdg: string;
+    }>(
+      `SELECT buyback_available_usdg::text,buyback_committed_usdg::text,operations_retained_usdg::text
+         FROM abc_private.treasury_state WHERE singleton=true`,
+    );
+    const reserves = reserveState.rows[0];
+    const balanceEvidence = request.analysisEvidence.treasuryBalanceUsdGAtomic;
+    if (!reserves || typeof balanceEvidence !== "string" || !/^\d+$/.test(balanceEvidence)) {
+      throw new Error("Verified on-chain treasury balance evidence is missing");
+    }
+    const onchainBalance = BigInt(balanceEvidence);
+    const accountedTreasuryFunds = BigInt(reserves.buyback_available_usdg) +
+      BigInt(reserves.buyback_committed_usdg) + BigInt(reserves.operations_retained_usdg);
+    if (onchainBalance < accountedTreasuryFunds || onchainBalance < request.buybackAmountUsdG) {
+      throw new Error("On-chain USDG balance is below the accounted treasury reserves or required buyback amount");
     }
 
     const queueResult = await client.query<QueueRow>(

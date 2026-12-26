@@ -2,6 +2,13 @@ import { Pool } from "pg";
 import { SUPABASE_ROOT_CA_PEM } from "./supabase-root-ca.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createParticipantStatusHandler, createSupabaseAccessTokenVerifier } from "./participant-api.js";
+import { createParticipantQuoteHandler, type QuoteApiPolicy } from "./participant-quote-api.js";
+import { issuePersistentQuote } from "./quote-issuer.js";
+import { ABC_PONS_V4_MARKET } from "./abc-pons-v4-market.js";
+import { createPonsV4ReadOnlyProvider, createRobinhoodRpcTransport } from "./pons-v4-readonly-provider.js";
+import { createSettlementVerifier } from "./settlement-verifier.js";
+import { createParticipantSettlementHandler } from "./settlement-api.js";
+import { createCreatorFeeReconciliationHandler } from "./creator-fee-reconciliation.js";
 import { createParticipantReferralHandler } from "./referral-api.js";
 import {
   createParticipantRegistrationHandler,
@@ -12,8 +19,44 @@ let pool: Pool | undefined;
 let registration: ReturnType<typeof createParticipantRegistrationHandler> | undefined;
 let status: ReturnType<typeof createParticipantStatusHandler> | undefined;
 let referrals: ReturnType<typeof createParticipantReferralHandler> | undefined;
+let quote: ReturnType<typeof createParticipantQuoteHandler> | undefined;
+let settlement: ReturnType<typeof createParticipantSettlementHandler> | undefined;
+let creatorFees: ReturnType<typeof createCreatorFeeReconciliationHandler> | undefined;
 let activeDatabaseHost = "NOT_INITIALIZED";
 let activeConnectionVariable = "NONE";
+
+
+function buildQuoteApiPolicyFromEnvironment(): QuoteApiPolicy | null {
+  if (process.env.ABC_QUOTE_POLICY_ENABLED !== "true") return null;
+  const maxRolling = process.env.ABC_MAX_ROLLING_24H_USDG_ATOMIC ?? "";
+  const minimumReturn = process.env.ABC_MIN_NET_RETURN_BPS ?? "";
+  const maximumReturn = process.env.ABC_MAX_NET_RETURN_BPS ?? "";
+  const maximumTtl = process.env.ABC_MAX_QUOTE_TTL_MS ?? "";
+  const maximumEvidenceAge = process.env.ABC_MAX_EVIDENCE_AGE_MS ?? "";
+  const maximumImpact = process.env.ABC_MAX_PRICE_IMPACT_BPS ?? "";
+  const minimumDepth = process.env.ABC_MIN_DEPTH_MULTIPLE_BPS ?? "";
+  if (![maxRolling, minimumReturn, maximumReturn, maximumTtl, maximumEvidenceAge, maximumImpact, minimumDepth]
+    .every((value) => /^\d+$/.test(value))) return null;
+  try {
+    const quote = {
+      maxRolling24hUsdGAtomic: BigInt(maxRolling),
+      minimumNetReturnBps: BigInt(minimumReturn),
+      maximumNetReturnBps: BigInt(maximumReturn),
+      maximumQuoteTtlMs: Number(maximumTtl),
+    };
+    const maximumEvidenceAgeMs = Number(maximumEvidenceAge);
+    const maximumPriceImpactBps = BigInt(maximumImpact);
+    const minimumDepthMultipleBps = BigInt(minimumDepth);
+    if (quote.maxRolling24hUsdGAtomic <= 0n || quote.maxRolling24hUsdGAtomic > 100_000_000n ||
+        quote.minimumNetReturnBps < 200n || quote.maximumNetReturnBps > 500n ||
+        quote.maximumNetReturnBps < quote.minimumNetReturnBps ||
+        !Number.isSafeInteger(quote.maximumQuoteTtlMs) || quote.maximumQuoteTtlMs <= 0 || quote.maximumQuoteTtlMs > 20_000 ||
+        !Number.isSafeInteger(maximumEvidenceAgeMs) || maximumEvidenceAgeMs <= 0 || maximumEvidenceAgeMs > 5_000 ||
+        maximumPriceImpactBps < 0n || maximumPriceImpactBps > 300n ||
+        minimumDepthMultipleBps < 20_000n) return null;
+    return { quote, maximumEvidenceAgeMs, maximumPriceImpactBps, minimumDepthMultipleBps };
+  } catch { return null; }
+}
 
 function getHandlers() {
   const supabaseUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -60,7 +103,42 @@ function getHandlers() {
     pool, createSupabaseAccessTokenVerifier(supabaseUrl, anonKey),
     process.env.ABC_REFERRALS_ENABLED === "true",
   );
-  return { registration, status, referrals };
+  const rpcTransport = process.env.ABC_ROBINHOOD_RPC_URL
+    ? createRobinhoodRpcTransport(process.env.ABC_ROBINHOOD_RPC_URL)
+    : null;
+  if (!quote) quote = createParticipantQuoteHandler({
+    pool,
+    verifyAccessToken: createSupabaseAccessTokenVerifier(supabaseUrl, anonKey),
+    provider: rpcTransport ? createPonsV4ReadOnlyProvider(rpcTransport) : null,
+    configuration: {
+      chainId: ABC_PONS_V4_MARKET.chainId,
+      protocolVersion: "UNISWAP_V4_PONS_HOOK",
+      poolType: "UNISWAP_V4_SINGLETON",
+      tokenAddress: ABC_PONS_V4_MARKET.tokenAddress,
+      poolAddress: ABC_PONS_V4_MARKET.poolManagerAddress,
+      poolId: ABC_PONS_V4_MARKET.poolId,
+      hookAddress: ABC_PONS_V4_MARKET.hookAddress,
+      quoteAssetAddress: ABC_PONS_V4_MARKET.quoteAssetAddress,
+      tokenDecimals: ABC_PONS_V4_MARKET.expectedTokenDecimals,
+      quoteAssetDecimals: ABC_PONS_V4_MARKET.expectedQuoteDecimals,
+    },
+    // Quote issuance remains fail-closed unless every bounded policy value is explicitly configured.
+    // The database reserve check independently prevents quotes when verified USDG is unavailable.
+    policy: buildQuoteApiPolicyFromEnvironment(),
+    issueQuote: (request, policy) => issuePersistentQuote(pool!, request, policy),
+  });
+  if (!settlement) settlement = createParticipantSettlementHandler({
+    pool,
+    verifyAccessToken: createSupabaseAccessTokenVerifier(supabaseUrl, anonKey),
+    verifier: rpcTransport ? createSettlementVerifier(rpcTransport) : null,
+  });
+  if (!creatorFees) creatorFees = createCreatorFeeReconciliationHandler({
+    pool,
+    rpc: rpcTransport,
+    secret: process.env.CRON_SECRET ?? null,
+    verifyIdentity: createSupabaseParticipantIdentityVerifier(supabaseUrl, anonKey),
+  });
+  return { registration, status, referrals, quote, settlement, creatorFees };
 }
 
 async function toRequest(incoming: IncomingMessage): Promise<Request | Response> {
@@ -99,7 +177,7 @@ async function toRequest(incoming: IncomingMessage): Promise<Request | Response>
 
 /** Vercel Node function adapter for the existing participant application handlers. */
 export async function handleVercelParticipantEndpoint(
-  endpoint: "register" | "status" | "referrals",
+  endpoint: "register" | "status" | "referrals" | "quote" | "settlement" | "creator-fees",
   incoming: IncomingMessage,
   outgoing: ServerResponse,
 ): Promise<void> {
@@ -112,7 +190,13 @@ export async function handleVercelParticipantEndpoint(
         ? await handlers.registration(request)
         : endpoint === "status"
           ? await handlers.status(request)
-          : await handlers.referrals(request);
+          : endpoint === "referrals"
+            ? await handlers.referrals(request)
+            : endpoint === "quote"
+              ? await handlers.quote(request)
+              : endpoint === "settlement"
+                ? await handlers.settlement(request)
+                : await handlers.creatorFees(request);
     outgoing.writeHead(response.status, Object.fromEntries(response.headers.entries()));
     outgoing.end(Buffer.from(await response.arrayBuffer()));
   } catch (error) {

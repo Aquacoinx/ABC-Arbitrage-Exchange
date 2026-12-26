@@ -1,10 +1,10 @@
 # ABC Launch-Readiness and Recovery Runbook
 
-**Scope:** provider-independent preparation for the ABC/USDG participant programme on Robinhood Chain (chain ID 4663). This runbook does not authorize a launch, deployment, signing, broadcasting, payout, buyback, or movement of funds.
+**Scope:** ABC/USDG participant programme on Robinhood Chain (chain ID 4663). The owner has approved a controlled production portal release. This runbook does not authorize signing, broadcasting, payouts, buybacks, or movement of funds.
 
 ## 1. Current operating posture
 
-- ABC is not yet launched. Treat token contract, token decimals, USDG decimals, pool identity, and launch-specific identifiers as **unknown** until verified from authoritative launch records and on-chain state.
+- The integration candidate has passed a read-only chain check for chain ID 4663, ABC/USDG token identity and decimals, Pons v4 pool/hook identity, pool state and quote simulation. Repeat these checks at the production release block; prior CI evidence is not permanent proof.
 - Participant and treasury workflows remain simulation/read-only. No transaction may be signed or broadcast.
 - The project's creator-fee share is 3% of eligible ABC trades, paid to the project in USDG. Verify the actual receipt and documented rounding before crediting the treasury.
 - Creator-fee income, buyback availability, committed buybacks, and buyback spend are separate accounting balances. A buyback is an expense/treasury use, not creator-fee income or independent arbitrage profit.
@@ -21,6 +21,13 @@ Do not enable any participant offer until every applicable gate below has eviden
 - Signup creates or links the participant record safely and idempotently. Sign-in does not create a second trader record.
 - Suspended/closed accounts are denied participant operations.
 - Responses disclose only the signed-in participant's queue status, position/progress, estimated waiting time, estimated profit, and whether an opportunity is available. No treasury balances, fee receipts, wallet limits, internal checks, or other participants' details are exposed.
+
+### Administrative controls and audit evidence
+- The creator-fee scan is restricted to the configured cron bearer secret or the exact authenticated central-treasury wallet identity. The cron credential cannot request claim recording or treasury status.
+- Claim recording and treasury status require the exact authenticated central-treasury wallet identity. Claim recording verifies an already-finalized transaction; it does not sign or broadcast a claim.
+- Authenticated scan, status, and claim-recording actions write append-only audit events for requested, succeeded, and failed outcomes; verified non-central participant identities receive denied-action events. Unauthenticated requests are not persisted to this table to prevent audit-log amplification and remain visible through platform request logs. Events contain action, actor class, verified wallet when applicable, request correlation ID, and bounded non-secret metadata. Credentials and bearer tokens must never be logged.
+- Audit events are stored in `abc_private.admin_audit_events`; browser-facing roles have no schema/table access. The table is append-only and must reject update, delete, and truncate operations. Review it through a trusted database administrator connection.
+- Keep the cron secret in Vercel's encrypted environment configuration, rotate it if exposed, and never place it in source, browser code, CI output, or participant responses.
 
 ### Accounting and treasury
 - Each eligible creator-fee receipt is tied to chain ID, transaction hash, log index, recipient, block, and finality evidence.
@@ -41,13 +48,17 @@ Do not enable any participant offer until every applicable gate below has eviden
 - If verified treasury funds cannot cover the entire buyback commitment, no quote is offered.
 - Estimates are not guarantees. Participant-facing terms must show the exact offer and expiry before a participant decides.
 
-### Token and chain verification (after launch information exists)
-- Verify chain ID 4663 and the exact ABC contract address from the authorized deployment record.
-- Read token decimals from the deployed contract; verify USDG token identity and decimals independently.
-- Verify the exact ABC/USDG pool identity and token ordering from authoritative launch records and on-chain state.
-- Verify the configured 3% project creator-fee recipient and confirm actual USDG receipt with finalized transaction evidence.
-- Verify the designated deployer/treasury wallet roles and custody controls without exposing private keys.
-- Do not fill unknown identifiers or decimals with placeholders in production configuration.
+### Participant terms and legal responsibilities
+- Written external legal counsel is optional for the technical portal release and is not a build prerequisite.
+- The current participant-terms document remains a draft and must not be described as legally approved.
+- Before offering buybacks or other financial services to external participants, the project operator remains responsible for complying with applicable licensing, AML/CFT, sanctions, tax, consumer-protection, marketing and jurisdictional restrictions. No global legal clearance is asserted.
+- Publish clear fee and risk disclosures and record affirmative acceptance of the applicable programme terms before a participant accepts a financial offer. Restrict access where the operator cannot lawfully provide the service.
+
+### Token and chain verification (release-block recheck)
+- Reverify chain ID 4663, ABC and USDG contract code, token metadata/decimals, and the exact Pons v4 pool identity and token ordering at a fresh release-block observation.
+- Reverify the hook's 300 bps total fee split: 270 bps project share and 30 bps PonsFamily share; independently validate the fee recipient and finalized USDG receipts.
+- Reverify the central treasury address and custody controls without exposing private keys.
+- Do not treat the previous CI observation as permanent proof; fail closed if any identity, code hash, fee setting, or pool state changes.
 
 ## 3. Required automated test evidence
 
@@ -65,16 +76,15 @@ Before launch approval, retain green CI evidence for:
 
 A green unit-test command alone is not proof that the isolated PostgreSQL stage passed. Keep both results.
 
-## 4. Launch-day sequence (requires separate approval)
+## 4. Controlled production release and staged activation
 
 1. Freeze the release candidate and record its exact source commit.
-2. Verify chain, token, decimals, pool, fee recipient, and treasury wallet against authoritative launch evidence.
+2. Verify chain, token, decimals, pool, fee recipient and treasury wallet against fresh read-only chain evidence.
 3. Run read-only preflight and treasury reconciliation.
 4. Confirm participant identity/account isolation and participant-only response disclosure.
-5. Confirm that every proposed offer can be fully reserved and remains profitable after all verified costs.
-6. Obtain explicit approval for any deployment or transaction execution. Without that approval, stop before signing or broadcasting.
-7. If separately authorized, perform only the approved limited action, then verify transaction finality and reconcile the resulting balances.
-8. Keep participant offers disabled until post-action verification is complete.
+5. Deploy the portal release only after the production build and CI checks pass; verify the deployed source hash and public page.
+6. Keep quote issuance and all financial execution disabled until finalized fee claims have funded the treasury and every quote can be fully reserved against verified USDG cash.
+7. Do not sign or broadcast any transaction as part of the portal release.
 
 ## 5. Incident response and recovery
 
@@ -105,12 +115,11 @@ Pausing means disabling new offers and new quote acceptance. Do not automaticall
 - Never delete finalized fee receipts, settlement records, or ledger journals to make balances appear reconciled.
 - No private keys, passwords, access tokens, or service-role secrets belong in logs, commits, or this runbook.
 
-## 6. Explicitly deferred until after launch
+## 6. Deferred until the next activation stage
 
-- Live ABC contract and pool validation.
-- Verified token and USDG decimals/atomic conversion.
-- Live depth, liquidity, executable-size simulation, and market movement checks.
-- Live creator-fee receipt ingestion and fee-rounding verification.
-- Any signing, broadcasting, participant buyback, payout, or funds movement.
+- Repeat the ABC/USDG contract, pool, hook, decimals, depth, oracle and central-wallet balance checks at the actual production release block.
+- Run the finalized Pons creator-fee event scanner against production RPC and reconcile its inserted receipts against the live fee-escrow state. The latest CI read-only check observed 29 fee events, but the production receipt ledger remains empty.
+- Verify and record any fee-escrow claim only after an authorized central-wallet transaction has already been finalized. No assistant signing or broadcast is permitted.
+- Participant buybacks, payouts, approvals, swaps, signing, broadcasting and all other movement of funds remain disabled until separately authorized and fully funded.
 
-**Release rule:** no launch or participant offer until the applicable gates have evidence, reconciliation is clean, CI (including isolated PostgreSQL tests) is green, and the required separate approvals have been obtained.
+**Release rule:** the informational portal may be deployed after build/CI and production verification. Participant financial offers remain disabled until fresh market evidence, finalized fee claims, verified USDG cash, funded reserves, settlement controls and applicable operator compliance requirements are satisfied.

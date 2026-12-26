@@ -1,0 +1,159 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { ABC_PONS_V4_MARKET as market } from "./abc-pons-v4-market.js";
+import { createSettlementVerifier } from "./settlement-verifier.js";
+import type { RpcTransport } from "./pons-v4-readonly-provider.js";
+
+const TRANSFER = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
+const SWAP = "0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f";
+const HOOK_FEE = "0xc532c43b3423e14ef72748f1c8291238829ca0af8ba9b67975ad1483485a4b4d";
+const participant = "0x00000000000000000000000000000000000000ab";
+const router = "0x00000000000000000000000000000000000000cd";
+const baseTime = BigInt(Math.floor(Date.now() / 1000));
+
+const word = (n: bigint) => n.toString(16).padStart(64, "0");
+const topicAddress = (address: string) => "0x" + address.slice(2).toLowerCase().padStart(64, "0");
+const signed = (n: bigint) => word(n < 0n ? (1n << 256n) + n : n);
+const transfer = (token: string, from: string, to: string, amount: bigint, index: number) => ({
+  address: token, topics: [TRANSFER, topicAddress(from), topicAddress(to)],
+  data: "0x" + word(amount), logIndex: "0x" + index.toString(16),
+});
+const receipt = (hash: string, from: string, block: number, logs: any[], transactionIndex = 0) => ({
+  transactionHash: hash, status: "0x1", from, blockNumber: "0x" + block.toString(16),
+  transactionIndex: "0x" + transactionIndex.toString(16),
+  gasUsed: "0x5208", effectiveGasPrice: "0x1312d00", logs,
+});
+const round = (answer: bigint, timestamp: bigint) => "0x" + [
+  word(1n), word(answer), word(timestamp), word(timestamp), word(1n),
+].join("");
+
+function fixture(overrides: {
+  finalized?: number; buyTimestamp?: bigint; transferTo?: string; payoutFrom?: string;
+  transferBlock?: number; payoutBlock?: number; buyIndex?: number; transferIndex?: number; payoutIndex?: number;
+} = {}) {
+  const buyHash = "0x" + "11".repeat(32), transferHash = "0x" + "22".repeat(32), payoutHash = "0x" + "33".repeat(32);
+  const buyTimestamp = overrides.buyTimestamp ?? baseTime + 5n;
+  const transferTimestamp = baseTime + 6n, payoutTimestamp = baseTime + 10n;
+  const swapLog = {
+    address: market.poolManagerAddress, topics: [SWAP, market.poolId, topicAddress(router)],
+    data: "0x" + [signed(-110n), signed(95n), word(1n), word(1n), word(0n), word(0n)].join(""),
+    logIndex: "0x1",
+  };
+  const hookLog = {
+    address: market.hookAddress, topics: [HOOK_FEE, market.poolId],
+    data: "0x" + [addressWord(market.quoteAssetAddress), word(1n), word(2n)].join(""),
+    logIndex: "0x2",
+  };
+  const buyReceipt = receipt(buyHash, participant, 16, [
+    swapLog, hookLog,
+    transfer(market.tokenAddress, router, participant, 110n, 3),
+    transfer(market.quoteAssetAddress, participant, router, 100n, 4),
+  ], overrides.buyIndex ?? 0);
+  const transferBlock = overrides.transferBlock ?? 17;
+  const payoutBlock = overrides.payoutBlock ?? 18;
+  const transferReceipt = receipt(transferHash, participant, transferBlock, [
+    transfer(market.tokenAddress, participant, overrides.transferTo ?? market.centralWallet, 100n, 5),
+  ], overrides.transferIndex ?? 1);
+  const payoutReceipt = receipt(payoutHash, overrides.payoutFrom ?? market.centralWallet, payoutBlock, [
+    transfer(market.quoteAssetAddress, market.centralWallet, participant, 102n, 6),
+  ], overrides.payoutIndex ?? 2);
+  const receipts = new Map([[buyHash, buyReceipt], [transferHash, transferReceipt], [payoutHash, payoutReceipt]]);
+  const blocks = new Map([
+    ["0x10", { number: "0x10", timestamp: "0x" + buyTimestamp.toString(16) }],
+    ["0x11", { number: "0x11", timestamp: "0x" + transferTimestamp.toString(16) }],
+    ["0x12", { number: "0x12", timestamp: "0x" + payoutTimestamp.toString(16) }],
+  ]);
+  const rpc: RpcTransport = async (method, params) => {
+    if (method === "eth_getBlockByNumber") {
+      const tag = params[0] as string;
+      if (tag === "finalized") {
+        const final = overrides.finalized ?? 32;
+        return { number: "0x" + final.toString(16), timestamp: "0x" + (baseTime + 30n).toString(16) };
+      }
+      return blocks.get(tag) ?? null;
+    }
+    if (method === "eth_getTransactionReceipt") return receipts.get(params[0] as string) ?? null;
+    if (method === "eth_getTransactionByHash") return null;
+    if (method === "eth_call") {
+      const call = params[0] as { to: string; data: string };
+      if (call.data === "0x313ce567") return "0x" + word(8n);
+      if (call.data === "0xfeaf968c") {
+        const block = blocks.get(params[1] as string);
+        const timestamp = block ? BigInt(block.timestamp) : baseTime + 30n;
+        return round(call.to.toLowerCase() === market.ethUsdFeedAddress.toLowerCase() ? 157_650_558_944n : 99_999_000n, timestamp);
+      }
+    }
+    return null;
+  };
+  return { rpc, buyHash, transferHash, payoutHash };
+}
+function addressWord(address: string) { return address.slice(2).toLowerCase().padStart(64, "0"); }
+
+test("verifies finalized Pons buy, exact ABC treasury transfer and exact central USDG payout", async () => {
+  const f = fixture();
+  const verifier = createSettlementVerifier(f.rpc);
+  const legs = await verifier.verifyParticipantLegs({
+    participantWallet: participant,
+    quoteIssuedAtMs: Number(baseTime + 1n) * 1000,
+    quoteExpiresAtMs: Number(baseTime + 20n) * 1000,
+    quotePurchaseCostUsdGAtomic: 100n,
+    quoteAbcQuantityAtomic: 100n,
+    buyTxHash: f.buyHash,
+    transferTxHash: f.transferHash,
+  });
+  assert.equal(legs.actualPurchaseCostUsdGAtomic, 100n);
+  assert.equal(legs.actualAbcAcquiredAtomic, 110n);
+  assert.equal(legs.actualAbcTransferredAtomic, 100n);
+  assert.ok(legs.buyExecutionCostUsdGAtomic > 0n);
+  assert.ok(legs.transferExecutionCostUsdGAtomic > 0n);
+  const payout = await verifier.verifyTreasuryPayout({
+    participantWallet: participant,
+    minimumBlockNumber: legs.transferBlockNumber,
+    participantTransferTxHash: f.transferHash,
+    buybackAmountUsdGAtomic: 102n,
+    payoutTxHash: f.payoutHash,
+  });
+  assert.equal(payout.payoutAmountUsdGAtomic, 102n);
+  assert.ok(payout.payoutExecutionCostUsdGAtomic > 0n);
+});
+
+test("rejects same-block participant transfer or payout when transaction order is reversed", async () => {
+  const transferBeforeBuy = fixture({ transferBlock: 16, buyIndex: 1, transferIndex: 0 });
+  await assert.rejects(createSettlementVerifier(transferBeforeBuy.rpc).verifyParticipantLegs({
+    participantWallet: participant, quoteIssuedAtMs: Number(baseTime) * 1000,
+    quoteExpiresAtMs: Number(baseTime + 20n) * 1000, quotePurchaseCostUsdGAtomic: 100n,
+    quoteAbcQuantityAtomic: 100n, buyTxHash: transferBeforeBuy.buyHash,
+    transferTxHash: transferBeforeBuy.transferHash,
+  }), /before purchase/);
+
+  const payoutBeforeTransfer = fixture({ payoutBlock: 17, transferIndex: 1, payoutIndex: 0 });
+  await assert.rejects(createSettlementVerifier(payoutBeforeTransfer.rpc).verifyTreasuryPayout({
+    participantWallet: participant, minimumBlockNumber: 17n,
+    participantTransferTxHash: payoutBeforeTransfer.transferHash,
+    buybackAmountUsdGAtomic: 102n, payoutTxHash: payoutBeforeTransfer.payoutHash,
+  }), /before the participant transferred ABC/);
+});
+
+test("rejects non-final transactions, wrong ABC recipient and wrong payout sender", async () => {
+  const notFinal = fixture({ finalized: 16 });
+  await assert.rejects(createSettlementVerifier(notFinal.rpc).verifyParticipantLegs({
+    participantWallet: participant, quoteIssuedAtMs: Number(baseTime) * 1000,
+    quoteExpiresAtMs: Number(baseTime + 20n) * 1000, quotePurchaseCostUsdGAtomic: 100n,
+    quoteAbcQuantityAtomic: 100n, buyTxHash: notFinal.buyHash, transferTxHash: notFinal.transferHash,
+  }), /finalized chain state/);
+
+  const wrongRecipient = fixture({ transferTo: router });
+  await assert.rejects(createSettlementVerifier(wrongRecipient.rpc).verifyParticipantLegs({
+    participantWallet: participant, quoteIssuedAtMs: Number(baseTime) * 1000,
+    quoteExpiresAtMs: Number(baseTime + 20n) * 1000, quotePurchaseCostUsdGAtomic: 100n,
+    quoteAbcQuantityAtomic: 100n, buyTxHash: wrongRecipient.buyHash, transferTxHash: wrongRecipient.transferHash,
+  }), /exactly the quoted ABC amount/);
+
+  const wrongPayer = fixture({ payoutFrom: participant });
+  const verifier = createSettlementVerifier(wrongPayer.rpc);
+  await assert.rejects(verifier.verifyTreasuryPayout({
+    participantWallet: participant, minimumBlockNumber: 17n,
+    participantTransferTxHash: wrongPayer.transferHash,
+    buybackAmountUsdGAtomic: 102n, payoutTxHash: wrongPayer.payoutHash,
+  }), /central treasury wallet/);
+});
