@@ -27,8 +27,8 @@ const evidence: TrustedCycleQuoteEvidence = {
   inputUsdGAtomic: 100n,
   expectedAbcOutputAtomic: 1_000n,
   minimumAbcOutputAtomic: 990n,
-  expectedUsdGReturnAtomic: 110n,
-  minimumUsdGReturnAtomic: 108n,
+  expectedUsdGReturnAtomic: 95n,
+  minimumUsdGReturnAtomic: 90n,
   executionCostsUsdGAtomic: 2n,
   priceImpactBps: 50n,
   availableDepthUsdGAtomic: 1_000n,
@@ -40,8 +40,8 @@ const evidence: TrustedCycleQuoteEvidence = {
 const policy = {
   quote: {
     maxRolling24hUsdGAtomic: 10_000n,
-    minimumNetReturnBps: 100n,
-    maximumNetReturnBps: 2_000n,
+    minimumNetReturnBps: 200n,
+    maximumNetReturnBps: 500n,
     maximumQuoteTtlMs: 5_000,
   },
   maximumEvidenceAgeMs: 2_000,
@@ -75,8 +75,8 @@ function makeQuote(request: PersistentQuoteRequest): PersistentQuote {
     abcQuantityAtomic: request.abcQuantityAtomic,
     issuedAt: new Date(10_000),
     expiresAt: new Date(15_000),
-    netReturnUsdG: 6n,
-    netReturnBps: 600n,
+    netReturnUsdG: request.buybackAmountUsdG - request.purchaseCostUsdG - request.executionCostsUsdG,
+    netReturnBps: (request.buybackAmountUsdG - request.purchaseCostUsdG - request.executionCostsUsdG) * 10_000n / request.purchaseCostUsdG,
   };
 }
 
@@ -145,12 +145,43 @@ test("ignores caller-supplied market values and derives all quote terms from the
   }));
   assert.equal(response.status, 200);
   assert.equal(calls.issued.length, 1);
-  assert.equal(calls.issued[0]!.buybackAmountUsdG, 108n);
+  assert.equal(calls.issued[0]!.buybackAmountUsdG, 104n);
   assert.equal(calls.issued[0]!.abcQuantityAtomic, 990n);
   assert.equal(calls.issued[0]!.executionCostsUsdG, 2n);
   assert.equal(calls.issued[0]!.purchaseCostUsdG, 100n);
   assert.equal(calls.issued[0]!.wallet, "0x00000000000000000000000000000000000000ab");
   assert.equal(calls.issued[0]!.analysisEvidence.source, "PONS_FAMILY");
+  assert.equal(calls.issued[0]!.analysisEvidence.marketSellValueUsdGAtomic, "95");
+  assert.equal(calls.issued[0]!.analysisEvidence.minimumMarketSellValueUsdGAtomic, "90");
+  assert.equal(calls.issued[0]!.analysisEvidence.projectBuybackOfferUsdGAtomic, "104");
+  const responseBody = await response.json() as Record<string, unknown>;
+  assert.equal(responseBody.projectBuybackOfferUsdGAtomic, "104");
+  assert.equal(responseBody.marketSellValueUsdGAtomic, "95");
+  assert.equal(responseBody.targetReturnBps, "200");
+});
+
+
+test("uses market sell value as a floor but rejects an offer above the 5 percent ceiling", async () => {
+  const aboveTarget = { ...evidence, expectedUsdGReturnAtomic: 106n, minimumUsdGReturnAtomic: 105n };
+  const { value, calls } = dependencies({
+    provider: { readCycleEvidence: async () => aboveTarget },
+  });
+  const response = await createParticipantQuoteHandler(value)(request());
+  assert.equal(response.status, 200);
+  assert.equal(calls.issued[0]!.buybackAmountUsdG, 105n);
+  assert.equal(calls.issued[0]!.buybackAmountUsdG - 100n - 2n, 3n);
+  const aboveCeiling = { ...evidence, expectedUsdGReturnAtomic: 108n, minimumUsdGReturnAtomic: 108n };
+  const blocked = dependencies({
+    provider: { readCycleEvidence: async () => aboveCeiling },
+    issueQuote: async (request) => {
+      const netBps = (request.buybackAmountUsdG - request.purchaseCostUsdG - request.executionCostsUsdG) * 10_000n / request.purchaseCostUsdG;
+      if (netBps > 500n) throw new Error("Net return exceeds policy");
+      return makeQuote(request);
+    },
+  });
+  const blockedResponse = await createParticipantQuoteHandler(blocked.value)(request());
+  assert.equal(blockedResponse.status, 503);
+  assert.equal(blocked.calls.issued.length, 0);
 });
 
 test("rejects provider evidence with wrong identity, stale timestamps, or unsafe minimum output", async () => {
