@@ -135,7 +135,8 @@ function getHandlers() {
   if (!creatorFees) creatorFees = createCreatorFeeReconciliationHandler({
     pool,
     rpc: rpcTransport,
-    secret: process.env.ABC_TREASURY_RECONCILIATION_SECRET ?? null,
+    secret: process.env.CRON_SECRET ?? null,
+    verifyIdentity: createSupabaseParticipantIdentityVerifier(supabaseUrl, anonKey),
   });
   return { registration, status, referrals, quote, settlement, creatorFees };
 }
