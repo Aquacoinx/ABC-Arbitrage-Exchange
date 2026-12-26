@@ -38,6 +38,18 @@ export interface TrustedCycleQuoteEvidence {
   observedAtMs: number;
   expiresAtMs: number;
   poolIdentityVerified: boolean;
+  hookFeeConfiguration?: {
+    creatorTaxBps: number;
+    protocolFeeShareBps: number;
+    hookFeeBps: number;
+    creatorFeeBps: number;
+    protocolFeeBps: number;
+    buybackBurnBps: number;
+    maxInternalPriceImpactBps: number;
+    buybackEnabled: boolean;
+    buybackVestingSeconds: bigint;
+  };
+  executionCostEvidence?: Record<string, string>;
 }
 
 export interface TrustedCycleQuoteProvider {
@@ -168,6 +180,11 @@ export function createParticipantQuoteHandler(dependencies: QuoteApiDependencies
         dependencies.policy.minimumDepthMultipleBps <= 0n) {
       return json(503, { error: "VERIFIED_MARKET_CONFIGURATION_OR_POLICY_MISSING" });
     }
+    if (dependencies.policy.quote.minimumNetReturnBps < 200n ||
+        dependencies.policy.quote.maximumNetReturnBps < dependencies.policy.quote.minimumNetReturnBps ||
+        dependencies.policy.quote.maximumNetReturnBps > 500n) {
+      return json(503, { error: "QUOTE_RETURN_POLICY_OUTSIDE_APPROVED_2_TO_5_PERCENT_RANGE" });
+    }
     if (typeof dependencies.policy.quote.maxRolling24hUsdGAtomic !== "bigint" ||
         dependencies.policy.quote.maxRolling24hUsdGAtomic <= 0n) {
       return json(503, { error: "VERIFIED_USDG_LIMIT_NOT_CONFIGURED" });
@@ -239,6 +256,10 @@ export function createParticipantQuoteHandler(dependencies: QuoteApiDependencies
       minimumAbcOutputAtomic: evidence.minimumAbcOutputAtomic.toString(),
       expectedUsdGReturnAtomic: evidence.expectedUsdGReturnAtomic.toString(),
       minimumUsdGReturnAtomic: evidence.minimumUsdGReturnAtomic.toString(),
+      marketSellValueUsdGAtomic: evidence.expectedUsdGReturnAtomic.toString(),
+      minimumMarketSellValueUsdGAtomic: evidence.minimumUsdGReturnAtomic.toString(),
+      hookFeeConfiguration: evidence.hookFeeConfiguration ?? null,
+      executionCostEvidence: evidence.executionCostEvidence ?? null,
       executionCostsUsdGAtomic: evidence.executionCostsUsdGAtomic.toString(),
       priceImpactBps: evidence.priceImpactBps.toString(),
       availableDepthUsdGAtomic: evidence.availableDepthUsdGAtomic.toString(),
@@ -247,13 +268,23 @@ export function createParticipantQuoteHandler(dependencies: QuoteApiDependencies
       poolIdentityVerified: evidence.poolIdentityVerified,
     };
 
+    const targetReturnBps = dependencies.policy.quote.minimumNetReturnBps;
+    const targetPremium = (inputUsdGAtomic * (10_000n + targetReturnBps) + 9_999n) / 10_000n;
+    const targetBuybackAmount = targetPremium + evidence.executionCostsUsdGAtomic;
+    const buybackAmountUsdGAtomic = targetBuybackAmount > evidence.minimumUsdGReturnAtomic
+      ? targetBuybackAmount
+      : evidence.minimumUsdGReturnAtomic;
+
+    analysisEvidence.projectBuybackOfferUsdGAtomic = buybackAmountUsdGAtomic.toString();
+    analysisEvidence.targetReturnBps = targetReturnBps.toString();
+
     try {
       const quote = await dependencies.issueQuote({
         id: idempotencyKey,
         wallet,
         queueEntryId: input.queueEntryId,
         purchaseCostUsdG: inputUsdGAtomic,
-        buybackAmountUsdG: evidence.minimumUsdGReturnAtomic,
+        buybackAmountUsdG: buybackAmountUsdGAtomic,
         abcQuantityAtomic: evidence.minimumAbcOutputAtomic,
         executionCostsUsdG: evidence.executionCostsUsdGAtomic,
         ttlMs,
@@ -271,6 +302,11 @@ export function createParticipantQuoteHandler(dependencies: QuoteApiDependencies
           expiresAt: quote.expiresAt.toISOString(),
         },
         status: "ISSUED",
+        marketSellValueUsdGAtomic: evidence.expectedUsdGReturnAtomic.toString(),
+        minimumMarketSellValueUsdGAtomic: evidence.minimumUsdGReturnAtomic.toString(),
+        projectBuybackOfferUsdGAtomic: buybackAmountUsdGAtomic.toString(),
+        targetReturnBps: targetReturnBps.toString(),
+        executionCostsUsdGAtomic: evidence.executionCostsUsdGAtomic.toString(),
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : "";
