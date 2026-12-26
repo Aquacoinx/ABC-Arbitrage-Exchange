@@ -31,6 +31,8 @@ interface ParticipantQueueRow {
   queue_entry_id: string;
   queue_status: QueueStatus; queue_position: number; queued_ahead_count: number;
   waiting_started_at: Date | null; waiting_period_ms: string; throughput_per_hour: string | null;
+  quote_id: string | null; quote_purchase_cost_usdg_atomic: string | null; quote_buyback_amount_usdg_atomic: string | null;
+  quote_abc_quantity_atomic: string | null; quote_analysis_evidence: Record<string, unknown> | null;
   quote_net_return_usdg_atomic: string | null; quote_net_return_bps: number | null; quote_expires_at: Date | null;
 }
 function json(status: number, body: Record<string, unknown>): Response {
@@ -61,11 +63,17 @@ export function createParticipantStatusHandler(pool: SqlPool, verifyAccessToken:
         "q.waiting_started_at,q.waiting_period_ms::text, " +
         "(SELECT count(*)::numeric / 24 FROM abc_private.queue_entries done " +
         " WHERE done.status='COMPLETED' AND done.completed_at >= clock_timestamp()-interval '24 hours') AS throughput_per_hour, " +
+        "active_quote.id::text AS quote_id, " +
+        "active_quote.purchase_cost_usdg_atomic::text AS quote_purchase_cost_usdg_atomic, " +
+        "active_quote.buyback_amount_usdg_atomic::text AS quote_buyback_amount_usdg_atomic, " +
+        "active_quote.abc_quantity_atomic::text AS quote_abc_quantity_atomic, " +
+        "active_quote.analysis_evidence AS quote_analysis_evidence, " +
         "active_quote.net_return_usdg_atomic::text AS quote_net_return_usdg_atomic, " +
         "active_quote.net_return_bps AS quote_net_return_bps, " +
         "active_quote.expires_at AS quote_expires_at " +
         "FROM abc_private.traders t JOIN abc_private.queue_entries q ON q.trader_id=t.id " +
-        "LEFT JOIN LATERAL (SELECT quote.net_return_usdg_atomic, quote.net_return_bps, quote.expires_at " +
+        "LEFT JOIN LATERAL (SELECT quote.id, quote.purchase_cost_usdg_atomic, quote.buyback_amount_usdg_atomic, " +
+        " quote.abc_quantity_atomic, quote.analysis_evidence, quote.net_return_usdg_atomic, quote.net_return_bps, quote.expires_at " +
         " FROM abc_private.quotes quote WHERE quote.queue_entry_id=q.id AND quote.trader_id=t.id " +
         " AND quote.status='ISSUED' AND quote.expires_at > clock_timestamp() " +
         " ORDER BY quote.issued_at DESC LIMIT 1) active_quote ON true " +
@@ -80,7 +88,7 @@ export function createParticipantStatusHandler(pool: SqlPool, verifyAccessToken:
         if (!profile.rows.length) return json(403, { error: "PARTICIPANT_PROFILE_NOT_PROVISIONED" });
         return json(200, {
           queue: { id: null, status: "NOT_QUEUED", position: null, estimatedWaitMs: null, waitingTimeRemainingMs: null },
-          estimatedProfit: null, opportunityAvailable: false,
+          activeQuote: null, estimatedProfit: null, opportunityAvailable: false,
         });
       }
       const throughput = row.throughput_per_hour === null ? 0 : Number(row.throughput_per_hour);
@@ -93,6 +101,7 @@ export function createParticipantStatusHandler(pool: SqlPool, verifyAccessToken:
         Date.now(),
       );
       const hasActiveQuote = row.queue_status === "QUOTED" &&
+        row.quote_id !== null &&
         row.quote_net_return_usdg_atomic !== null &&
         row.quote_net_return_bps !== null &&
         row.quote_expires_at instanceof Date &&
@@ -102,6 +111,19 @@ export function createParticipantStatusHandler(pool: SqlPool, verifyAccessToken:
           estimatedWaitMs: wait.estimatedWaitMs,
           estimatedQueueDelayMs: wait.estimatedQueueDelayMs,
           waitingTimeRemainingMs: wait.waitingTimeRemainingMs },
+        activeQuote: hasActiveQuote ? {
+          id: row.quote_id!,
+          purchaseCostUsdGAtomic: row.quote_purchase_cost_usdg_atomic,
+          buybackAmountUsdGAtomic: row.quote_buyback_amount_usdg_atomic,
+          abcQuantityAtomic: row.quote_abc_quantity_atomic,
+          marketSellValueUsdGAtomic: String(row.quote_analysis_evidence?.marketSellValueUsdGAtomic ?? ""),
+          minimumMarketSellValueUsdGAtomic: String(row.quote_analysis_evidence?.minimumMarketSellValueUsdGAtomic ?? ""),
+          targetReturnBps: String(row.quote_analysis_evidence?.targetReturnBps ?? ""),
+          executionCostsUsdGAtomic: String(row.quote_analysis_evidence?.executionCostsUsdGAtomic ?? ""),
+          netReturnUsdGAtomic: row.quote_net_return_usdg_atomic,
+          netReturnBps: String(row.quote_net_return_bps),
+          expiresAt: row.quote_expires_at!.toISOString(),
+        } : null,
         estimatedProfit: hasActiveQuote ? {
           amountUsdGAtomic: row.quote_net_return_usdg_atomic!,
           currency: "USDG",
