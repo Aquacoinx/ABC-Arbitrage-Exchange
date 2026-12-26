@@ -361,7 +361,7 @@ export function createCreatorFeeReconciliationHandler(dependencies: {
     if (request.method !== "POST" && request.method !== "GET") return json(405, { error: "METHOD_NOT_ALLOWED" });
     if (!dependencies.rpc) return json(503, { error: "CREATOR_FEE_RECONCILIATION_NOT_CONFIGURED" });
     const authorization = request.headers.get("authorization") ?? "";
-    const cronToken = authorization.match(/^Bearer\\s+(.+)$/i)?.[1] ?? "";
+    const cronToken = authorization.match(/^Bearer\s+(.+)$/i)?.[1] ?? "";
     const cronAuthorized = !!dependencies.secret && cronToken.length === dependencies.secret.length &&
       timingSafeEqual(Buffer.from(cronToken, "utf8"), Buffer.from(dependencies.secret, "utf8"));
     const identityToken = cronAuthorized ? null : cronToken;
