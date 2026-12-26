@@ -6,6 +6,8 @@ import { createParticipantQuoteHandler } from "./participant-quote-api.js";
 import { issuePersistentQuote } from "./quote-issuer.js";
 import { ABC_PONS_V4_MARKET } from "./abc-pons-v4-market.js";
 import { createPonsV4ReadOnlyProvider, createRobinhoodRpcTransport } from "./pons-v4-readonly-provider.js";
+import { createSettlementVerifier } from "./settlement-verifier.js";
+import { createParticipantSettlementHandler } from "./settlement-api.js";
 import { createParticipantReferralHandler } from "./referral-api.js";
 import {
   createParticipantRegistrationHandler,
@@ -17,6 +19,7 @@ let registration: ReturnType<typeof createParticipantRegistrationHandler> | unde
 let status: ReturnType<typeof createParticipantStatusHandler> | undefined;
 let referrals: ReturnType<typeof createParticipantReferralHandler> | undefined;
 let quote: ReturnType<typeof createParticipantQuoteHandler> | undefined;
+let settlement: ReturnType<typeof createParticipantSettlementHandler> | undefined;
 let activeDatabaseHost = "NOT_INITIALIZED";
 let activeConnectionVariable = "NONE";
 
@@ -65,12 +68,13 @@ function getHandlers() {
     pool, createSupabaseAccessTokenVerifier(supabaseUrl, anonKey),
     process.env.ABC_REFERRALS_ENABLED === "true",
   );
+  const rpcTransport = process.env.ABC_ROBINHOOD_RPC_URL
+    ? createRobinhoodRpcTransport(process.env.ABC_ROBINHOOD_RPC_URL)
+    : null;
   if (!quote) quote = createParticipantQuoteHandler({
     pool,
     verifyAccessToken: createSupabaseAccessTokenVerifier(supabaseUrl, anonKey),
-    provider: process.env.ABC_ROBINHOOD_RPC_URL
-      ? createPonsV4ReadOnlyProvider(createRobinhoodRpcTransport(process.env.ABC_ROBINHOOD_RPC_URL))
-      : null,
+    provider: rpcTransport ? createPonsV4ReadOnlyProvider(rpcTransport) : null,
     configuration: {
       chainId: ABC_PONS_V4_MARKET.chainId,
       protocolVersion: "UNISWAP_V4_PONS_HOOK",
@@ -87,7 +91,12 @@ function getHandlers() {
     policy: null,
     issueQuote: (request, policy) => issuePersistentQuote(pool!, request, policy),
   });
-  return { registration, status, referrals, quote };
+  if (!settlement) settlement = createParticipantSettlementHandler({
+    pool,
+    verifyAccessToken: createSupabaseAccessTokenVerifier(supabaseUrl, anonKey),
+    verifier: rpcTransport ? createSettlementVerifier(rpcTransport) : null,
+  });
+  return { registration, status, referrals, quote, settlement };
 }
 
 async function toRequest(incoming: IncomingMessage): Promise<Request | Response> {
@@ -126,7 +135,7 @@ async function toRequest(incoming: IncomingMessage): Promise<Request | Response>
 
 /** Vercel Node function adapter for the existing participant application handlers. */
 export async function handleVercelParticipantEndpoint(
-  endpoint: "register" | "status" | "referrals" | "quote",
+  endpoint: "register" | "status" | "referrals" | "quote" | "settlement",
   incoming: IncomingMessage,
   outgoing: ServerResponse,
 ): Promise<void> {
@@ -141,7 +150,9 @@ export async function handleVercelParticipantEndpoint(
           ? await handlers.status(request)
           : endpoint === "referrals"
             ? await handlers.referrals(request)
-            : await handlers.quote(request);
+            : endpoint === "quote"
+              ? await handlers.quote(request)
+              : await handlers.settlement(request);
     outgoing.writeHead(response.status, Object.fromEntries(response.headers.entries()));
     outgoing.end(Buffer.from(await response.arrayBuffer()));
   } catch (error) {
