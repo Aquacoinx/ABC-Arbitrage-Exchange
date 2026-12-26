@@ -1,4 +1,4 @@
-import type { SqlPool } from "./quote-issuer.js";
+import type { SqlClient, SqlPool } from "./quote-issuer.js";
 import { estimateParticipantWait, type QueueStatus } from "../domain/queue.js";
 
 export interface SupabaseIdentity { id: string; }
