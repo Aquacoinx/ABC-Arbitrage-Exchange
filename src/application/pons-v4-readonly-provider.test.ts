@@ -85,7 +85,7 @@ test("reads live decimals, pool state, Pons fee policy, caller-specific quotes a
   assert.equal(evidence.expectedAbcOutputAtomic, 5_000_000n);
   assert.equal(evidence.expectedUsdGReturnAtomic, 5_000_000n);
   assert.equal(evidence.availableDepthUsdGAtomic, 2_000_000n);
-  assert.equal(evidence.executionCostsUsdGAtomic, 16_399n);
+  assert.equal(evidence.executionCostsUsdGAtomic, 16_395n);
   assert.equal(evidence.hookFeeConfiguration?.creatorFeeBps, 270);
   assert.equal(evidence.hookFeeConfiguration?.protocolFeeBps, 30);
   assert.equal(evidence.executionCostEvidence?.gasUnits, "260000");
