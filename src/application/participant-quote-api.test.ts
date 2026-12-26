@@ -160,6 +160,7 @@ test("rejects provider evidence with wrong identity, stale timestamps, or unsafe
     { ...evidence, hookAddress: "0x0000000000000000000000000000000000000004" },
     { ...evidence, quoteAssetAddress: "0x0000000000000000000000000000000000000004" },
     { ...evidence, observedAtMs: 1 },
+    { ...evidence, availableDepthUsdGAtomic: 0n },
     { ...evidence, minimumAbcOutputAtomic: 1_001n },
     { ...evidence, minimumUsdGReturnAtomic: 111n },
     { ...evidence, inputUsdGAtomic: 99n },
