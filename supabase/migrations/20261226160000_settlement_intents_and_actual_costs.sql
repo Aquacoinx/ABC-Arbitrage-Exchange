@@ -67,4 +67,5 @@ CREATE UNIQUE INDEX settlements_participant_transfer_unique
 
 ALTER TABLE abc_private.settlement_intents ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE abc_private.settlement_intents FROM PUBLIC, anon, authenticated;
+GRANT USAGE ON SCHEMA abc_private TO service_role;
 GRANT ALL ON TABLE abc_private.settlement_intents TO service_role;
