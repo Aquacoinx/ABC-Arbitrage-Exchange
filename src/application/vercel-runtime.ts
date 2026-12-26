@@ -68,7 +68,7 @@ function getHandlers() {
   if (!quote) quote = createParticipantQuoteHandler({
     pool,
     verifyAccessToken: createSupabaseAccessTokenVerifier(supabaseUrl, anonKey),
-    provider: process.env.ABC_ROBINHOOD_RPC_URL && /^\\d+$/.test(process.env.ABC_QUOTE_EXECUTION_COST_USDG_ATOMIC ?? "")
+    provider: process.env.ABC_ROBINHOOD_RPC_URL && /^\d+$/.test(process.env.ABC_QUOTE_EXECUTION_COST_USDG_ATOMIC ?? "")
       ? createPonsV4ReadOnlyProvider(
           createRobinhoodRpcTransport(process.env.ABC_ROBINHOOD_RPC_URL),
           BigInt(process.env.ABC_QUOTE_EXECUTION_COST_USDG_ATOMIC!),
