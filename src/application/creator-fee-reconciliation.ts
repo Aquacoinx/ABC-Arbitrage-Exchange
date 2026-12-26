@@ -388,10 +388,9 @@ export function createCreatorFeeReconciliationHandler(dependencies: {
       }
       if (body.action === "status") {
         if (!adminAuthorized) return json(401, { error: "CENTRAL_TREASURY_AUTH_REQUIRED" });
-        const latestBlockRaw = await dependencies.rpc("eth_blockNumber", []);
-        const latestBlock = BigInt(String(latestBlockRaw));
+        const finalizedBlock = await readFinalizedBlockNumber(dependencies.rpc);
         const [claimable, client] = await Promise.all([
-          readFeeEscrowClaimable(dependencies.rpc, latestBlock),
+          readFeeEscrowClaimable(dependencies.rpc, finalizedBlock),
           dependencies.pool.connect(),
         ]);
         try {
@@ -409,6 +408,7 @@ export function createCreatorFeeReconciliationHandler(dependencies: {
           const claimedAmount = BigInt(claimed.rows[0]?.amount ?? "0");
           return json(200, {
             status: "TREASURY_STATUS",
+            finalizedBlockNumber: finalizedBlock.toString(),
             feeEscrowClaimableUsdGAtomic: claimable.toString(),
             creatorFeeAccruedUsdGAtomic: accruedAmount.toString(),
             creatorFeeClaimedUsdGAtomic: claimedAmount.toString(),
