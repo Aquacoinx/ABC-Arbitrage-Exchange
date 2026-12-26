@@ -1,0 +1,285 @@
+import { ABC_PONS_V4_MARKET as market } from "./abc-pons-v4-market.js";
+import type { RpcTransport } from "./pons-v4-readonly-provider.js";
+
+const WORD = 64;
+const TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
+const SWAP_TOPIC = "0xe34f199b19b2b4f47f68442619d555527d244f78a3297ea89325f843f87b8b54";
+const HOOK_FEE_TOPIC = "0xc532c43b3423e14ef72748f1c8291238829ca0af8ba9b67975ad1483485a4b4d";
+
+interface RpcLog {
+  address: string;
+  topics: string[];
+  data: string;
+  logIndex: string;
+}
+interface TxReceipt {
+  transactionHash: string;
+  status: string;
+  from: string;
+  blockNumber: string;
+  gasUsed: string;
+  effectiveGasPrice?: string;
+  logs: RpcLog[];
+}
+interface RpcBlock { number: string; timestamp: string; }
+export interface VerifiedParticipantLegs {
+  buyTxHash: string;
+  buySwapLogIndex: number;
+  buyAbcLogIndex: number;
+  buyUsdGLogIndices: number[];
+  transferTxHash: string;
+  transferLogIndex: number;
+  actualPurchaseCostUsdGAtomic: bigint;
+  actualAbcAcquiredAtomic: bigint;
+  actualAbcTransferredAtomic: bigint;
+  buyGasCostWei: bigint;
+  transferGasCostWei: bigint;
+  buyExecutionCostUsdGAtomic: bigint;
+  transferExecutionCostUsdGAtomic: bigint;
+  buyBlockNumber: bigint;
+  transferBlockNumber: bigint;
+  buyBlockTimestamp: number;
+  transferBlockTimestamp: number;
+}
+export interface VerifiedTreasuryPayout {
+  payoutTxHash: string;
+  payoutLogIndex: number;
+  payoutAmountUsdGAtomic: bigint;
+  payoutGasCostWei: bigint;
+  payoutExecutionCostUsdGAtomic: bigint;
+  payoutBlockNumber: bigint;
+  payoutBlockTimestamp: number;
+}
+
+function parseWord(data: string, index: number): bigint {
+  const hex = data.replace(/^0x/, "").slice(index * WORD, (index + 1) * WORD);
+  if (hex.length !== WORD) throw new Error("Malformed EVM log or RPC word");
+  return BigInt("0x" + hex);
+}
+function signedWord(data: string, index: number): bigint {
+  const value = parseWord(data, index);
+  return value >= (1n << 255n) ? value - (1n << 256n) : value;
+}
+function topicAddress(topic: string): string {
+  if (!/^0x[0-9a-f]{64}$/i.test(topic)) throw new Error("Malformed indexed address topic");
+  return "0x" + topic.slice(-40).toLowerCase();
+}
+function logIndex(log: RpcLog): number {
+  const value = Number(BigInt(log.logIndex));
+  if (!Number.isSafeInteger(value) || value < 0) throw new Error("Invalid EVM log index");
+  return value;
+}
+function validTxHash(value: string): boolean {
+  return /^0x[0-9a-f]{64}$/i.test(value);
+}
+function asReceipt(value: unknown, txHash: string): TxReceipt {
+  if (!value || typeof value !== "object") throw new Error("Transaction receipt not found");
+  const receipt = value as TxReceipt;
+  if (receipt.transactionHash?.toLowerCase() !== txHash.toLowerCase() ||
+      receipt.status !== "0x1" || !receipt.from || !receipt.blockNumber ||
+      !receipt.gasUsed || !Array.isArray(receipt.logs)) {
+    throw new Error("Transaction did not succeed or receipt is incomplete");
+  }
+  return receipt;
+}
+function asBlock(value: unknown): RpcBlock {
+  if (!value || typeof value !== "object") throw new Error("Required finalized block is unavailable");
+  const block = value as RpcBlock;
+  if (!block.number || !block.timestamp) throw new Error("RPC returned an incomplete block");
+  return block;
+}
+function transferLogs(receipt: TxReceipt, token: string): RpcLog[] {
+  return receipt.logs.filter((log) =>
+    log.address.toLowerCase() === token.toLowerCase() &&
+    log.topics[0]?.toLowerCase() === TRANSFER_TOPIC &&
+    log.topics.length >= 3
+  );
+}
+function gasCostWei(receipt: TxReceipt, transaction: unknown): bigint {
+  const tx = transaction && typeof transaction === "object" ? transaction as { gasPrice?: string } : {};
+  const effective = receipt.effectiveGasPrice ?? tx.gasPrice;
+  if (!effective) throw new Error("Transaction gas price is unavailable");
+  const cost = BigInt(receipt.gasUsed) * BigInt(effective);
+  if (cost <= 0n) throw new Error("Transaction gas cost is invalid");
+  return cost;
+}
+async function readGasCostUsdGAtomic(
+  rpc: RpcTransport,
+  gasCost: bigint,
+  blockNumber: bigint,
+  blockTimestamp: bigint,
+): Promise<bigint> {
+  const blockTag = "0x" + blockNumber.toString(16);
+  const [ethDecimalsRaw, usdgDecimalsRaw, ethRoundRaw, usdgRoundRaw] = await Promise.all([
+    rpc("eth_call", [{ to: market.ethUsdFeedAddress, data: "0x313ce567" }, blockTag]),
+    rpc("eth_call", [{ to: market.usdgUsdFeedAddress, data: "0x313ce567" }, blockTag]),
+    rpc("eth_call", [{ to: market.ethUsdFeedAddress, data: "0xfeaf968c" }, blockTag]),
+    rpc("eth_call", [{ to: market.usdgUsdFeedAddress, data: "0xfeaf968c" }, blockTag]),
+  ]);
+  if (Number(BigInt(String(ethDecimalsRaw))) !== 8 || Number(BigInt(String(usdgDecimalsRaw))) !== 8) {
+    throw new Error("Settlement gas oracle decimal precision mismatch");
+  }
+  const ethRound = String(ethRoundRaw), usdgRound = String(usdgRoundRaw);
+  const ethAnswer = signedWord(ethRound, 1), usdgAnswer = signedWord(usdgRound, 1);
+  const ethUpdatedAt = parseWord(ethRound, 3), usdgUpdatedAt = parseWord(usdgRound, 3);
+  if (ethAnswer <= 0n || usdgAnswer <= 0n ||
+      ethUpdatedAt > blockTimestamp || usdgUpdatedAt > blockTimestamp ||
+      blockTimestamp - ethUpdatedAt > 86_400n || blockTimestamp - usdgUpdatedAt > 86_400n) {
+    throw new Error("Settlement gas oracle answer is invalid or stale at transaction block");
+  }
+  return gasCost * ethAnswer * (10n ** 6n) / ((10n ** 18n) * usdgAnswer);
+}
+
+export function createSettlementVerifier(rpc: RpcTransport) {
+  async function finalizedBlockNumber(): Promise<bigint> {
+    const block = asBlock(await rpc("eth_getBlockByNumber", ["finalized", false]));
+    return BigInt(block.number);
+  }
+  async function readFinalReceipt(txHash: string): Promise<{ receipt: TxReceipt; block: RpcBlock; transaction: unknown; gasWei: bigint; gasUsdG: bigint }> {
+    if (!validTxHash(txHash)) throw new Error("A valid transaction hash is required");
+    const receipt = asReceipt(await rpc("eth_getTransactionReceipt", [txHash]), txHash);
+    const blockNumber = BigInt(receipt.blockNumber);
+    if (blockNumber > await finalizedBlockNumber()) throw new Error("Transaction has not reached finalized chain state");
+    const [blockRaw, transaction] = await Promise.all([
+      rpc("eth_getBlockByNumber", [receipt.blockNumber, false]),
+      rpc("eth_getTransactionByHash", [txHash]),
+    ]);
+    const block = asBlock(blockRaw);
+    const gasWei = gasCostWei(receipt, transaction);
+    const gasUsdG = await readGasCostUsdGAtomic(rpc, gasWei, blockNumber, BigInt(block.timestamp));
+    return { receipt, block, transaction, gasWei, gasUsdG };
+  }
+
+  return {
+    async verifyParticipantLegs(input: {
+      participantWallet: string;
+      quoteIssuedAtMs: number;
+      quoteExpiresAtMs: number;
+      quotePurchaseCostUsdGAtomic: bigint;
+      quoteAbcQuantityAtomic: bigint;
+      buyTxHash: string;
+      transferTxHash: string;
+    }): Promise<VerifiedParticipantLegs> {
+      const wallet = input.participantWallet.toLowerCase();
+      if (!/^0x[0-9a-f]{40}$/.test(wallet) ||
+          input.quotePurchaseCostUsdGAtomic <= 0n || input.quoteAbcQuantityAtomic <= 0n ||
+          !Number.isFinite(input.quoteIssuedAtMs) || !Number.isFinite(input.quoteExpiresAtMs) ||
+          input.quoteExpiresAtMs <= input.quoteIssuedAtMs) throw new Error("Invalid participant settlement identity or quote window");
+
+      const buy = await readFinalReceipt(input.buyTxHash);
+      if (buy.receipt.from.toLowerCase() !== wallet) throw new Error("ABC purchase transaction was not sent by the authenticated participant");
+      const buyTimestampMs = Number(BigInt(buy.block.timestamp) * 1000n);
+      if (buyTimestampMs < input.quoteIssuedAtMs || buyTimestampMs > input.quoteExpiresAtMs) {
+        throw new Error("ABC purchase occurred outside the issued quote window");
+      }
+      const swaps = buy.receipt.logs.filter((log) =>
+        log.address.toLowerCase() === market.poolManagerAddress &&
+        log.topics[0]?.toLowerCase() === SWAP_TOPIC &&
+        log.topics[1]?.toLowerCase() === market.poolId.toLowerCase()
+      );
+      const hookFees = buy.receipt.logs.filter((log) =>
+        log.address.toLowerCase() === market.hookAddress &&
+        log.topics[0]?.toLowerCase() === HOOK_FEE_TOPIC &&
+        log.topics[1]?.toLowerCase() === market.poolId.toLowerCase()
+      );
+      if (!swaps.length || !hookFees.length) throw new Error("Purchase receipt does not prove a Pons ABC/USDG pool swap");
+      let swapInputUsdG = 0n, swapOutputAbc = 0n;
+      for (const log of swaps) {
+        const amount0 = signedWord(log.data, 0), amount1 = signedWord(log.data, 1);
+        if (amount0 >= 0n || amount1 <= 0n) throw new Error("Pons swap was not in the USDG-to-ABC buy direction");
+        swapOutputAbc += -amount0;
+        swapInputUsdG += amount1;
+      }
+      for (const log of hookFees) {
+        const currency = "0x" + log.data.slice(2, 66).slice(24);
+        if (currency.toLowerCase() !== market.quoteAssetAddress) throw new Error("Pons purchase hook fee was not denominated in USDG");
+      }
+      const abcLogs = transferLogs(buy.receipt, market.tokenAddress);
+      const abcIn = abcLogs.filter((log) => topicAddress(log.topics[2]!).toLowerCase() === wallet);
+      const abcOut = abcLogs.filter((log) => topicAddress(log.topics[1]!).toLowerCase() === wallet);
+      const actualAbcAcquired = abcIn.reduce((sum, log) => sum + parseWord(log.data, 0), 0n) -
+        abcOut.reduce((sum, log) => sum + parseWord(log.data, 0), 0n);
+      if (actualAbcAcquired < input.quoteAbcQuantityAtomic || actualAbcAcquired < swapOutputAbc) {
+        throw new Error("Participant did not receive the quoted minimum ABC amount");
+      }
+      const usdgLogs = transferLogs(buy.receipt, market.quoteAssetAddress);
+      const usdgOut = usdgLogs.filter((log) => topicAddress(log.topics[1]!).toLowerCase() === wallet);
+      const usdgIn = usdgLogs.filter((log) => topicAddress(log.topics[2]!).toLowerCase() === wallet);
+      const actualPurchaseCost = usdgOut.reduce((sum, log) => sum + parseWord(log.data, 0), 0n) -
+        usdgIn.reduce((sum, log) => sum + parseWord(log.data, 0), 0n);
+      if (actualPurchaseCost <= 0n || actualPurchaseCost > input.quotePurchaseCostUsdGAtomic ||
+          actualPurchaseCost < swapInputUsdG) {
+        throw new Error("Actual USDG purchase spend is outside the quoted input amount");
+      }
+      const buyAbcLog = abcIn[0];
+      const buySwapLog = swaps[0];
+      if (!buyAbcLog || !buySwapLog) throw new Error("Required purchase transfer or swap log is missing");
+
+      const transfer = await readFinalReceipt(input.transferTxHash);
+      if (transfer.receipt.from.toLowerCase() !== wallet) throw new Error("ABC transfer transaction was not sent by the authenticated participant");
+      const transferTimestampMs = Number(BigInt(transfer.block.timestamp) * 1000n);
+      if (transferTimestampMs < buyTimestampMs || transferTimestampMs > input.quoteExpiresAtMs ||
+          BigInt(transfer.receipt.blockNumber) < BigInt(buy.receipt.blockNumber)) {
+        throw new Error("ABC treasury transfer occurred outside the quote window or before purchase");
+      }
+      const treasuryTransfers = transferLogs(transfer.receipt, market.tokenAddress).filter((log) =>
+        topicAddress(log.topics[1]!).toLowerCase() === wallet &&
+        topicAddress(log.topics[2]!).toLowerCase() === market.centralWallet
+      );
+      const actualAbcTransferred = treasuryTransfers.reduce((sum, log) => sum + parseWord(log.data, 0), 0n);
+      if (actualAbcTransferred !== input.quoteAbcQuantityAtomic || treasuryTransfers.length !== 1) {
+        throw new Error("Participant must transfer exactly the quoted ABC amount to the central treasury");
+      }
+      return {
+        buyTxHash: input.buyTxHash.toLowerCase(),
+        buySwapLogIndex: logIndex(buySwapLog),
+        buyAbcLogIndex: logIndex(buyAbcLog),
+        buyUsdGLogIndices: usdgOut.map(logIndex),
+        transferTxHash: input.transferTxHash.toLowerCase(),
+        transferLogIndex: logIndex(treasuryTransfers[0]!),
+        actualPurchaseCostUsdGAtomic: actualPurchaseCost,
+        actualAbcAcquiredAtomic: actualAbcAcquired,
+        actualAbcTransferredAtomic: actualAbcTransferred,
+        buyGasCostWei: buy.gasWei,
+        transferGasCostWei: transfer.gasWei,
+        buyExecutionCostUsdGAtomic: buy.gasUsdG,
+        transferExecutionCostUsdGAtomic: transfer.gasUsdG,
+        buyBlockNumber: BigInt(buy.receipt.blockNumber),
+        transferBlockNumber: BigInt(transfer.receipt.blockNumber),
+        buyBlockTimestamp: Number(BigInt(buy.block.timestamp)),
+        transferBlockTimestamp: Number(BigInt(transfer.block.timestamp)),
+      };
+    },
+
+    async verifyTreasuryPayout(input: {
+      participantWallet: string;
+      minimumBlockNumber: bigint;
+      buybackAmountUsdGAtomic: bigint;
+      payoutTxHash: string;
+    }): Promise<VerifiedTreasuryPayout> {
+      const wallet = input.participantWallet.toLowerCase();
+      const payout = await readFinalReceipt(input.payoutTxHash);
+      if (payout.receipt.from.toLowerCase() !== market.centralWallet) {
+        throw new Error("USDG payout was not sent by the configured central treasury wallet");
+      }
+      if (BigInt(payout.receipt.blockNumber) < input.minimumBlockNumber) {
+        throw new Error("Treasury payout occurred before the participant transferred ABC");
+      }
+      const transfers = transferLogs(payout.receipt, market.quoteAssetAddress).filter((log) =>
+        topicAddress(log.topics[1]!).toLowerCase() === market.centralWallet &&
+        topicAddress(log.topics[2]!).toLowerCase() === wallet &&
+        parseWord(log.data, 0) === input.buybackAmountUsdGAtomic
+      );
+      if (transfers.length !== 1) throw new Error("Finalized payout receipt does not contain the exact central-to-participant USDG transfer");
+      return {
+        payoutTxHash: input.payoutTxHash.toLowerCase(),
+        payoutLogIndex: logIndex(transfers[0]!),
+        payoutAmountUsdGAtomic: parseWord(transfers[0]!.data, 0),
+        payoutGasCostWei: payout.gasWei,
+        payoutExecutionCostUsdGAtomic: payout.gasUsdG,
+        payoutBlockNumber: BigInt(payout.receipt.blockNumber),
+        payoutBlockTimestamp: Number(BigInt(payout.block.timestamp)),
+      };
+    },
+  };
+}
