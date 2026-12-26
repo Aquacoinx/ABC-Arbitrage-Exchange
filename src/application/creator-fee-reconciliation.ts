@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomUUID, timingSafeEqual } from "node:crypto";
 import { ABC_PONS_V4_MARKET as market } from "./abc-pons-v4-market.js";
 import type { SqlPool } from "./quote-issuer.js";
 import type { RpcTransport } from "./pons-v4-readonly-provider.js";
@@ -77,8 +77,13 @@ async function creatorFeeFromLog(log: RpcLog, receipt: RpcReceipt): Promise<{
 }> {
   if (log.address.toLowerCase() !== market.hookAddress ||
       log.topics[0]?.toLowerCase() !== HOOK_FEE_TOPIC ||
-      log.topics[1]?.toLowerCase() !== market.poolId.toLowerCase()) {
-    throw new Error("Log is not the configured ABC Pons hook fee event");
+      log.topics[1]?.toLowerCase() !== market.poolId.toLowerCase() ||
+      receipt.transactionHash.toLowerCase() !== log.transactionHash.toLowerCase() ||
+      !receipt.logs.some((entry) => entry.logIndex.toLowerCase() === log.logIndex.toLowerCase() &&
+        entry.address.toLowerCase() === market.hookAddress &&
+        entry.topics[0]?.toLowerCase() === HOOK_FEE_TOPIC &&
+        entry.topics[1]?.toLowerCase() === market.poolId.toLowerCase())) {
+    throw new Error("Log is not the configured ABC Pons hook fee event in its transaction receipt");
   }
   const currency = "0x" + log.data.slice(2, 66).slice(24);
   if (currency.toLowerCase() !== market.quoteAssetAddress) throw new Error("Pons fee event currency is not USDG");
@@ -237,6 +242,7 @@ export async function verifyAndRecordCreatorFeeClaim(
     throw new Error("Fee claim transaction has not reached finalized chain state");
   }
   const block = await readBlock(rpc, blockNumber);
+  if (BigInt(block.timestamp) <= 0n) throw new Error("Fee claim block timestamp is invalid");
   const transfers = receipt.logs.filter((log) =>
     log.address.toLowerCase() === market.quoteAssetAddress &&
     log.topics[0]?.toLowerCase() === TRANSFER_TOPIC &&
@@ -354,7 +360,9 @@ export function createCreatorFeeReconciliationHandler(dependencies: {
     if (request.method !== "POST") return json(405, { error: "METHOD_NOT_ALLOWED" });
     if (!dependencies.secret || !dependencies.rpc) return json(503, { error: "CREATOR_FEE_RECONCILIATION_NOT_CONFIGURED" });
     const supplied = request.headers.get("x-abc-treasury-secret") ?? "";
-    if (supplied.length !== dependencies.secret.length || supplied !== dependencies.secret) {
+    const suppliedBytes = Buffer.from(supplied, "utf8");
+    const secretBytes = Buffer.from(dependencies.secret, "utf8");
+    if (suppliedBytes.length !== secretBytes.length || !timingSafeEqual(suppliedBytes, secretBytes)) {
       return json(401, { error: "TREASURY_RECONCILIATION_AUTH_REQUIRED" });
     }
     let body: Record<string, unknown>;
