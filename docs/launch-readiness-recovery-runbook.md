@@ -41,13 +41,11 @@ Do not enable any participant offer until every applicable gate below has eviden
 - If verified treasury funds cannot cover the entire buyback commitment, no quote is offered.
 - Estimates are not guarantees. Participant-facing terms must show the exact offer and expiry before a participant decides.
 
-### Token and chain verification (after launch information exists)
-- Verify chain ID 4663 and the exact ABC contract address from the authorized deployment record.
-- Read token decimals from the deployed contract; verify USDG token identity and decimals independently.
-- Verify the exact ABC/USDG pool identity and token ordering from authoritative launch records and on-chain state.
-- Verify the configured 3% project creator-fee recipient and confirm actual USDG receipt with finalized transaction evidence.
-- Verify the designated deployer/treasury wallet roles and custody controls without exposing private keys.
-- Do not fill unknown identifiers or decimals with placeholders in production configuration.
+### Token and chain verification (release-block recheck)
+- Reverify chain ID 4663, ABC and USDG contract code, token metadata/decimals, and the exact Pons v4 pool identity and token ordering at a fresh release-block observation.
+- Reverify the hook's 300 bps total fee split: 270 bps project share and 30 bps PonsFamily share; independently validate the fee recipient and finalized USDG receipts.
+- Reverify the central treasury address and custody controls without exposing private keys.
+- Do not treat the previous CI observation as permanent proof; fail closed if any identity, code hash, fee setting, or pool state changes.
 
 ## 3. Required automated test evidence
 
