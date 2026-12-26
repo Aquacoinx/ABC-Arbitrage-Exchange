@@ -412,14 +412,16 @@ export function createCreatorFeeReconciliationHandler(dependencies: {
       successMetadata: (result: T) => Record<string, unknown> = () => ({}),
     ): Promise<T> => {
       await audit(action, "REQUESTED");
+      let result: T;
       try {
-        const result = await operation();
-        await audit(action, "SUCCEEDED", successMetadata(result));
-        return result;
+        result = await operation();
       } catch (error) {
-        await audit(action, "FAILED", { errorType: error instanceof Error ? error.name : "Error" });
+        try { await audit(action, "FAILED", { errorType: error instanceof Error ? error.name : "Error" }); }
+        catch { /* retain the original operation failure; the REQUESTED event remains durable */ }
         throw error;
       }
+      await audit(action, "SUCCEEDED", successMetadata(result));
+      return result;
     };
     try {
       if (body.action === "scan") {
