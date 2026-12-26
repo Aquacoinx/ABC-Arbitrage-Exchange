@@ -94,7 +94,7 @@ export async function readAbcPoolSnapshot(rpc: RpcTransport): Promise<LivePoolSn
 export function createPonsV4ReadOnlyProvider(rpc: RpcTransport, executionCostUsdGAtomic: bigint): TrustedCycleQuoteProvider {
   if (executionCostUsdGAtomic < 0n) throw new Error("Execution cost estimate must be non-negative");
   return {
-    async readCycleEvidence(configuration: Readonly<QuoteMarketConfiguration>, inputUsdGAtomic: bigint): Promise<TrustedCycleQuoteEvidence> {
+    async readCycleEvidence(configuration: Readonly<QuoteMarketConfiguration>, inputUsdGAtomic: bigint, participantWallet: string): Promise<TrustedCycleQuoteEvidence> {
       if (configuration.chainId !== market.chainId ||
           configuration.tokenAddress.toLowerCase() !== market.tokenAddress ||
           configuration.quoteAssetAddress.toLowerCase() !== market.quoteAssetAddress ||
@@ -109,22 +109,22 @@ export function createPonsV4ReadOnlyProvider(rpc: RpcTransport, executionCostUsd
       const snapshot = await readAbcPoolSnapshot(rpc);
       if (snapshot.activeLiquidity <= 0n || snapshot.sqrtPriceX96 <= 0n) throw new Error("ABC/USDG pool has no active liquidity");
       const buyData = encodeV4Quote(false, inputUsdGAtomic);
-      const buy = await rpc("eth_call", [{ to: market.quoterAddress, data: buyData }, "latest"]);
+      const buy = await rpc("eth_call", [{ from: participantWallet, to: market.quoterAddress, data: buyData }, "latest"]);
       if (typeof buy !== "string" || !/^0x[0-9a-f]{128}$/i.test(buy)) throw new Error("Invalid ABC buy quote");
       const expectedAbc = parseWord(buy, 0);
       if (expectedAbc <= 0n) throw new Error("ABC buy quote returned zero");
       const sellData = encodeV4Quote(true, expectedAbc);
-      const sell = await rpc("eth_call", [{ to: market.quoterAddress, data: sellData }, "latest"]);
+      const sell = await rpc("eth_call", [{ from: market.centralWallet, to: market.quoterAddress, data: sellData }, "latest"]);
       if (typeof sell !== "string" || !/^0x[0-9a-f]{128}$/i.test(sell)) throw new Error("Invalid USDG sell quote");
       const expectedUsdG = parseWord(sell, 0);
       if (expectedUsdG <= 0n) throw new Error("USDG sell quote returned zero");
       const probeAmount = inputUsdGAtomic * 2n;
-      const probe = await rpc("eth_call", [{ to: market.quoterAddress, data: encodeV4Quote(false, probeAmount) }, "latest"]);
+      const probe = await rpc("eth_call", [{ from: participantWallet, to: market.quoterAddress, data: encodeV4Quote(false, probeAmount) }, "latest"]);
       if (typeof probe !== "string" || !/^0x[0-9a-f]{128}$/i.test(probe) || parseWord(probe, 0) <= 0n) {
         throw new Error("Pool cannot demonstrate minimum 2x quote depth");
       }
       const minAbc = expectedAbc * (10_000n - market.slippageBps) / 10_000n;
-      const sellMinimum = await rpc("eth_call", [{ to: market.quoterAddress, data: encodeV4Quote(true, minAbc) }, "latest"]);
+      const sellMinimum = await rpc("eth_call", [{ from: market.centralWallet, to: market.quoterAddress, data: encodeV4Quote(true, minAbc) }, "latest"]);
       if (typeof sellMinimum !== "string" || !/^0x[0-9a-f]{128}$/i.test(sellMinimum)) throw new Error("Invalid minimum-output sell simulation");
       const minUsdG = parseWord(sellMinimum, 0) * (10_000n - market.slippageBps) / 10_000n;
       // Pool sqrt price is currency1 raw units per currency0 raw unit.
