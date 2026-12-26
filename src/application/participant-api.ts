@@ -28,6 +28,7 @@ export function createSupabaseAccessTokenVerifier(
 }
 
 interface ParticipantQueueRow {
+  queue_entry_id: string;
   queue_status: QueueStatus; queue_position: number; queued_ahead_count: number;
   waiting_started_at: Date | null; waiting_period_ms: string; throughput_per_hour: string | null;
   quote_net_return_usdg_atomic: string | null; quote_net_return_bps: number | null; quote_expires_at: Date | null;
@@ -50,7 +51,7 @@ export function createParticipantStatusHandler(pool: SqlPool, verifyAccessToken:
     const client = await pool.connect();
     try {
       const result = await client.query<ParticipantQueueRow>(
-        "SELECT q.status AS queue_status, " +
+        "SELECT q.id::text AS queue_entry_id, q.status AS queue_status, " +
         "(SELECT count(*)::integer + 1 FROM abc_private.queue_entries ahead " +
         " WHERE ahead.status IN ('QUEUED','WAITING') " +
         " AND (ahead.enqueued_at,ahead.id) < (q.enqueued_at,q.id)) AS queue_position, " +
@@ -78,7 +79,7 @@ export function createParticipantStatusHandler(pool: SqlPool, verifyAccessToken:
         const profile = await client.query("SELECT 1 FROM abc_private.traders WHERE auth_user_id=$1 AND status='ACTIVE' LIMIT 1", [identity.id]);
         if (!profile.rows.length) return json(403, { error: "PARTICIPANT_PROFILE_NOT_PROVISIONED" });
         return json(200, {
-          queue: { status: "NOT_QUEUED", position: null, estimatedWaitMs: null, waitingTimeRemainingMs: null },
+          queue: { id: null, status: "NOT_QUEUED", position: null, estimatedWaitMs: null, waitingTimeRemainingMs: null },
           estimatedProfit: null, opportunityAvailable: false,
         });
       }
@@ -97,7 +98,7 @@ export function createParticipantStatusHandler(pool: SqlPool, verifyAccessToken:
         row.quote_expires_at instanceof Date &&
         row.quote_expires_at.getTime() > Date.now();
       return json(200, {
-        queue: { status: row.queue_status, position: row.queue_position,
+        queue: { id: row.queue_entry_id, status: row.queue_status, position: row.queue_position,
           estimatedWaitMs: wait.estimatedWaitMs,
           estimatedQueueDelayMs: wait.estimatedQueueDelayMs,
           waitingTimeRemainingMs: wait.waitingTimeRemainingMs },
