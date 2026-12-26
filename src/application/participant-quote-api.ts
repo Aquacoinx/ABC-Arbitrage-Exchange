@@ -128,6 +128,21 @@ function evidenceMatches(
     evidence.tokenDecimals === configuration.tokenDecimals &&
     evidence.quoteAssetDecimals === configuration.quoteAssetDecimals &&
     evidence.poolIdentityVerified === true &&
+    !!evidence.hookFeeConfiguration &&
+    evidence.hookFeeConfiguration.creatorTaxBps === 200 &&
+    evidence.hookFeeConfiguration.protocolFeeShareBps === 3000 &&
+    evidence.hookFeeConfiguration.hookFeeBps === 100 &&
+    evidence.hookFeeConfiguration.creatorFeeBps === 270 &&
+    evidence.hookFeeConfiguration.protocolFeeBps === 30 &&
+    evidence.hookFeeConfiguration.buybackBurnBps === 5000 &&
+    evidence.hookFeeConfiguration.maxInternalPriceImpactBps === 300 &&
+    evidence.hookFeeConfiguration.buybackEnabled === false &&
+    !!evidence.executionCostEvidence &&
+    BigInt(evidence.executionCostEvidence.gasUnits ?? "0") > 0n &&
+    BigInt(evidence.executionCostEvidence.gasPriceWei ?? "0") > 0n &&
+    BigInt(evidence.executionCostEvidence.ethUsdAnswer ?? "0") > 0n &&
+    BigInt(evidence.executionCostEvidence.usdgUsdAnswer ?? "0") > 0n &&
+    evidence.executionCostEvidence.safetyMultiplier === "2" &&
     evidence.inputUsdGAtomic === inputUsdGAtomic &&
     evidence.expectedAbcOutputAtomic > 0n &&
     evidence.minimumAbcOutputAtomic > 0n &&
@@ -135,8 +150,9 @@ function evidenceMatches(
     evidence.expectedUsdGReturnAtomic > 0n &&
     evidence.minimumUsdGReturnAtomic > 0n &&
     evidence.minimumUsdGReturnAtomic <= evidence.expectedUsdGReturnAtomic &&
-    evidence.executionCostsUsdGAtomic >= 0n &&
+    evidence.executionCostsUsdGAtomic > 0n &&
     evidence.priceImpactBps >= 0n &&
+    evidence.priceImpactBps <= BigInt(evidence.hookFeeConfiguration.maxInternalPriceImpactBps) &&
     evidence.priceImpactBps <= policy.maximumPriceImpactBps &&
     evidence.availableDepthUsdGAtomic * 10_000n >= inputUsdGAtomic * policy.minimumDepthMultipleBps &&
     Number.isSafeInteger(evidence.observedAtMs) &&
@@ -263,7 +279,10 @@ export function createParticipantQuoteHandler(dependencies: QuoteApiDependencies
       minimumUsdGReturnAtomic: evidence.minimumUsdGReturnAtomic.toString(),
       marketSellValueUsdGAtomic: evidence.expectedUsdGReturnAtomic.toString(),
       minimumMarketSellValueUsdGAtomic: evidence.minimumUsdGReturnAtomic.toString(),
-      hookFeeConfiguration: evidence.hookFeeConfiguration ?? null,
+      hookFeeConfiguration: evidence.hookFeeConfiguration ? {
+        ...evidence.hookFeeConfiguration,
+        buybackVestingSeconds: evidence.hookFeeConfiguration.buybackVestingSeconds.toString(),
+      } : null,
       executionCostEvidence: evidence.executionCostEvidence ?? null,
       executionCostsUsdGAtomic: evidence.executionCostsUsdGAtomic.toString(),
       priceImpactBps: evidence.priceImpactBps.toString(),
