@@ -1,0 +1,126 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { scanFinalizedCreatorFeeEvents, verifyAndRecordCreatorFeeClaim } from "./creator-fee-reconciliation.js";
+import { ABC_PONS_V4_MARKET as market } from "./abc-pons-v4-market.js";
+import type { SqlClient, SqlPool } from "./quote-issuer.js";
+import type { RpcTransport } from "./pons-v4-readonly-provider.js";
+
+const LAUNCH = "0xf63f1ca93822146ae0602ab1ec4aac93d5573224a67b123379e128e0bc45e57b";
+const FEE_TX = "0x" + "11".repeat(32);
+const CLAIM_TX = "0x" + "22".repeat(32);
+const HOOK_FEE = "0xc532c43b3423e14ef72748f1c8291238829ca0af8ba9b67975ad1483485a4b4d";
+const SWAP = "0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f";
+const TRANSFER = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
+const participant = "0x00000000000000000000000000000000000000ab";
+const word = (n: bigint) => n.toString(16).padStart(64, "0");
+const signed = (n: bigint) => word(n < 0n ? (1n << 256n) + n : n);
+const addrWord = (address: string) => address.slice(2).toLowerCase().padStart(64, "0");
+const addrTopic = (address: string) => "0x" + addrWord(address);
+
+function fixtures(options: { wrongCurrency?: boolean } = {}) {
+  const feeLog = {
+    address: market.hookAddress, topics: [HOOK_FEE, market.poolId],
+    data: "0x" + [addrWord(options.wrongCurrency ? market.tokenAddress : market.quoteAssetAddress), word(1_000_000n), word(2_000_000n)].join(""),
+    logIndex: "0x5", blockNumber: "0x11", transactionHash: FEE_TX,
+  };
+  const swapLog = {
+    address: market.poolManagerAddress, topics: [SWAP, market.poolId, addrTopic(participant)],
+    data: "0x" + [signed(-100n), signed(97_000_000n), word(1n), word(1n), word(0n), word(0n)].join(""),
+    logIndex: "0x4", blockNumber: "0x11", transactionHash: FEE_TX,
+  };
+  const receipt = (hash: string, from: string, to: string, block: string, logs: any[]) => ({
+    transactionHash: hash, status: "0x1", from, to, blockNumber: block, logs,
+  });
+  const launchReceipt = receipt(LAUNCH, market.centralWallet, market.tokenAddress, "0x10", []);
+  const feeReceipt = receipt(FEE_TX, participant, "0x00000000000000000000000000000000000000cd", "0x11", [swapLog, feeLog]);
+  const claimLog = {
+    address: market.quoteAssetAddress, topics: [TRANSFER, addrTopic(market.feeEscrowAddress), addrTopic(market.centralWallet)],
+    data: "0x" + word(2_700_000n), logIndex: "0x7", blockNumber: "0x12", transactionHash: CLAIM_TX,
+  };
+  const claimReceipt = receipt(CLAIM_TX, market.centralWallet, market.feeEscrowAddress, "0x12", [claimLog]);
+  const state = { lastScanned: "0", insertedFee: null as unknown[] | null, treasuryValues: null as readonly unknown[] | null };
+  const pool: SqlPool = {
+    connect: async () => {
+      const client: SqlClient = {
+        query: async <Row = Record<string, unknown>>(sql: string, values: readonly unknown[] = []) => {
+          let rows: unknown[] = [], rowCount: number | null = 0;
+          if (sql.includes("SELECT last_scanned_block")) {
+            rows = [{ last_scanned_block: state.lastScanned }]; rowCount = 1;
+          } else if (sql.startsWith("INSERT INTO abc_private.creator_fee_receipts")) {
+            state.insertedFee = values; rows = [{ id: "00000000-0000-4000-8000-000000000001" }]; rowCount = 1;
+          } else if (sql.startsWith("UPDATE abc_private.creator_fee_scan_state")) {
+            state.lastScanned = String(values[0]); rowCount = 1;
+          } else if (sql.includes("FROM abc_private.creator_fee_claim_receipts") && sql.startsWith("SELECT id")) {
+            rows = []; rowCount = 0;
+          } else if (sql.includes("sum(amount_usdg_atomic)") && sql.includes("creator_fee_receipts WHERE block_number")) {
+            rows = [{ amount: "0" }]; rowCount = 1;
+          } else if (sql.includes("sum(amount_usdg_atomic)") && sql.includes("creator_fee_claim_receipts")) {
+            rows = [{ amount: "2700000" }]; rowCount = 1;
+          } else if (sql.startsWith("INSERT INTO abc_private.creator_fee_claim_receipts")) {
+            rows = [{ id: "00000000-0000-4000-8000-000000000002" }]; rowCount = 1;
+          } else if (sql.startsWith("UPDATE abc_private.treasury_state")) {
+            state.treasuryValues = values; rowCount = 1;
+          } else if (sql.startsWith("BEGIN") || sql === "COMMIT" || sql === "ROLLBACK" ||
+                     sql.startsWith("SELECT singleton FROM abc_private.treasury_state") ||
+                     sql.startsWith("INSERT INTO abc_private.treasury_ledger")) {
+            rowCount = 1;
+          }
+          return { rows: rows as Row[], rowCount };
+        },
+        release: () => {},
+      };
+      return client;
+    },
+  };
+  const rpc: RpcTransport = async (method, params) => {
+    if (method === "eth_getBlockByNumber") {
+      const tag = params[0] as string;
+      if (tag === "finalized") return { number: "0x20", timestamp: "0x1000" };
+      if (tag === "0x12") return { number: "0x12", timestamp: "0x1002" };
+      return { number: tag, timestamp: "0x1000" };
+    }
+    if (method === "eth_getTransactionReceipt") {
+      const hash = params[0] as string;
+      if (hash === LAUNCH) return launchReceipt;
+      if (hash === FEE_TX) return feeReceipt;
+      if (hash === CLAIM_TX) return claimReceipt;
+    }
+    if (method === "eth_getLogs") return [feeLog];
+    if (method === "eth_call") {
+      const blockTag = params[1] as string;
+      if (blockTag === "0x11") return "0x" + word(2_700_000n);
+      if (blockTag === "0x12") return "0x" + word(0n);
+    }
+    return null;
+  };
+  return { pool, rpc, state };
+}
+
+test("scans finalized Pons hook events and records the 2.70% project fee without treating it as cash", async () => {
+  const f = fixtures();
+  const result = await scanFinalizedCreatorFeeEvents(f.pool, f.rpc);
+  assert.equal(result.hookFeeEvents, 1);
+  assert.equal(result.insertedReceipts, 1);
+  assert.equal(result.insertedCreatorFeesUsdGAtomic, "2700000");
+  assert.equal(result.scannedToBlock, "32");
+  assert.equal(f.state.lastScanned, "32");
+  assert.equal(f.state.insertedFee?.[3], market.centralWallet);
+  assert.equal(f.state.insertedFee?.[4], "100000000");
+  assert.equal(f.state.insertedFee?.[5], "2700000");
+});
+
+test("records only finalized fee-escrow USDG claims and allocates exactly 80/20", async () => {
+  const f = fixtures();
+  const result = await verifyAndRecordCreatorFeeClaim(f.pool, f.rpc, CLAIM_TX);
+  assert.equal(result.amountUsdGAtomic, "2700000");
+  assert.equal(result.buybackAllocationUsdGAtomic, "2160000");
+  assert.equal(result.operationsAllocationUsdGAtomic, "540000");
+  assert.equal(result.claimableBeforeUsdGAtomic, "2700000");
+  assert.equal(result.claimableAfterUsdGAtomic, "0");
+  assert.deepEqual(f.state.treasuryValues, ["2700000", "2160000", "540000"]);
+});
+
+test("rejects hook fee events in the wrong quote asset", async () => {
+  const f = fixtures({ wrongCurrency: true });
+  await assert.rejects(scanFinalizedCreatorFeeEvents(f.pool, f.rpc), /currency is not USDG/);
+});
