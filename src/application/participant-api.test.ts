@@ -68,6 +68,44 @@ test("participant status reports queued delay plus mandatory wait without starti
   assert.equal(body.queue.waitingTimeRemainingMs, null);
 });
 
+
+test("returns the latest finalized cycle result after the queue entry is completed", async () => {
+  const settledAt = new Date("2026-12-26T15:30:00.000Z");
+  const pool = { connect: async () => ({
+    query: async <Row = Record<string, unknown>>(sql: string) => {
+      if (sql.includes("JOIN abc_private.queue_entries")) return { rows: [] as Row[], rowCount: 0 };
+      if (sql.includes("FROM abc_private.traders WHERE auth_user_id")) return { rows: [{ ok: 1 }] as Row[], rowCount: 1 };
+      if (sql.includes("FROM abc_private.settlements s")) return {
+        rows: [{
+          id: "00000000-0000-4000-8000-000000000099",
+          transaction_hash: "0x" + "33".repeat(32),
+          project_paid_usdg_atomic: "10200000",
+          project_received_abc_atomic: "100000000000000000000",
+          realized_return_usdg_atomic: "197000",
+          realized_return_bps: 197,
+          settled_at: settledAt,
+        }] as Row[], rowCount: 1,
+      };
+      return { rows: [] as Row[], rowCount: 0 };
+    },
+    release: () => {},
+  })};
+  const handler = createParticipantStatusHandler(pool, async () => ({ id: "00000000-0000-4000-8000-000000000001" }));
+  const response = await handler(new Request("https://local.test", { headers: { authorization: "Bearer valid" } }));
+  const body = await response.json() as Record<string, any>;
+  assert.equal(response.status, 200);
+  assert.equal(body.queue.status, "NOT_QUEUED");
+  assert.deepEqual(body.latestSettlement, {
+    id: "00000000-0000-4000-8000-000000000099",
+    payoutTransactionHash: "0x" + "33".repeat(32),
+    projectPaidUsdGAtomic: "10200000",
+    projectReceivedAbcAtomic: "100000000000000000000",
+    realizedReturnUsdGAtomic: "197000",
+    realizedReturnBps: "197",
+    settledAt: settledAt.toISOString(),
+  });
+});
+
 test("participant status exposes only the active quote's estimated net profit", async () => {
   const expiresAt = new Date(Date.now() + 60_000);
   const pool = { connect: async () => ({
