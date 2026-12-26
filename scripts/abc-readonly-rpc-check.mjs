@@ -267,6 +267,12 @@ const gasPriceWei = BigInt(gasPriceRaw);
 const gasUnitsBothLegs = buy.gasEstimate + sell.gasEstimate;
 const gasCostWeiWith2xSafety = gasUnitsBothLegs * gasPriceWei * 2n;
 const executionCostUsdGAtomic = gasCostWeiWith2xSafety * ethUsd * (10n ** 6n) / ((10n ** 18n) * usdgUsd);
+// Match the participant buyback cycle's cost model: Pons buy plus participant
+// ABC transfer and central-wallet USDG payout, with a 2x safety multiplier.
+// The project cycle does not execute a market sell; that quote is diagnostic only.
+const projectCycleGasUnits = buy.gasEstimate + 160_000n;
+const projectCycleGasCostWeiWith2xSafety = projectCycleGasUnits * gasPriceWei * 2n;
+const projectCycleExecutionCostUsdGAtomic = projectCycleGasCostWeiWith2xSafety * ethUsd * (10n ** 6n) / ((10n ** 18n) * usdgUsd);
 const block = await rpc("eth_getBlockByNumber", [blockNumber, false]);
 const report = {
   result: "PASS_READ_ONLY_ONLY",
@@ -289,7 +295,13 @@ const report = {
   sell: { direction: "ABC->USDG", callerContext: "central-treasury", expectedUSDGAtomic: sell.output.toString(), quoterGasEstimate: sell.gasEstimate.toString() },
   depth: { probedUSDGAtomic: (input*2n).toString(), outputABCAtomic: depthProbe.output.toString() },
   minimumOutput: { slippageBps: 100, minABCAtomic: minAbc.toString(), minUSDGAtomic: minSell.output.toString() },
-  executionCostDiagnostic: {
+  projectBuybackCycleExecutionCost: {
+    gasUnits: projectCycleGasUnits.toString(),
+    gasPriceWei: gasPriceWei.toString(),
+    safetyMultiplier: "2x",
+    estimatedExecutionCostUsdGAtomic: projectCycleExecutionCostUsdGAtomic.toString(),
+  },
+  marketRoundTripExecutionCostDiagnostic: {
     ethGasPriceWei: gasPriceWei.toString(),
     ethUsd: { answer: ethUsd.toString(), decimals: ethFeedDecimals, updatedAt: ethUpdatedAt.toString() },
     usdgUsd: { answer: usdgUsd.toString(), decimals: usdgFeedDecimals, updatedAt: usdgUpdatedAt.toString() },
