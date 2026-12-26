@@ -163,6 +163,12 @@ export function createParticipantQuoteHandler(dependencies: QuoteApiDependencies
         dependencies.policy.quote.maxRolling24hUsdGAtomic <= 0n) {
       return json(503, { error: "VERIFIED_USDG_LIMIT_NOT_CONFIGURED" });
     }
+    // Reject an individually oversized request before invoking the external
+    // provider. The quote issuer still enforces the rolling aggregate under
+    // the trader lock inside its database transaction.
+    if (inputUsdGAtomic > dependencies.policy.quote.maxRolling24hUsdGAtomic) {
+      return json(409, { error: "ROLLING_WALLET_LIMIT_EXCEEDED" });
+    }
 
     let wallet: string | undefined;
     let client: Awaited<ReturnType<SqlPool["connect"]>> | undefined;
