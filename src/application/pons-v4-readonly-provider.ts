@@ -263,7 +263,7 @@ export function createPonsV4ReadOnlyProvider(rpc: RpcTransport): TrustedCycleQuo
       const blockNumber = snapshot.blockNumber;
       const treasuryBalanceRaw = await rpc("eth_call", [{
         to: market.quoteAssetAddress,
-        data: "0x70a08231" + addressWord(market.centralWallet),
+        data: "0x70a08231" + pad(market.centralWallet),
       }, rpcHex(blockNumber)]);
       if (typeof treasuryBalanceRaw !== "string" || !/^0x[0-9a-f]{64}$/i.test(treasuryBalanceRaw)) {
         throw new Error("Central treasury USDG balance read failed");
