@@ -251,6 +251,7 @@ let activeQueueEntryId = "";
 let activeQueueStatus = "";
 let quoteBusy = false;
 let lastQuoteView = null;
+let activeQuoteId = "";
 
 function setStatus(message, state = "info") {
   status.textContent = message;
@@ -578,13 +579,14 @@ function formatAbc(atomic) {
 function renderActiveQuote(quote) {
   const panel = $("quote-result");
   if (!quote) {
-    panel.hidden = true; lastQuoteView = null;
+    panel.hidden = true; lastQuoteView = null; activeQuoteId = "";
     $("settlement-buy-form").hidden = true;
     $("settlement-payout-form").hidden = true;
     $("settlement-status").textContent = "";
     return;
   }
   lastQuoteView = quote;
+  activeQuoteId = quote.id || quote.quote?.id || "";
   panel.hidden = false;
   $("quote-abc").textContent = formatAbc(quote.abcQuantityAtomic || quote.quote?.abcQuantityAtomic);
   $("quote-market-sell").textContent = usdG(quote.marketSellValueUsdGAtomic || quote.quote?.marketSellValueUsdGAtomic || quote.minimumMarketSellValueUsdGAtomic || "0") + " USDG";
@@ -689,7 +691,7 @@ async function submitSettlement(payload, stage) {
   return body;
 }
 $("verify-participant-legs").addEventListener("click", async () => {
-  if (!lastQuoteView?.id) { $("settlement-status").textContent = "Quote ID is unavailable; refresh the quote status."; return; }
+  if (!activeQuoteId) { $("settlement-status").textContent = "Quote ID is unavailable; refresh the quote status."; return; }
   const buyTx = $("participant-buy-tx").value.trim(), transferTx = $("participant-transfer-tx").value.trim();
   if (!/^0x[0-9a-fA-F]{64}$/.test(buyTx) || !/^0x[0-9a-fA-F]{64}$/.test(transferTx)) {
     $("settlement-status").textContent = "Enter both valid 0x transaction hashes."; return;
@@ -697,13 +699,13 @@ $("verify-participant-legs").addEventListener("click", async () => {
   const button = $("verify-participant-legs"); button.disabled = true;
   $("settlement-status").textContent = "Verifying finalized Pons swap, hook fee, ABC receipt and treasury transfer…";
   try {
-    await submitSettlement({ quoteId: lastQuoteView.id, participantBuyTxHash: buyTx, participantTransferTxHash: transferTx }, "participant");
+    await submitSettlement({ quoteId: activeQuoteId, participantBuyTxHash: buyTx, participantTransferTxHash: transferTx }, "participant");
   } catch (error) {
     $("settlement-status").textContent = error instanceof Error ? error.message : "Settlement verification failed.";
   } finally { button.disabled = false; }
 });
 $("verify-treasury-payout").addEventListener("click", async () => {
-  if (!lastQuoteView?.id) { $("settlement-status").textContent = "Quote ID is unavailable; refresh the quote status."; return; }
+  if (!activeQuoteId) { $("settlement-status").textContent = "Quote ID is unavailable; refresh the quote status."; return; }
   const payoutTx = $("treasury-payout-tx").value.trim();
   if (!/^0x[0-9a-fA-F]{64}$/.test(payoutTx)) {
     $("settlement-status").textContent = "Enter a valid 0x treasury payout transaction hash."; return;
@@ -711,7 +713,7 @@ $("verify-treasury-payout").addEventListener("click", async () => {
   const button = $("verify-treasury-payout"); button.disabled = true;
   $("settlement-status").textContent = "Verifying finalized USDG transfer from the central treasury…";
   try {
-    await submitSettlement({ quoteId: lastQuoteView.id, treasuryPayoutTxHash: payoutTx }, "payout");
+    await submitSettlement({ quoteId: activeQuoteId, treasuryPayoutTxHash: payoutTx }, "payout");
   } catch (error) {
     $("settlement-status").textContent = error instanceof Error ? error.message : "Payout verification failed.";
   } finally { button.disabled = false; }
