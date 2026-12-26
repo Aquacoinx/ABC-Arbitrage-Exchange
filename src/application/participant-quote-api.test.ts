@@ -13,7 +13,9 @@ const configuration: QuoteMarketConfiguration = {
   protocolVersion: "verified-version",
   poolType: "verified-pool-type",
   tokenAddress: "0x0000000000000000000000000000000000000001",
-  poolAddress: "0x0000000000000000000000000000000000000002",
+  poolAddress: "0x8366a39cc670b4001a1121b8f6a443a643e40951",
+  poolId: "0xd37ed2da511a5254d49980ffc7ed2337b02e6bb5a79588d4838cd1a05fb3361a",
+  hookAddress: "0xb496109611aafb4f4b3792fff19f7bc80e5d65cc",
   quoteAssetAddress: "0x0000000000000000000000000000000000000003",
   tokenDecimals: 18,
   quoteAssetDecimals: 6,
@@ -154,6 +156,9 @@ test("ignores caller-supplied market values and derives all quote terms from the
 test("rejects provider evidence with wrong identity, stale timestamps, or unsafe minimum output", async () => {
   for (const altered of [
     { ...evidence, poolAddress: "0x0000000000000000000000000000000000000004" },
+    { ...evidence, poolId: "0x" + "00".repeat(32) },
+    { ...evidence, hookAddress: "0x0000000000000000000000000000000000000004" },
+    { ...evidence, quoteAssetAddress: "0x0000000000000000000000000000000000000004" },
     { ...evidence, observedAtMs: 1 },
     { ...evidence, minimumAbcOutputAtomic: 1_001n },
     { ...evidence, minimumUsdGReturnAtomic: 111n },
