@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { AccessTokenVerifier } from "./participant-api.js";
-import type { SqlClient, SqlPool } from "./quote-issuer.js";
+import type { SqlPool } from "./quote-issuer.js";
 import { accrueReferralReward } from "./referral-accounting.js";
 import type { createSettlementVerifier } from "./settlement-verifier.js";
 
@@ -47,7 +47,6 @@ interface SettlementRow {
   realized_return_usdg_atomic: string;
   realized_return_bps: number;
 }
-interface TreasuryLockRow { buyback_committed_usdg: string; }
 interface SettlementApiDependencies {
   pool: SqlPool;
   verifyAccessToken: AccessTokenVerifier;
@@ -313,10 +312,10 @@ export function createParticipantSettlementHandler(dependencies: SettlementApiDe
     const authorization = request.headers.get("authorization") ?? "";
     const token = authorization.match(/^Bearer\s+(.+)$/i)?.[1];
     if (!token) return json(401, { error: "AUTHENTICATION_REQUIRED" });
-    let auth: { userId: string } | null;
+    let auth: Awaited<ReturnType<AccessTokenVerifier>>;
     try { auth = await dependencies.verifyAccessToken(token); }
     catch { return json(401, { error: "INVALID_SESSION" }); }
-    if (!auth?.userId) return json(401, { error: "INVALID_SESSION" });
+    if (!auth?.id) return json(401, { error: "INVALID_SESSION" });
     if (!dependencies.verifier) return json(503, { error: "SETTLEMENT_VERIFIER_NOT_CONFIGURED" });
 
     let body: Record<string, unknown>;
@@ -332,7 +331,7 @@ export function createParticipantSettlementHandler(dependencies: SettlementApiDe
     if (!UUID.test(quoteId)) return json(400, { error: "INVALID_QUOTE_ID" });
 
     try {
-      const quote = await getOwnedQuote(dependencies.pool, auth.userId, quoteId);
+      const quote = await getOwnedQuote(dependencies.pool, auth.id, quoteId);
       if (!quote) return json(404, { error: "OWNED_QUOTE_NOT_FOUND" });
       if (payoutTxHash) {
         if (!TX_HASH.test(payoutTxHash) || buyTxHash || transferTxHash) return json(400, { error: "INVALID_PAYOUT_REQUEST" });
