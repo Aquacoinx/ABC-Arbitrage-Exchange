@@ -164,8 +164,8 @@ export function createParticipantQuoteHandler(dependencies: QuoteApiDependencies
       return json(503, { error: "VERIFIED_USDG_LIMIT_NOT_CONFIGURED" });
     }
 
-    const client = await dependencies.pool.connect();
     let wallet: string | undefined;
+    const client = await dependencies.pool.connect();
     try {
       const owned = await client.query<{ wallet_address: string }>(
         `SELECT t.wallet_address
@@ -177,6 +177,8 @@ export function createParticipantQuoteHandler(dependencies: QuoteApiDependencies
         [identity.id, input.queueEntryId],
       );
       wallet = owned.rows[0]?.wallet_address;
+    } catch {
+      return json(503, { error: "PARTICIPANT_QUOTE_LOOKUP_UNAVAILABLE" });
     } finally {
       client.release();
     }
