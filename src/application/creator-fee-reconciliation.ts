@@ -10,7 +10,9 @@ const TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a
 const CLAIMABLE_SELECTOR = "0xf59e38b7";
 const WORD = 64;
 const CHAIN_ID = "4663";
-const BATCH_BLOCKS = 1_000n;
+// The official Robinhood RPC passed the full launch-to-latest eth_getLogs range in CI.
+// Keep a 100k-block ceiling so a backfill uses a few requests rather than hundreds.
+const BATCH_BLOCKS = 100_000n;
 
 interface RpcLog {
   address: string;
