@@ -127,6 +127,25 @@
  <div class="dash-head"><div><div class="eyebrow">Private participant workspace</div><h2>Your ABC overview.</h2></div><span class="secure">AUTHENTICATED SESSION</span></div>
  <div class="dash-grid">
   <article class="dash-card"><div class="eyebrow">Queue status</div><h3 id="welcome-name">Welcome</h3><p>Your authenticated account is linked to your private participant workspace. Join the queue to begin the review process.</p><div class="queue-empty" id="queue-panel"><b id="queue-heading">Not enrolled yet</b><span id="queue-description">Complete your profile, then join the queue. A one-hour waiting period applies after queue processing starts.</span><div class="queue-state"><i></i><span id="queue-state-text">Ready to join</span></div><div class="queue-details" id="queue-details" hidden></div><div class="queue-actions"><button class="btn btn-main" id="join-queue" type="button" disabled>Complete profile to join</button></div><div class="status queue-feedback" id="queue-feedback" role="status" aria-live="polite"></div></div></article>
+  <article class="dash-card quote-card" id="quote-panel">
+   <div class="eyebrow">Verified market quote</div><h3>Project buyback offer</h3>
+   <p>Request an offer only when your queue reaches review. The Pons market sell value is shown separately from the project treasury buyback price. A quote request does not buy, sell or transfer tokens.</p>
+   <div class="quote-form-row">
+    <div class="field"><label for="quote-amount">Market purchase amount (USDG)</label><input id="quote-amount" type="number" min="0.000001" step="0.000001" value="10" inputmode="decimal"></div>
+    <button class="btn btn-main" id="request-quote" type="button" disabled>Request quote →</button>
+   </div>
+   <div class="quote-note" id="quote-guidance">Quote requests become available when your queue status is ANALYSIS and trusted market and treasury checks are enabled.</div>
+   <div class="status quote-feedback" id="quote-feedback" role="status" aria-live="polite"></div>
+   <div class="quote-result" id="quote-result" hidden>
+    <div class="quote-metrics">
+     <div class="quote-metric"><span>Expected ABC from Pons</span><strong id="quote-abc">—</strong></div>
+     <div class="quote-metric"><span>Pons market sell reference</span><strong id="quote-market-sell">—</strong></div>
+     <div class="quote-metric"><span>Project buyback offer</span><strong id="quote-buyback">—</strong></div>
+     <div class="quote-metric"><span>Net participant return</span><strong id="quote-return">—</strong></div>
+    </div>
+    <div class="quote-note" id="quote-expiry"></div>
+   </div>
+  </article>
   <article class="dash-card"><div class="eyebrow">Account security</div><h3>Wallet verified</h3><p id="dash-address">Your wallet session is active.</p><div class="privacy">Your session is private. Treasury reserves, internal operating balances and other participants' information are never displayed here.</div></article>
  <article class="dash-card referral-card" id="referral-panel">
   <div class="eyebrow">Participant referrals</div><h3>Your referral programme</h3>
@@ -212,6 +231,9 @@ let profileComplete = false;
 let queueBusy = false;
 let hasActiveQueue = false;
 let queueStatusKnown = false;
+let activeQueueEntryId = "";
+let activeQueueStatus = "";
+let quoteBusy = false;
 
 function setStatus(message, state = "info") {
   status.textContent = message;
@@ -342,6 +364,10 @@ function syncQueueButton() {
     profileComplete ? "Join Queue →" : "Complete profile to join";
 }
 function renderNotEnrolled() {
+  activeQueueEntryId = "";
+  activeQueueStatus = "";
+  renderActiveQuote(null);
+  syncQuoteButton();
   queueStatusKnown = true;
   hasActiveQueue = false;
   $("queue-heading").textContent = "Not enrolled yet";
@@ -365,6 +391,9 @@ function renderQueueStatus(queue) {
   }
   queueStatusKnown = true;
   hasActiveQueue = true;
+  activeQueueEntryId = typeof queue.id === "string" ? queue.id : "";
+  activeQueueStatus = String(queue.status || "");
+  syncQuoteButton();
   $("queue-heading").textContent = "Your enrollment is confirmed";
   $("queue-description").textContent = "Your queue status is shown below. Position and estimated wait may change as the queue is processed.";
   $("queue-state-text").textContent = "Status: " + String(queue.status || "UNKNOWN");
@@ -384,6 +413,10 @@ async function loadQueueStatus(existingSession) {
       : await supabase.auth.getSession();
     const session = sessionResult.data.session;
     if (!session?.access_token) {
+      activeQueueEntryId = "";
+      activeQueueStatus = "";
+      renderActiveQuote(null);
+      syncQuoteButton();
       setQueueFeedback("Your session has expired. Sign in again to view your queue.", "error");
       return false;
     }
@@ -400,10 +433,15 @@ async function loadQueueStatus(existingSession) {
     }
     if (!response.ok) throw new Error(body.error || "QUEUE_STATUS_UNAVAILABLE");
     renderQueueStatus(body.queue);
+    renderActiveQuote(body.activeQuote);
     setQueueFeedback("Queue status updated.", "success");
     return true;
   } catch {
     queueStatusKnown = false;
+    activeQueueEntryId = "";
+    activeQueueStatus = "";
+    renderActiveQuote(null);
+    syncQuoteButton();
     syncQueueButton();
     setQueueFeedback("Queue status could not be loaded. Your enrollment may already be saved. Retry status before submitting another request.", "error");
     return false;
@@ -498,6 +536,90 @@ async function joinQueue() {
 }
 $("join-queue").addEventListener("click", joinQueue);
 
+
+function quoteFeedback(message, state = "info") {
+  const node = $("quote-feedback"); node.textContent = message; node.dataset.state = state;
+}
+function syncQuoteButton() {
+  const button = $("request-quote");
+  if (!button) return;
+  const eligible = activeQueueEntryId && activeQueueStatus === "ANALYSIS";
+  button.disabled = quoteBusy || !eligible;
+  button.textContent = quoteBusy ? "Checking market…" : activeQueueStatus === "QUOTED" ? "Quote already issued" : "Request quote →";
+  $("quote-guidance").textContent = eligible
+    ? "Your queue is in review. Requesting a quote checks live Pons prices and verified treasury reserves."
+    : activeQueueStatus === "QUOTED"
+      ? "An active quote is shown below. Refresh queue status to check its expiry."
+      : "Quote requests become available when your queue status is ANALYSIS and trusted market and treasury checks are enabled.";
+}
+function formatAbc(atomic) {
+  const value = BigInt(atomic || "0"), scale = 10n ** 18n;
+  const whole = value / scale;
+  const fraction = (value % scale).toString().padStart(18, "0").replace(/0+$/, "");
+  return whole.toString() + (fraction ? "." + fraction : "");
+}
+function renderActiveQuote(quote) {
+  const panel = $("quote-result");
+  if (!quote) { panel.hidden = true; return; }
+  panel.hidden = false;
+  $("quote-abc").textContent = formatAbc(quote.abcQuantityAtomic || quote.quote?.abcQuantityAtomic);
+  $("quote-market-sell").textContent = usdG(quote.marketSellValueUsdGAtomic || quote.quote?.marketSellValueUsdGAtomic || quote.minimumMarketSellValueUsdGAtomic || "0") + " USDG";
+  $("quote-buyback").textContent = usdG(quote.projectBuybackOfferUsdGAtomic || quote.buybackAmountUsdGAtomic || quote.quote?.buybackAmountUsdG || "0") + " USDG";
+  const returnBps = Number(quote.netReturnBps ?? quote.quote?.netReturnBps ?? 0);
+  const netReturnAtomic = quote.netReturnUsdGAtomic ?? quote.quote?.netReturnUsdG ?? "0";
+  $("quote-return").textContent = usdG(netReturnAtomic) + " USDG (" + (returnBps / 100).toFixed(2) + "%)";
+  const expiry = quote.expiresAt || quote.quote?.expiresAt;
+  $("quote-expiry").textContent = expiry ? "Quote expires: " + new Date(expiry).toLocaleString() + ". This is a quote only; no transaction or payout has been sent." : "Quote terms are displayed for review only.";
+}
+function parseUsdGInput(value) {
+  const text = String(value || "").trim();
+  if (!/^\d+(?:\.\d{1,6})?$/.test(text)) throw new Error("Enter a positive USDG amount with up to six decimal places.");
+  const [whole, fraction = ""] = text.split(".");
+  const atomic = BigInt(whole) * 1_000_000n + BigInt((fraction + "000000").slice(0, 6));
+  if (atomic <= 0n) throw new Error("Enter a positive USDG amount.");
+  return atomic.toString();
+}
+async function requestParticipantQuote() {
+  if (quoteBusy) return;
+  if (!activeQueueEntryId || activeQueueStatus !== "ANALYSIS") {
+    quoteFeedback("Your queue must be in ANALYSIS before a quote can be requested.", "error");
+    return;
+  }
+  quoteBusy = true; syncQuoteButton(); quoteFeedback("Checking live market, hook fees and treasury reserve…");
+  try {
+    const { data, error } = await supabase.auth.getSession();
+    if (error || !data.session?.access_token) throw new Error("Sign in again before requesting a quote.");
+    const response = await fetch("/api/participant/quote", {
+      method: "POST",
+      headers: {
+        authorization: "Bearer " + data.session.access_token,
+        "content-type": "application/json",
+        "idempotency-key": crypto.randomUUID()
+      },
+      body: JSON.stringify({ queueEntryId: activeQueueEntryId, inputUsdGAtomic: parseUsdGInput($("quote-amount").value) }),
+      cache: "no-store"
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const messages = {
+        TRUSTED_PONS_MARKET_PROVIDER_NOT_CONFIGURED: "Quotes are disabled until a trusted Robinhood RPC provider is configured.",
+        VERIFIED_MARKET_CONFIGURATION_OR_POLICY_MISSING: "Quotes are disabled until the market and treasury policy are verified.",
+        INSUFFICIENT_VERIFIED_TREASURY_RESERVE: "There is not enough verified USDG in the treasury to reserve this offer.",
+        QUOTE_RETURN_POLICY_OUTSIDE_APPROVED_2_TO_5_PERCENT_RANGE: "The configured return policy is outside the approved 2–5% range."
+      };
+      throw new Error(messages[body.error] || body.error || "A verified quote could not be issued.");
+    }
+    renderActiveQuote({ ...body, quote: body.quote });
+    quoteFeedback("Quote issued. Review the terms and expiry. No token transaction was initiated.", "success");
+    await loadQueueStatus(data.session);
+  } catch (error) {
+    quoteFeedback(error instanceof Error ? error.message : "Quote request failed closed.", "error");
+  } finally {
+    quoteBusy = false; syncQuoteButton();
+  }
+}
+$("request-quote").addEventListener("click", requestParticipantQuote);
+
 function referralFeedback(message, state = "info") {
   const node = $("referral-feedback"); node.textContent = message; node.dataset.state = state;
 }
@@ -571,6 +693,10 @@ $("request-referral-withdrawal").addEventListener("click", async () => {
 function renderAuthenticated(user, address) {
   queueStatusKnown = false;
   hasActiveQueue = false;
+  activeQueueEntryId = "";
+  activeQueueStatus = "";
+  renderActiveQuote(null);
+  syncQuoteButton();
   $("session").style.display = "block";
   $("wallet-address").textContent = address || "Wallet identity verified by Supabase";
   $("onboarding").style.display = "block";
@@ -625,6 +751,10 @@ $("signout").addEventListener("click", async () => {
   profileComplete = false;
   queueStatusKnown = false;
   hasActiveQueue = false;
+  activeQueueEntryId = "";
+  activeQueueStatus = "";
+  renderActiveQuote(null);
+  syncQuoteButton();
   syncQueueButton();
   setStatus("You have signed out.", "success");
 });
@@ -638,6 +768,10 @@ supabase.auth.onAuthStateChange((event, session) => {
     $("session").style.display = "none";
     $("onboarding").style.display = "none";
     $("dashboard").style.display = "none";
+    activeQueueEntryId = "";
+    activeQueueStatus = "";
+    renderActiveQuote(null);
+    syncQuoteButton();
   }
 });
 discoverWallets();
