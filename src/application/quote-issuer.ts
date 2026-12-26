@@ -272,6 +272,26 @@ export async function issuePersistentQuote(
       };
     }
 
+    const reserveState = await client.query<{
+      buyback_available_usdg: string;
+      buyback_committed_usdg: string;
+      operations_retained_usdg: string;
+    }>(
+      `SELECT buyback_available_usdg::text,buyback_committed_usdg::text,operations_retained_usdg::text
+         FROM abc_private.treasury_state WHERE singleton=true`,
+    );
+    const reserves = reserveState.rows[0];
+    const balanceEvidence = request.analysisEvidence.treasuryBalanceUsdGAtomic;
+    if (!reserves || typeof balanceEvidence !== "string" || !/^\\d+$/.test(balanceEvidence)) {
+      throw new Error("Verified on-chain treasury balance evidence is missing");
+    }
+    const onchainBalance = BigInt(balanceEvidence);
+    const accountedTreasuryFunds = BigInt(reserves.buyback_available_usdg) +
+      BigInt(reserves.buyback_committed_usdg) + BigInt(reserves.operations_retained_usdg);
+    if (onchainBalance < accountedTreasuryFunds || onchainBalance < request.buybackAmountUsdG) {
+      throw new Error("On-chain USDG balance is below the accounted treasury reserves or required buyback amount");
+    }
+
     const queueResult = await client.query<QueueRow>(
       "SELECT id, status, waiting_period_ms::text, waiting_started_at FROM abc_private.queue_entries WHERE id = $1 AND trader_id = $2 FOR UPDATE",
       [request.queueEntryId, trader.id],
