@@ -133,6 +133,7 @@ test("cron scanner requires the configured bearer secret and accepts its exact t
     method: "GET", headers: { "x-request-id": "audit-denied-1" },
   }));
   assert.equal(denied.status, 401);
+  assert.equal(f.state.auditEvents.length, 0, "unauthenticated requests must not amplify the persistent audit log");
   const accepted = await handler(new Request("https://local.test/api/cron/creator-fees", {
     method: "GET", headers: { authorization: "Bearer cron-secret", "x-request-id": "audit-scan-1" },
   }));
@@ -141,11 +142,10 @@ test("cron scanner requires the configured bearer secret and accepts its exact t
   assert.equal(body.status, "SCANNED");
   assert.equal(body.insertedReceipts, 1);
   assert.deepEqual(f.state.auditEvents.map((event) => [event[0], event[1], event[3]]), [
-    ["CREATOR_FEE_SCAN", "UNKNOWN", "DENIED"],
     ["CREATOR_FEE_SCAN", "CRON", "REQUESTED"],
     ["CREATOR_FEE_SCAN", "CRON", "SUCCEEDED"],
   ]);
-  assert.equal(f.state.auditEvents[1]?.[4], "audit-scan-1");
+  assert.equal(f.state.auditEvents[0]?.[4], "audit-scan-1");
 });
 
 test("central treasury wallet identity is required for treasury status and claim recording", async () => {
@@ -189,9 +189,8 @@ test("central treasury wallet identity is required for treasury status and claim
   }));
   assert.equal(cronStatus.status, 401);
   assert.deepEqual(f.state.auditEvents.slice(2).map((event) => [event[0], event[1], event[3]]), [
-    ["CREATOR_FEE_STATUS", "UNKNOWN", "DENIED"],
-    ["CREATOR_FEE_CLAIM_RECORD", "UNKNOWN", "DENIED"],
-    ["CREATOR_FEE_STATUS", "CRON", "DENIED"],
+    ["CREATOR_FEE_STATUS", "PARTICIPANT", "DENIED"],
+    ["CREATOR_FEE_CLAIM_RECORD", "PARTICIPANT", "DENIED"],
   ]);
 });
 
