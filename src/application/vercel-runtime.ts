@@ -45,7 +45,7 @@ function buildQuoteApiPolicyFromEnvironment(): QuoteApiPolicy | null {
     const maximumEvidenceAgeMs = Number(maximumEvidenceAge);
     const maximumPriceImpactBps = BigInt(maximumImpact);
     const minimumDepthMultipleBps = BigInt(minimumDepth);
-    if (quote.maxRolling24hUsdGAtomic <= 0n ||
+    if (quote.maxRolling24hUsdGAtomic <= 0n || quote.maxRolling24hUsdGAtomic > 100_000_000n ||
         quote.minimumNetReturnBps < 200n || quote.maximumNetReturnBps > 500n ||
         quote.maximumNetReturnBps < quote.minimumNetReturnBps ||
         !Number.isSafeInteger(quote.maximumQuoteTtlMs) || quote.maximumQuoteTtlMs <= 0 || quote.maximumQuoteTtlMs > 20_000 ||
