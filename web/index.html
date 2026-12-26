@@ -821,6 +821,7 @@ function renderAuthenticated(user, address) {
   activeQueueEntryId = "";
   activeQueueStatus = "";
   renderActiveQuote(null);
+  renderLatestSettlement(null);
   syncQuoteButton();
   $("session").style.display = "block";
   $("wallet-address").textContent = address || "Wallet identity verified by Supabase";
@@ -896,6 +897,7 @@ supabase.auth.onAuthStateChange((event, session) => {
     activeQueueEntryId = "";
     activeQueueStatus = "";
     renderActiveQuote(null);
+    renderLatestSettlement(null);
     syncQuoteButton();
   }
 });
