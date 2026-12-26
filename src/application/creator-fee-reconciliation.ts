@@ -358,7 +358,7 @@ export function createCreatorFeeReconciliationHandler(dependencies: {
   return async function handleCreatorFeeReconciliation(request: Request): Promise<Response> {
     const json = (status: number, body: Record<string, unknown>) =>
       new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
-    if (request.method !== "POST") return json(405, { error: "METHOD_NOT_ALLOWED" });
+    if (request.method !== "POST" && request.method !== "GET") return json(405, { error: "METHOD_NOT_ALLOWED" });
     if (!dependencies.rpc) return json(503, { error: "CREATOR_FEE_RECONCILIATION_NOT_CONFIGURED" });
     const authorization = request.headers.get("authorization") ?? "";
     const cronToken = authorization.match(/^Bearer\\s+(.+)$/i)?.[1] ?? "";
@@ -368,11 +368,15 @@ export function createCreatorFeeReconciliationHandler(dependencies: {
     const identity = identityToken ? await dependencies.verifyIdentity(identityToken) : null;
     const adminAuthorized = identity?.walletAddress.toLowerCase() === market.centralWallet;
     let body: Record<string, unknown>;
-    try {
-      const parsed = await request.json();
-      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return json(400, { error: "INVALID_REQUEST_BODY" });
-      body = parsed as Record<string, unknown>;
-    } catch { return json(400, { error: "INVALID_JSON" }); }
+    if (request.method === "GET") {
+      body = { action: "scan" };
+    } else {
+      try {
+        const parsed = await request.json();
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return json(400, { error: "INVALID_REQUEST_BODY" });
+        body = parsed as Record<string, unknown>;
+      } catch { return json(400, { error: "INVALID_JSON" }); }
+    }
     try {
       if (body.action === "scan") {
         if (!cronAuthorized && !adminAuthorized) return json(401, { error: "CENTRAL_TREASURY_AUTH_REQUIRED" });
