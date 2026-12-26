@@ -28,7 +28,7 @@ test("response is limited to the participant's queue and hides treasury and mark
   const pool = { connect: async () => ({
     query: async <Row = Record<string, unknown>>(sql: string) => {
       const rows: unknown[] = sql.includes("JOIN abc_private.queue_entries")
-        ? [{ queue_status: "WAITING", queue_position: 2, queued_ahead_count: 0, waiting_started_at: new Date(Date.now()-60_000), waiting_period_ms: "3600000", throughput_per_hour: "2", quote_net_return_usdg_atomic: null, quote_net_return_bps: null, quote_expires_at: null }]
+        ? [{ queue_entry_id: "00000000-0000-4000-8000-000000000010", queue_status: "WAITING", queue_position: 2, queued_ahead_count: 0, waiting_started_at: new Date(Date.now()-60_000), waiting_period_ms: "3600000", throughput_per_hour: "2", quote_net_return_usdg_atomic: null, quote_net_return_bps: null, quote_expires_at: null }]
         : [{ ok: 1 }];
       return { rows: rows as Row[], rowCount: rows.length };
     },
@@ -38,6 +38,7 @@ test("response is limited to the participant's queue and hides treasury and mark
   const response = await handler(new Request("https://local.test", { headers: { authorization: "Bearer valid" } }));
   const body = await response.json() as Record<string, any>;
   assert.equal(response.status, 200);
+  assert.equal(body.queue.id, "00000000-0000-4000-8000-000000000010");
   assert.equal(body.queue.status, "WAITING");
   assert.equal(body.queue.position, 2);
   assert.equal(body.opportunityAvailable, false);
@@ -51,7 +52,7 @@ test("participant status reports queued delay plus mandatory wait without starti
   const pool = { connect: async () => ({
     query: async <Row = Record<string, unknown>>() => ({
       rows: [{
-        queue_status: "QUEUED", queue_position: 3, queued_ahead_count: 2,
+        queue_entry_id: "00000000-0000-4000-8000-000000000010", queue_status: "QUEUED", queue_position: 3, queued_ahead_count: 2,
         waiting_started_at: null, waiting_period_ms: "3600000", throughput_per_hour: "2",
         quote_net_return_usdg_atomic: null, quote_net_return_bps: null, quote_expires_at: null,
       }] as Row[], rowCount: 1,
@@ -71,7 +72,7 @@ test("participant status exposes only the active quote's estimated net profit", 
   const pool = { connect: async () => ({
     query: async <Row = Record<string, unknown>>(sql: string) => ({
       rows: (sql.includes("JOIN abc_private.queue_entries") ? [{
-        queue_status: "QUOTED", queue_position: 1, queued_ahead_count: 0,
+        queue_entry_id: "00000000-0000-4000-8000-000000000010", queue_status: "QUOTED", queue_position: 1, queued_ahead_count: 0,
         waiting_started_at: new Date(Date.now() - 3_600_000), waiting_period_ms: "3600000",
         throughput_per_hour: "1", quote_net_return_usdg_atomic: "2500000",
         quote_net_return_bps: 250, quote_expires_at: expiresAt,
