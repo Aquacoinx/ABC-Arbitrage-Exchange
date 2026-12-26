@@ -2,6 +2,8 @@ import { Pool } from "pg";
 import { SUPABASE_ROOT_CA_PEM } from "./supabase-root-ca.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createParticipantStatusHandler, createSupabaseAccessTokenVerifier } from "./participant-api.js";
+import { createParticipantQuoteHandler } from "./participant-quote-api.js";
+import { issuePersistentQuote } from "./quote-issuer.js";
 import { createParticipantReferralHandler } from "./referral-api.js";
 import {
   createParticipantRegistrationHandler,
@@ -12,6 +14,7 @@ let pool: Pool | undefined;
 let registration: ReturnType<typeof createParticipantRegistrationHandler> | undefined;
 let status: ReturnType<typeof createParticipantStatusHandler> | undefined;
 let referrals: ReturnType<typeof createParticipantReferralHandler> | undefined;
+let quote: ReturnType<typeof createParticipantQuoteHandler> | undefined;
 let activeDatabaseHost = "NOT_INITIALIZED";
 let activeConnectionVariable = "NONE";
 
@@ -60,7 +63,15 @@ function getHandlers() {
     pool, createSupabaseAccessTokenVerifier(supabaseUrl, anonKey),
     process.env.ABC_REFERRALS_ENABLED === "true",
   );
-  return { registration, status, referrals };
+  if (!quote) quote = createParticipantQuoteHandler({
+    pool,
+    verifyAccessToken: createSupabaseAccessTokenVerifier(supabaseUrl, anonKey),
+    provider: null,
+    configuration: null,
+    policy: null,
+    issueQuote: (request, policy) => issuePersistentQuote(pool!, request, policy),
+  });
+  return { registration, status, referrals, quote };
 }
 
 async function toRequest(incoming: IncomingMessage): Promise<Request | Response> {
@@ -99,7 +110,7 @@ async function toRequest(incoming: IncomingMessage): Promise<Request | Response>
 
 /** Vercel Node function adapter for the existing participant application handlers. */
 export async function handleVercelParticipantEndpoint(
-  endpoint: "register" | "status" | "referrals",
+  endpoint: "register" | "status" | "referrals" | "quote",
   incoming: IncomingMessage,
   outgoing: ServerResponse,
 ): Promise<void> {
@@ -112,7 +123,9 @@ export async function handleVercelParticipantEndpoint(
         ? await handlers.registration(request)
         : endpoint === "status"
           ? await handlers.status(request)
-          : await handlers.referrals(request);
+          : endpoint === "referrals"
+            ? await handlers.referrals(request)
+            : await handlers.quote(request);
     outgoing.writeHead(response.status, Object.fromEntries(response.headers.entries()));
     outgoing.end(Buffer.from(await response.arrayBuffer()));
   } catch (error) {
