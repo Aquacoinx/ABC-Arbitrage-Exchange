@@ -406,11 +406,15 @@ export function createCreatorFeeReconciliationHandler(dependencies: {
     const actorWallet = adminAuthorized ? identity!.walletAddress.toLowerCase() : null;
     const audit = (action: AdminAuditAction, outcome: AdminAuditOutcome, metadata: Record<string, unknown> = {}) =>
       appendAdminAuditEvent(dependencies.pool, { action, actorType, actorWallet, outcome, requestId, metadata });
-    const runAudited = async <T>(action: AdminAuditAction, operation: () => Promise<T>): Promise<T> => {
+    const runAudited = async <T>(
+      action: AdminAuditAction,
+      operation: () => Promise<T>,
+      successMetadata: (result: T) => Record<string, unknown> = () => ({}),
+    ): Promise<T> => {
       await audit(action, "REQUESTED");
       try {
         const result = await operation();
-        await audit(action, "SUCCEEDED");
+        await audit(action, "SUCCEEDED", successMetadata(result));
         return result;
       } catch (error) {
         await audit(action, "FAILED", { errorType: error instanceof Error ? error.name : "Error" });
@@ -423,8 +427,10 @@ export function createCreatorFeeReconciliationHandler(dependencies: {
           await audit("CREATOR_FEE_SCAN", "DENIED", { reason: "AUTH_REQUIRED" });
           return json(401, { error: "CENTRAL_TREASURY_AUTH_REQUIRED" });
         }
-        const result = await runAudited("CREATOR_FEE_SCAN", () =>
-          scanFinalizedCreatorFeeEvents(dependencies.pool, dependencies.rpc!));
+        const result = await runAudited("CREATOR_FEE_SCAN",
+          () => scanFinalizedCreatorFeeEvents(dependencies.pool, dependencies.rpc!),
+          (value) => ({ scannedToBlock: value.scannedToBlock, insertedReceipts: value.insertedReceipts,
+            insertedCreatorFeesUsdGAtomic: value.insertedCreatorFeesUsdGAtomic }));
         return json(200, { status: "SCANNED", ...result });
       }
       if (body.action === "claim" && typeof body.transactionHash === "string") {
@@ -432,8 +438,9 @@ export function createCreatorFeeReconciliationHandler(dependencies: {
           await audit("CREATOR_FEE_CLAIM_RECORD", "DENIED", { reason: "CENTRAL_WALLET_AUTH_REQUIRED" });
           return json(401, { error: "CENTRAL_TREASURY_AUTH_REQUIRED" });
         }
-        const result = await runAudited("CREATOR_FEE_CLAIM_RECORD", () =>
-          verifyAndRecordCreatorFeeClaim(dependencies.pool, dependencies.rpc!, body.transactionHash as string));
+        const result = await runAudited("CREATOR_FEE_CLAIM_RECORD",
+          () => verifyAndRecordCreatorFeeClaim(dependencies.pool, dependencies.rpc!, body.transactionHash as string),
+          (value) => ({ transactionHash: value.transactionHash, amountUsdGAtomic: value.amountUsdGAtomic }));
         return json(200, { status: "CLAIM_RECORDED", ...result });
       }
       if (body.action === "status") {
@@ -470,7 +477,10 @@ export function createCreatorFeeReconciliationHandler(dependencies: {
               treasury: treasury.rows[0] ?? null,
             };
           } finally { client.release(); }
-        });
+        }, (value) => ({ finalizedBlockNumber: value.finalizedBlockNumber,
+          feeEscrowClaimableUsdGAtomic: value.feeEscrowClaimableUsdGAtomic,
+          creatorFeeAccruedUsdGAtomic: value.creatorFeeAccruedUsdGAtomic,
+          creatorFeeClaimedUsdGAtomic: value.creatorFeeClaimedUsdGAtomic }));
         return json(200, result);
       }
       return json(400, { error: "UNSUPPORTED_RECONCILIATION_ACTION" });
