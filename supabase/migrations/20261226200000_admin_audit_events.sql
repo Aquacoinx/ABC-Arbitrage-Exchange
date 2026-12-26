@@ -3,7 +3,7 @@ CREATE TABLE abc_private.admin_audit_events (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   occurred_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   action text NOT NULL CHECK (action IN ('CREATOR_FEE_SCAN','CREATOR_FEE_STATUS','CREATOR_FEE_CLAIM_RECORD')),
-  actor_type text NOT NULL CHECK (actor_type IN ('CENTRAL_WALLET','CRON','UNKNOWN')),
+  actor_type text NOT NULL CHECK (actor_type IN ('CENTRAL_WALLET','CRON','PARTICIPANT','UNKNOWN')),
   actor_wallet text CHECK (actor_wallet IS NULL OR actor_wallet ~ '^0x[0-9a-f]{40}$'),
   outcome text NOT NULL CHECK (outcome IN ('REQUESTED','SUCCEEDED','FAILED','DENIED')),
   request_id text CHECK (request_id IS NULL OR length(request_id) BETWEEN 1 AND 128),
