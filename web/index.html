@@ -146,8 +146,46 @@
 </section>
 </main>
 <footer class="wrap footer"><span><strong>ABC</strong> · Participant portal</span><span>Robinhood Chain context · USDG settlement · No live trading or payouts enabled</span><span>© ABC</span></footer>
+<script>
+(() => {
+  const status = document.getElementById("auth-status");
+  const timer = setTimeout(() => {
+    if (status && status.textContent === "Wallet discovery is starting.") {
+      status.textContent = "Secure sign-in is taking too long to load. Check your connection and reload once; no wallet action has been requested.";
+      status.dataset.state = "error";
+    }
+  }, 12000);
+  window.addEventListener("abc-auth-ready", () => clearTimeout(timer), { once: true });
+})();
+</script>
 <script type="module">
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+const loadSupabase = async (url, timeoutMs = 7000) => {
+  let timer;
+  try {
+    return await Promise.race([
+      import(url),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("Supabase client load timed out")), timeoutMs); })
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+let createClient;
+try {
+  ({ createClient } = await loadSupabase("https://esm.sh/@supabase/supabase-js@2"));
+} catch (primaryError) {
+  try {
+    ({ createClient } = await loadSupabase("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm"));
+  } catch (fallbackError) {
+    const status = document.getElementById("auth-status");
+    if (status) {
+      status.textContent = "Secure sign-in could not load its authentication library. Check your connection or content blocker, then reload. No wallet action has been requested.";
+      status.dataset.state = "error";
+    }
+    throw fallbackError;
+  }
+}
+window.dispatchEvent(new Event("abc-auth-ready"));
 
 const SUPABASE_URL = "https://zdwfredxzikbnbptdguz.supabase.co";
 const SUPABASE_KEY = "sb_publishable_8S_jULXwbmH7-ibD41jlXQ_bydf9DgU";
