@@ -153,7 +153,7 @@ const summarizeReceipt = (receipt) => receipt ? {
   status: receipt.status,
   blockNumber: receipt.blockNumber,
   relevantLogs: (receipt.logs ?? []).filter(log =>
-    [market.poolManager, market.token, market.usdg, market.hook, market.feeEscrow].some(address => address.toLowerCase() === log.address.toLowerCase())
+    [market.manager, market.token, market.usdg, market.hook, market.feeEscrow].some(address => typeof address === "string" && typeof log.address === "string" && address.toLowerCase() === log.address.toLowerCase())
   ).map(log => ({
     address: log.address,
     topics: log.topics,
