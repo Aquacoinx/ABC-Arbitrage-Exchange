@@ -11,13 +11,24 @@ let pool: Pool | undefined;
 let registration: ReturnType<typeof createParticipantRegistrationHandler> | undefined;
 let status: ReturnType<typeof createParticipantStatusHandler> | undefined;
 let referrals: ReturnType<typeof createParticipantReferralHandler> | undefined;
+let activeDatabaseHost = "NOT_INITIALIZED";
+let activeConnectionVariable = "NONE";
 
 function getHandlers() {
   const supabaseUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  const connectionString = process.env.DATABASE_URL ||
-    process.env.POSTGRES_URL ||
-    process.env.POSTGRES_URL_NON_POOLING;
+  const connectionConfig = [
+    ["DATABASE_URL", process.env.DATABASE_URL],
+    ["POSTGRES_URL", process.env.POSTGRES_URL],
+    ["POSTGRES_URL_NON_POOLING", process.env.POSTGRES_URL_NON_POOLING],
+  ].find((entry): entry is [string, string] => typeof entry[1] === "string" && entry[1].length > 0);
+  const connectionString = connectionConfig?.[1];
+  activeConnectionVariable = connectionConfig?.[0] ?? "NONE";
+  try {
+    activeDatabaseHost = connectionString ? new URL(connectionString).hostname : "UNAVAILABLE";
+  } catch {
+    activeDatabaseHost = "UNPARSEABLE";
+  }
   if (!supabaseUrl || !anonKey || !connectionString) {
     throw new Error("Participant API runtime environment is incomplete");
   }
@@ -91,6 +102,8 @@ export async function handleVercelParticipantEndpoint(
   } catch (error) {
     const failure = error as { code?: unknown; name?: unknown };
     console.error("[abc-participant-runtime] endpoint-failed", {
+      connectionVariable: activeConnectionVariable,
+      databaseHost: activeDatabaseHost,
       code: typeof failure?.code === "string" ? failure.code : "UNCLASSIFIED",
       name: typeof failure?.name === "string" ? failure.name : "Error",
     });
