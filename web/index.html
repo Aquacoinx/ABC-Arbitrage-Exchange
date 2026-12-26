@@ -149,12 +149,14 @@
 <script>
 (() => {
   const status = document.getElementById("auth-status");
+  // Allow both bounded CDN attempts (7s each) to finish before showing a timeout.
+  // A module-level import failure updates the status separately with a distinct message.
   const timer = setTimeout(() => {
     if (status && status.textContent === "Wallet discovery is starting.") {
-      status.textContent = "Secure sign-in is taking too long to load. Check your connection and reload once; no wallet action has been requested.";
+      status.textContent = "Secure sign-in is still loading. Check your connection and reload if it does not finish; no wallet action has been requested.";
       status.dataset.state = "error";
     }
-  }, 12000);
+  }, 18000);
   window.addEventListener("abc-auth-ready", () => clearTimeout(timer), { once: true });
 })();
 </script>
