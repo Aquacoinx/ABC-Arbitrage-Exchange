@@ -1,10 +1,10 @@
 # ABC Launch-Readiness and Recovery Runbook
 
-**Scope:** provider-independent preparation for the ABC/USDG participant programme on Robinhood Chain (chain ID 4663). This runbook does not authorize a launch, deployment, signing, broadcasting, payout, buyback, or movement of funds.
+**Scope:** ABC/USDG participant programme on Robinhood Chain (chain ID 4663). The owner has approved a controlled production portal release. This runbook does not authorize signing, broadcasting, payouts, buybacks, or movement of funds.
 
 ## 1. Current operating posture
 
-- ABC is not yet launched. Treat token contract, token decimals, USDG decimals, pool identity, and launch-specific identifiers as **unknown** until verified from authoritative launch records and on-chain state.
+- The integration candidate has passed a read-only chain check for chain ID 4663, ABC/USDG token identity and decimals, Pons v4 pool/hook identity, pool state and quote simulation. Repeat these checks at the production release block; prior CI evidence is not permanent proof.
 - Participant and treasury workflows remain simulation/read-only. No transaction may be signed or broadcast.
 - The project's creator-fee share is 3% of eligible ABC trades, paid to the project in USDG. Verify the actual receipt and documented rounding before crediting the treasury.
 - Creator-fee income, buyback availability, committed buybacks, and buyback spend are separate accounting balances. A buyback is an expense/treasury use, not creator-fee income or independent arbitrage profit.
@@ -48,11 +48,11 @@ Do not enable any participant offer until every applicable gate below has eviden
 - If verified treasury funds cannot cover the entire buyback commitment, no quote is offered.
 - Estimates are not guarantees. Participant-facing terms must show the exact offer and expiry before a participant decides.
 
-### Participant terms and legal review
-- Use `docs/participant-terms-and-risk-disclosures-draft.md` only as a review draft. It is not approved for publication or participant acceptance.
-- Obtain written qualified legal/compliance review for every intended participant jurisdiction, the 3.00% fee disclosure (2.70% project / 0.30% PonsFamily), risk warnings, privacy notice, referral rules, eligibility restrictions, marketing, tax, AML/CFT, and licensing/authorization requirements.
-- Publish only counsel-approved terms and privacy notice. Record affirmative participant acceptance against an immutable version identifier and content hash before enrollment/offer acceptance.
-- Do not represent legal or regulatory compliance as confirmed until the responsible qualified reviewer has signed off in writing.
+### Participant terms and legal responsibilities
+- Written external legal counsel is optional for the technical portal release and is not a build prerequisite.
+- The current participant-terms document remains a draft and must not be described as legally approved.
+- Before offering buybacks or other financial services to external participants, the project operator remains responsible for complying with applicable licensing, AML/CFT, sanctions, tax, consumer-protection, marketing and jurisdictional restrictions. No global legal clearance is asserted.
+- Publish clear fee and risk disclosures and record affirmative acceptance of the applicable programme terms before a participant accepts a financial offer. Restrict access where the operator cannot lawfully provide the service.
 
 ### Token and chain verification (release-block recheck)
 - Reverify chain ID 4663, ABC and USDG contract code, token metadata/decimals, and the exact Pons v4 pool identity and token ordering at a fresh release-block observation.
@@ -76,16 +76,15 @@ Before launch approval, retain green CI evidence for:
 
 A green unit-test command alone is not proof that the isolated PostgreSQL stage passed. Keep both results.
 
-## 4. Launch-day sequence (requires separate approval)
+## 4. Controlled production release and staged activation
 
 1. Freeze the release candidate and record its exact source commit.
-2. Verify chain, token, decimals, pool, fee recipient, and treasury wallet against authoritative launch evidence.
+2. Verify chain, token, decimals, pool, fee recipient and treasury wallet against fresh read-only chain evidence.
 3. Run read-only preflight and treasury reconciliation.
 4. Confirm participant identity/account isolation and participant-only response disclosure.
-5. Confirm that every proposed offer can be fully reserved and remains profitable after all verified costs.
-6. Obtain explicit approval for any deployment or transaction execution. Without that approval, stop before signing or broadcasting.
-7. If separately authorized, perform only the approved limited action, then verify transaction finality and reconcile the resulting balances.
-8. Keep participant offers disabled until post-action verification is complete.
+5. Deploy the portal release only after the production build and CI checks pass; verify the deployed source hash and public page.
+6. Keep quote issuance and all financial execution disabled until finalized fee claims have funded the treasury and every quote can be fully reserved against verified USDG cash.
+7. Do not sign or broadcast any transaction as part of the portal release.
 
 ## 5. Incident response and recovery
 
@@ -124,4 +123,4 @@ Pausing means disabling new offers and new quote acceptance. Do not automaticall
 - Live creator-fee receipt ingestion and fee-rounding verification.
 - Any signing, broadcasting, participant buyback, payout, or funds movement.
 
-**Release rule:** no launch or participant offer until the applicable gates have evidence, reconciliation is clean, CI (including isolated PostgreSQL tests) is green, and the required separate approvals have been obtained.
+**Release rule:** the informational portal may be deployed after build/CI and production verification. Participant financial offers remain disabled until fresh market evidence, finalized fee claims, verified USDG cash, funded reserves, settlement controls and applicable operator compliance requirements are satisfied.
