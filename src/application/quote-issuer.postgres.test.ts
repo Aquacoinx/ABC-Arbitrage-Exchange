@@ -49,7 +49,7 @@ test("persistent quote issuer reserves wallet allowance, treasury and ledger in 
     wallet, queueEntryId: queueOne.rows[0]!.id,
     purchaseCostUsdG: 60n, buybackAmountUsdG: 63n,
     abcQuantityAtomic: 100n, executionCostsUsdG: 0n,
-    ttlMs: 300_000, analysisEvidence: { source: "isolated-ci-fixture" },
+    ttlMs: 300_000, analysisEvidence: { source: "isolated-ci-fixture", treasuryBalanceUsdGAtomic: "1000" },
   }, policy);
   assert.equal(first.netReturnBps, 500n);
 
@@ -58,7 +58,7 @@ test("persistent quote issuer reserves wallet allowance, treasury and ledger in 
     wallet, queueEntryId: queueOne.rows[0]!.id,
     purchaseCostUsdG: 60n, buybackAmountUsdG: 63n,
     abcQuantityAtomic: 100n, executionCostsUsdG: 0n,
-    ttlMs: 300_000, analysisEvidence: { source: "isolated-ci-fixture" },
+    ttlMs: 300_000, analysisEvidence: { source: "isolated-ci-fixture", treasuryBalanceUsdGAtomic: "1000" },
   }, policy);
   assert.equal(retry.id, first.id);
   assert.equal(retry.expiresAt.getTime(), first.expiresAt.getTime());
@@ -68,7 +68,7 @@ test("persistent quote issuer reserves wallet allowance, treasury and ledger in 
       id: first.id, wallet, queueEntryId: queueOne.rows[0]!.id,
       purchaseCostUsdG: 60n, buybackAmountUsdG: 63n,
       abcQuantityAtomic: 100n, executionCostsUsdG: 1n,
-      ttlMs: 300_000, analysisEvidence: { source: "isolated-ci-fixture" },
+      ttlMs: 300_000, analysisEvidence: { source: "isolated-ci-fixture", treasuryBalanceUsdGAtomic: "1000" },
     }, policy),
     /different immutable terms/,
   );
@@ -77,7 +77,7 @@ test("persistent quote issuer reserves wallet allowance, treasury and ledger in 
       id: first.id, wallet, queueEntryId: queueOne.rows[0]!.id,
       purchaseCostUsdG: 60n, buybackAmountUsdG: 63n,
       abcQuantityAtomic: 100n, executionCostsUsdG: 0n,
-      ttlMs: 300_000, analysisEvidence: { source: "tampered-evidence" },
+      ttlMs: 300_000, analysisEvidence: { source: "tampered-evidence", treasuryBalanceUsdGAtomic: "1000" },
     }, policy),
     /different immutable terms/,
   );
@@ -101,7 +101,7 @@ test("persistent quote issuer reserves wallet allowance, treasury and ledger in 
       wallet, queueEntryId: queueTwo.rows[0]!.id,
       purchaseCostUsdG: 50n, buybackAmountUsdG: 52n,
       abcQuantityAtomic: 80n, executionCostsUsdG: 0n,
-      ttlMs: 300_000, analysisEvidence: { source: "isolated-ci-fixture" },
+      ttlMs: 300_000, analysisEvidence: { source: "isolated-ci-fixture", treasuryBalanceUsdGAtomic: "1000" },
     }, policy),
     /Rolling 24-hour USDG wallet limit exceeded/,
   );
@@ -115,7 +115,7 @@ test("persistent quote issuer reserves wallet allowance, treasury and ledger in 
       id: first.id, wallet, queueEntryId: queueOne.rows[0]!.id,
       purchaseCostUsdG: 60n, buybackAmountUsdG: 63n,
       abcQuantityAtomic: 100n, executionCostsUsdG: 0n,
-      ttlMs: 300_000, analysisEvidence: { source: "isolated-ci-fixture" },
+      ttlMs: 300_000, analysisEvidence: { source: "isolated-ci-fixture", treasuryBalanceUsdGAtomic: "1000" },
     }, policy),
     /Quote expired; its treasury reservation was released/,
   );
@@ -124,7 +124,7 @@ test("persistent quote issuer reserves wallet allowance, treasury and ledger in 
       id: first.id, wallet, queueEntryId: queueOne.rows[0]!.id,
       purchaseCostUsdG: 60n, buybackAmountUsdG: 63n,
       abcQuantityAtomic: 100n, executionCostsUsdG: 0n,
-      ttlMs: 300_000, analysisEvidence: { source: "isolated-ci-fixture" },
+      ttlMs: 300_000, analysisEvidence: { source: "isolated-ci-fixture", treasuryBalanceUsdGAtomic: "1000" },
     }, policy),
     /non-retryable state/,
   );
