@@ -74,7 +74,7 @@ test("participant status exposes only the active quote's estimated net profit", 
       rows: (sql.includes("JOIN abc_private.queue_entries") ? [{
         queue_entry_id: "00000000-0000-4000-8000-000000000010", queue_status: "QUOTED", queue_position: 1, queued_ahead_count: 0,
         waiting_started_at: new Date(Date.now() - 3_600_000), waiting_period_ms: "3600000",
-        throughput_per_hour: "1", quote_id: "00000000-0000-4000-8000-000000000011",
+        throughput_per_hour: "1", quote_id: "00000000-0000-4000-8000-000000000011", quote_status: "ISSUED", settlement_intent_status: null,
         quote_purchase_cost_usdg_atomic: "10000000", quote_buyback_amount_usdg_atomic: "10220000",
         quote_abc_quantity_atomic: "2793240437369270292532564",
         quote_analysis_evidence: { marketSellValueUsdGAtomic: "9351282", minimumMarketSellValueUsdGAtomic: "9258053", targetReturnBps: "200", executionCostsUsdGAtomic: "20812" },
@@ -90,6 +90,8 @@ test("participant status exposes only the active quote's estimated net profit", 
   assert.equal(body.opportunityAvailable, true);
   assert.deepEqual(body.activeQuote, {
     id: "00000000-0000-4000-8000-000000000011",
+    status: "ISSUED",
+    settlementIntentStatus: null,
     purchaseCostUsdGAtomic: "10000000",
     buybackAmountUsdGAtomic: "10220000",
     abcQuantityAtomic: "2793240437369270292532564",
