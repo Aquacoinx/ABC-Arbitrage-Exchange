@@ -34,7 +34,8 @@
 }
 
 
-.referral-card{grid-column:1/-1}.referral-code-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;border:1px solid #30485b;border-radius:11px;background:#0b1522;margin:14px 0}.referral-code-row strong{font:700 15px ui-monospace,monospace;letter-spacing:1px;color:var(--mint);overflow-wrap:anywhere}.referral-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:14px 0}.referral-stats>div{padding:12px;border:1px solid #263b50;border-radius:11px;background:#101f2e}.referral-stats span{display:block;color:var(--muted);font-size:10px}.referral-stats b{display:block;margin-top:5px;font:700 16px Manrope}@media(max-width:620px){.referral-stats{grid-template-columns:repeat(2,1fr)}}\n.queue-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:15px}.queue-actions .btn{min-width:170px}.queue-details{margin-top:12px;padding:10px 12px;border:1px solid #30485b;border-radius:10px;background:#101f2e;color:#c8d8e8;font-size:11px;line-height:1.7}.queue-details[hidden]{display:none}.queue-feedback{margin-top:10px;min-height:18px}.queue-feedback[data-state=error]{color:var(--red)}.queue-feedback[data-state=success]{color:var(--mint)}#join-queue:disabled{opacity:.5;cursor:not-allowed;transform:none}
+.referral-card{grid-column:1/-1}.referral-code-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;border:1px solid #30485b;border-radius:11px;background:#0b1522;margin:14px 0}.referral-code-row strong{font:700 15px ui-monospace,monospace;letter-spacing:1px;color:var(--mint);overflow-wrap:anywhere}.referral-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:14px 0}.referral-stats>div{padding:12px;border:1px solid #263b50;border-radius:11px;background:#101f2e}.referral-stats span{display:block;color:var(--muted);font-size:10px}.referral-stats b{display:block;margin-top:5px;font:700 16px Manrope}@media(max-width:620px){.referral-stats{grid-template-columns:repeat(2,1fr)}}
+.queue-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:15px}.queue-actions .btn{min-width:170px}.queue-details{margin-top:12px;padding:10px 12px;border:1px solid #30485b;border-radius:10px;background:#101f2e;color:#c8d8e8;font-size:11px;line-height:1.7}.queue-details[hidden]{display:none}.queue-feedback{margin-top:10px;min-height:18px}.queue-feedback[data-state=error]{color:var(--red)}.queue-feedback[data-state=success]{color:var(--mint)}#join-queue:disabled{opacity:.5;cursor:not-allowed;transform:none}
 </style>
 </head>
 <body>
@@ -480,7 +481,8 @@ async function joinQueue() {
     syncQueueButton();
   }
 }
-$("join-queue").addEventListener("click", joinQueue);\n
+$("join-queue").addEventListener("click", joinQueue);
+
 function referralFeedback(message, state = "info") {
   const node = $("referral-feedback"); node.textContent = message; node.dataset.state = state;
 }
@@ -556,7 +558,8 @@ function renderAuthenticated(user, address) {
   $("dash-address").textContent = address ? compact(address) : "Authenticated EVM wallet";
   $("dashboard").scrollIntoView({ behavior: "smooth", block: "start" });
   setStatus("Your wallet has authenticated successfully.", "success");
-  void loadQueueStatus();\n  void loadReferrals();
+  void loadQueueStatus();
+  void loadReferrals();
 }
 async function restoreSession() {
   const { data } = await supabase.auth.getSession();
