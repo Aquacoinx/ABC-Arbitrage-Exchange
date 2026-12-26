@@ -22,9 +22,10 @@ SQL
 "${PSQL[@]}" -f supabase/migrations/20261226170000_creator_fee_reconciliation.sql
 "${PSQL[@]}" -f supabase/migrations/20261226180000_private_ledger_rls_hardening.sql
 "${PSQL[@]}" -f supabase/migrations/20261226190000_private_ledger_browser_deny_policies.sql
+"${PSQL[@]}" -f supabase/migrations/20261226200000_admin_audit_events.sql
  browser_policy_count=$("${PSQL[@]}" -Atc "SELECT count(*) FROM pg_policies WHERE schemaname='abc_private' AND policyname='abc_private_deny_browser_access';")
-if [[ "$browser_policy_count" != "14" ]]; then
-  echo "Expected 14 explicit browser-deny policies, found: $browser_policy_count"
+if [[ "$browser_policy_count" != "15" ]]; then
+  echo "Expected 15 explicit browser-deny policies, found: $browser_policy_count"
   exit 1
 fi
 
@@ -38,6 +39,37 @@ fi
 service_role_access=$("${PSQL[@]}" -Atc "SELECT has_schema_privilege('service_role','abc_private','USAGE') || '|' || has_table_privilege('service_role','abc_private.settlement_intents','SELECT') || '|' || has_table_privilege('service_role','abc_private.creator_fee_claim_receipts','SELECT');")
 if [[ "$service_role_access" != "true|true|true" ]]; then
   echo "Service-role private settlement/claim access is incomplete: $service_role_access"
+  exit 1
+fi
+
+audit_access=$("${PSQL[@]}" -Atc "SELECT has_table_privilege('service_role','abc_private.admin_audit_events','INSERT') || '|' || has_table_privilege('service_role','abc_private.admin_audit_events','SELECT') || '|' || has_table_privilege('service_role','abc_private.admin_audit_events','UPDATE') || '|' || has_table_privilege('service_role','abc_private.admin_audit_events','DELETE');")
+if [[ "$audit_access" != "true|true|false|false" ]]; then
+  echo "Admin audit access is not append-only: $audit_access"
+  exit 1
+fi
+
+# The privileged audit log accepts inserts but rejects mutation and truncation.
+"${PSQL[@]}" <<'SQL'
+SET ROLE service_role;
+INSERT INTO abc_private.admin_audit_events(action,actor_type,outcome,metadata)
+VALUES ('CREATOR_FEE_STATUS','CENTRAL_WALLET','SUCCEEDED','{"test":true}'::jsonb);
+RESET ROLE;
+SQL
+audit_rows=$("${PSQL[@]}" -Atc "SELECT count(*) FROM abc_private.admin_audit_events WHERE metadata @> '{\"test\":true}'::jsonb;")
+if [[ "$audit_rows" != "1" ]]; then
+  echo "Service role could not append the audit event"
+  exit 1
+fi
+if "${PSQL[@]}" -c "UPDATE abc_private.admin_audit_events SET metadata='{}'::jsonb WHERE metadata @> '{\"test\":true}'::jsonb;" >/tmp/abc-audit-update.out 2>&1; then
+  echo "Append-only audit table unexpectedly allowed UPDATE"
+  exit 1
+fi
+if "${PSQL[@]}" -c "DELETE FROM abc_private.admin_audit_events WHERE metadata @> '{\"test\":true}'::jsonb;" >/tmp/abc-audit-delete.out 2>&1; then
+  echo "Append-only audit table unexpectedly allowed DELETE"
+  exit 1
+fi
+if "${PSQL[@]}" -c "TRUNCATE abc_private.admin_audit_events;" >/tmp/abc-audit-truncate.out 2>&1; then
+  echo "Append-only audit table unexpectedly allowed TRUNCATE"
   exit 1
 fi
 
