@@ -45,6 +45,7 @@ export interface TrustedCycleQuoteProvider {
   readCycleEvidence(
     configuration: Readonly<QuoteMarketConfiguration>,
     inputUsdGAtomic: bigint,
+    participantWallet: string,
   ): Promise<TrustedCycleQuoteEvidence>;
 }
 
@@ -203,7 +204,7 @@ export function createParticipantQuoteHandler(dependencies: QuoteApiDependencies
     if (!Number.isSafeInteger(now) || now < 0) return json(503, { error: "QUOTE_VALIDATION_CLOCK_UNAVAILABLE" });
     let evidence: TrustedCycleQuoteEvidence;
     try {
-      evidence = await dependencies.provider.readCycleEvidence(dependencies.configuration, inputUsdGAtomic);
+      evidence = await dependencies.provider.readCycleEvidence(dependencies.configuration, inputUsdGAtomic, wallet);
     } catch {
       return json(503, { error: "TRUSTED_MARKET_EVIDENCE_UNAVAILABLE" });
     }
