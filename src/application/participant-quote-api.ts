@@ -185,6 +185,11 @@ export function createParticipantQuoteHandler(dependencies: QuoteApiDependencies
         dependencies.policy.quote.maximumNetReturnBps > 500n) {
       return json(503, { error: "QUOTE_RETURN_POLICY_OUTSIDE_APPROVED_2_TO_5_PERCENT_RANGE" });
     }
+    if (dependencies.policy.quote.minimumNetReturnBps < 200n ||
+        dependencies.policy.quote.maximumNetReturnBps < dependencies.policy.quote.minimumNetReturnBps ||
+        dependencies.policy.quote.maximumNetReturnBps > 500n) {
+      return json(503, { error: "QUOTE_RETURN_POLICY_OUTSIDE_APPROVED_2_TO_5_PERCENT_RANGE" });
+    }
     if (typeof dependencies.policy.quote.maxRolling24hUsdGAtomic !== "bigint" ||
         dependencies.policy.quote.maxRolling24hUsdGAtomic <= 0n) {
       return json(503, { error: "VERIFIED_USDG_LIMIT_NOT_CONFIGURED" });
