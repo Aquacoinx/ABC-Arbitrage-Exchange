@@ -27,7 +27,7 @@ test("Supabase verifier asks Auth to validate the session and validates returned
 test("response is limited to the participant's queue and hides treasury and market details", async () => {
   const pool = { connect: async () => ({
     query: async <Row = Record<string, unknown>>(sql: string) => {
-      const rows: unknown[] = sql.includes("JOIN abc_private.queue_entries")
+      const rows: unknown[] = sql.includes("FROM abc_private.settlements") ? [] : sql.includes("JOIN abc_private.queue_entries")
         ? [{ queue_entry_id: "00000000-0000-4000-8000-000000000010", queue_status: "WAITING", queue_position: 2, queued_ahead_count: 0, waiting_started_at: new Date(Date.now()-60_000), waiting_period_ms: "3600000", throughput_per_hour: "2", quote_id: null, quote_purchase_cost_usdg_atomic: null, quote_buyback_amount_usdg_atomic: null, quote_abc_quantity_atomic: null, quote_analysis_evidence: null, quote_net_return_usdg_atomic: null, quote_net_return_bps: null, quote_expires_at: null }]
         : [{ ok: 1 }];
       return { rows: rows as Row[], rowCount: rows.length };
@@ -43,6 +43,7 @@ test("response is limited to the participant's queue and hides treasury and mark
   assert.equal(body.queue.position, 2);
   assert.equal(body.opportunityAvailable, false);
   assert.equal(body.estimatedProfit, null);
+  assert.equal(body.latestSettlement, null);
   assert.equal("treasury" in body, false);
   assert.equal(response.headers.get("cache-control"), "private, no-store");
 });
@@ -50,8 +51,8 @@ test("response is limited to the participant's queue and hides treasury and mark
 
 test("participant status reports queued delay plus mandatory wait without starting the wait early", async () => {
   const pool = { connect: async () => ({
-    query: async <Row = Record<string, unknown>>() => ({
-      rows: [{
+    query: async <Row = Record<string, unknown>>(sql: string) => ({
+      rows: sql.includes("FROM abc_private.settlements") ? [] : [{
         queue_entry_id: "00000000-0000-4000-8000-000000000010", queue_status: "QUEUED", queue_position: 3, queued_ahead_count: 2,
         waiting_started_at: null, waiting_period_ms: "3600000", throughput_per_hour: "2",
         quote_net_return_usdg_atomic: null, quote_net_return_bps: null, quote_expires_at: null,
@@ -71,7 +72,7 @@ test("participant status exposes only the active quote's estimated net profit", 
   const expiresAt = new Date(Date.now() + 60_000);
   const pool = { connect: async () => ({
     query: async <Row = Record<string, unknown>>(sql: string) => ({
-      rows: (sql.includes("JOIN abc_private.queue_entries") ? [{
+      rows: (sql.includes("FROM abc_private.settlements") ? [] : sql.includes("JOIN abc_private.queue_entries") ? [{
         queue_entry_id: "00000000-0000-4000-8000-000000000010", queue_status: "QUOTED", queue_position: 1, queued_ahead_count: 0,
         waiting_started_at: new Date(Date.now() - 3_600_000), waiting_period_ms: "3600000",
         throughput_per_hour: "1", quote_id: "00000000-0000-4000-8000-000000000011", quote_status: "ISSUED", settlement_intent_status: null,
@@ -88,6 +89,7 @@ test("participant status exposes only the active quote's estimated net profit", 
   const response = await handler(new Request("https://local.test", { headers: { authorization: "Bearer valid" } }));
   const body = await response.json() as Record<string, any>;
   assert.equal(body.opportunityAvailable, true);
+  assert.equal(body.latestSettlement, null);
   assert.deepEqual(body.activeQuote, {
     id: "00000000-0000-4000-8000-000000000011",
     status: "ISSUED",
