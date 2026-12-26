@@ -57,6 +57,9 @@ ALTER TABLE abc_private.settlements
 
 CREATE UNIQUE INDEX settlement_intents_buy_abc_log_unique
   ON abc_private.settlement_intents(participant_buy_tx_hash, participant_buy_abc_log_index);
+CREATE UNIQUE INDEX settlements_intent_unique
+  ON abc_private.settlements(settlement_intent_id)
+  WHERE settlement_intent_id IS NOT NULL;
 CREATE UNIQUE INDEX settlements_participant_buy_swap_unique
   ON abc_private.settlements(participant_buy_tx_hash, participant_buy_swap_log_index);
 CREATE UNIQUE INDEX settlements_participant_transfer_unique
