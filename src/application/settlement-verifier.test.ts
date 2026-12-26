@@ -4,7 +4,7 @@ import { ABC_PONS_V4_MARKET as market } from "./abc-pons-v4-market.js";
 import { createSettlementVerifier, type RpcTransport } from "./settlement-verifier.js";
 
 const TRANSFER = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
-const SWAP = "0xe34f199b19b2b4f47f68442619d555527d244f78a3297ea89325f843f87b8b54";
+const SWAP = "0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f";
 const HOOK_FEE = "0xc532c43b3423e14ef72748f1c8291238829ca0af8ba9b67975ad1483485a4b4d";
 const participant = "0x00000000000000000000000000000000000000ab";
 const router = "0x00000000000000000000000000000000000000cd";
