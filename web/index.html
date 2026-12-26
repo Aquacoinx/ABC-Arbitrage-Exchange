@@ -211,6 +211,7 @@ let activeProvider = null;
 let profileComplete = false;
 let queueBusy = false;
 let hasActiveQueue = false;
+let queueStatusKnown = false;
 
 function setStatus(message, state = "info") {
   status.textContent = message;
@@ -336,10 +337,12 @@ function syncQueueButton() {
   if (!button) return;
   button.disabled = queueBusy || !profileComplete;
   button.textContent = queueBusy ? "Please wait…" :
+    !queueStatusKnown ? "Retry queue status →" :
     hasActiveQueue ? "Refresh queue status" :
     profileComplete ? "Join Queue →" : "Complete profile to join";
 }
 function renderNotEnrolled() {
+  queueStatusKnown = true;
   hasActiveQueue = false;
   $("queue-heading").textContent = "Not enrolled yet";
   $("queue-description").textContent = "Your wallet is authenticated. Join the queue when you are ready. A one-hour waiting period applies after queue processing starts.";
@@ -360,6 +363,7 @@ function renderQueueStatus(queue) {
     setQueueFeedback("Your account is ready. Join the queue to enroll.", "info");
     return;
   }
+  queueStatusKnown = true;
   hasActiveQueue = true;
   $("queue-heading").textContent = "Your enrollment is confirmed";
   $("queue-description").textContent = "Your queue status is shown below. Position and estimated wait may change as the queue is processed.";
@@ -399,7 +403,9 @@ async function loadQueueStatus(existingSession) {
     setQueueFeedback("Queue status updated.", "success");
     return true;
   } catch {
-    setQueueFeedback("Queue status could not be loaded. Please try again.", "error");
+    queueStatusKnown = false;
+    syncQueueButton();
+    setQueueFeedback("Queue status could not be loaded. Your enrollment may already be saved. Retry status before submitting another request.", "error");
     return false;
   }
 }
@@ -407,6 +413,14 @@ async function joinQueue() {
   if (queueBusy) return;
   if (!profileComplete) {
     setQueueFeedback("Save your display name before joining the queue.", "error");
+    return;
+  }
+  if (!queueStatusKnown) {
+    queueBusy = true;
+    syncQueueButton();
+    await loadQueueStatus();
+    queueBusy = false;
+    syncQueueButton();
     return;
   }
   if (hasActiveQueue) {
@@ -475,7 +489,8 @@ async function joinQueue() {
     const refreshed = await loadQueueStatus(session);
     if (!refreshed) setQueueFeedback("Enrollment is confirmed. Your queue position will appear when the status service responds.", "success");
   } catch (error) {
-    setQueueFeedback(error instanceof Error ? error.message : "Queue enrollment failed. Please try again.", "error");
+    queueStatusKnown = false;
+    setQueueFeedback(error instanceof Error ? error.message + " Refresh queue status before retrying enrollment." : "Queue enrollment failed. Refresh queue status before retrying.", "error");
   } finally {
     queueBusy = false;
     syncQueueButton();
@@ -516,6 +531,13 @@ async function loadReferrals() {
         + (latest ? " Latest request: " + latest.status + " (" + usdG(latest.amountUsdGAtomic) + " USDG)." : "");
     referralFeedback("Referral information updated.", "success");
   } catch (error) {
+    $("referral-code").textContent = "Unavailable";
+    $("copy-referral").disabled = true;
+    $("referral-count").textContent = "—";
+    $("eligible-referrals").textContent = "—";
+    $("referral-accrued").textContent = "—";
+    $("referral-balance").textContent = "—";
+    $("referral-withdrawal-state").textContent = "Referral status is unavailable. No withdrawal can be requested until it is verified.";
     referralFeedback(error instanceof Error ? error.message : "Referral information unavailable.", "error");
   }
 }
@@ -547,6 +569,8 @@ $("request-referral-withdrawal").addEventListener("click", async () => {
 
 
 function renderAuthenticated(user, address) {
+  queueStatusKnown = false;
+  hasActiveQueue = false;
   $("session").style.display = "block";
   $("wallet-address").textContent = address || "Wallet identity verified by Supabase";
   $("onboarding").style.display = "block";
@@ -598,6 +622,10 @@ $("signout").addEventListener("click", async () => {
   $("dashboard").style.display = "none";
   activeAddress = "";
   activeProvider = null;
+  profileComplete = false;
+  queueStatusKnown = false;
+  hasActiveQueue = false;
+  syncQueueButton();
   setStatus("You have signed out.", "success");
 });
 $("refresh-session").addEventListener("click", async () => {
