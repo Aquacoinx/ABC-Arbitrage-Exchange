@@ -38,7 +38,7 @@ function fixtures(options: { wrongCurrency?: boolean } = {}) {
     data: "0x" + word(2_700_000n), logIndex: "0x7", blockNumber: "0x12", transactionHash: CLAIM_TX,
   };
   const claimReceipt = receipt(CLAIM_TX, market.centralWallet, market.feeEscrowAddress, "0x12", [claimLog]);
-  const state = { lastScanned: "0", insertedFee: null as unknown[] | null, treasuryValues: null as readonly unknown[] | null };
+  const state = { lastScanned: "0", insertedFee: null as readonly unknown[] | null, treasuryValues: null as readonly unknown[] | null };
   const pool: SqlPool = {
     connect: async () => {
       const client: SqlClient = {
