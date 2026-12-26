@@ -91,7 +91,8 @@ export async function readAbcPoolSnapshot(rpc: RpcTransport): Promise<LivePoolSn
   };
 }
 
-export function createPonsV4ReadOnlyProvider(rpc: RpcTransport): TrustedCycleQuoteProvider {
+export function createPonsV4ReadOnlyProvider(rpc: RpcTransport, executionCostUsdGAtomic: bigint): TrustedCycleQuoteProvider {
+  if (executionCostUsdGAtomic < 0n) throw new Error("Execution cost estimate must be non-negative");
   return {
     async readCycleEvidence(configuration: Readonly<QuoteMarketConfiguration>, inputUsdGAtomic: bigint): Promise<TrustedCycleQuoteEvidence> {
       if (configuration.chainId !== market.chainId ||
@@ -150,7 +151,7 @@ export function createPonsV4ReadOnlyProvider(rpc: RpcTransport): TrustedCycleQuo
         minimumAbcOutputAtomic: minAbc,
         expectedUsdGReturnAtomic: expectedUsdG,
         minimumUsdGReturnAtomic: minUsdG,
-        executionCostsUsdGAtomic: 0n,
+        executionCostsUsdGAtomic: executionCostUsdGAtomic,
         priceImpactBps: impact,
         availableDepthUsdGAtomic: probeAmount,
         observedAtMs,
