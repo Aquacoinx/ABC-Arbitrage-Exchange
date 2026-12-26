@@ -1,0 +1,188 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  createParticipantQuoteHandler,
+  type QuoteApiDependencies,
+  type TrustedCycleQuoteEvidence,
+  type QuoteMarketConfiguration,
+} from "./participant-quote-api.js";
+import type { PersistentQuote, PersistentQuoteRequest } from "./quote-issuer.js";
+
+const configuration: QuoteMarketConfiguration = {
+  chainId: 4663,
+  protocolVersion: "verified-version",
+  poolType: "verified-pool-type",
+  tokenAddress: "0x0000000000000000000000000000000000000001",
+  poolAddress: "0x0000000000000000000000000000000000000002",
+  quoteAssetAddress: "0x0000000000000000000000000000000000000003",
+  tokenDecimals: 18,
+  quoteAssetDecimals: 6,
+};
+
+const evidence: TrustedCycleQuoteEvidence = {
+  source: "PONS_FAMILY",
+  ...configuration,
+  inputUsdGAtomic: 100n,
+  expectedAbcOutputAtomic: 1_000n,
+  minimumAbcOutputAtomic: 990n,
+  expectedUsdGReturnAtomic: 110n,
+  minimumUsdGReturnAtomic: 108n,
+  executionCostsUsdGAtomic: 2n,
+  priceImpactBps: 50n,
+  availableDepthUsdGAtomic: 1_000n,
+  observedAtMs: 9_500,
+  expiresAtMs: 20_000,
+  poolIdentityVerified: true,
+};
+
+const policy = {
+  quote: {
+    maxRolling24hUsdGAtomic: 10_000n,
+    minimumNetReturnBps: 100n,
+    maximumNetReturnBps: 2_000n,
+    maximumQuoteTtlMs: 5_000,
+  },
+  maximumEvidenceAgeMs: 2_000,
+  maximumPriceImpactBps: 100n,
+  minimumDepthMultipleBps: 10_000n,
+};
+
+const queueEntryId = "00000000-0000-4000-8000-000000000010";
+const idempotencyKey = "00000000-0000-4000-8000-000000000011";
+
+function makePool(connectCount: { value: number } = { value: 0 }) {
+  return {
+    async connect() {
+      connectCount.value += 1;
+      return {
+        async query<Row>() {
+          return { rows: [{ wallet_address: "0x00000000000000000000000000000000000000ab" }] as Row[], rowCount: 1 };
+        },
+        release() {},
+      };
+    },
+  };
+}
+
+function makeQuote(request: PersistentQuoteRequest): PersistentQuote {
+  return {
+    id: request.id,
+    wallet: request.wallet,
+    purchaseCostUsdG: request.purchaseCostUsdG,
+    buybackAmountUsdG: request.buybackAmountUsdG,
+    abcQuantityAtomic: request.abcQuantityAtomic,
+    issuedAt: new Date(10_000),
+    expiresAt: new Date(15_000),
+    netReturnUsdG: 6n,
+    netReturnBps: 600n,
+  };
+}
+
+function dependencies(overrides: Partial<QuoteApiDependencies> = {}) {
+  const calls: { issued: PersistentQuoteRequest[]; db: { value: number }; provider: { value: number } } = {
+    issued: [], db: { value: 0 }, provider: { value: 0 },
+  };
+  const base: QuoteApiDependencies = {
+    pool: makePool(calls.db),
+    verifyAccessToken: async (token) => token === "valid" ? { id: "00000000-0000-4000-8000-000000000001" } : null,
+    provider: {
+      async readCycleEvidence(_configuration, amount) {
+        calls.provider.value += 1;
+        assert.equal(amount, 100n);
+        return evidence;
+      },
+    },
+    configuration,
+    policy,
+    issueQuote: async (request) => { calls.issued.push(request); return makeQuote(request); },
+    now: () => 10_000,
+  };
+  return { value: { ...base, ...overrides }, calls };
+}
+
+function request(body: Record<string, unknown> = { queueEntryId, inputUsdGAtomic: "100" }) {
+  return new Request("https://example.invalid/api/participant/quote", {
+    method: "POST",
+    headers: {
+      authorization: "Bearer valid",
+      "idempotency-key": idempotencyKey,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+}
+
+test("requires a verified Supabase session before touching database or provider", async () => {
+  const { value, calls } = dependencies();
+  const response = await createParticipantQuoteHandler(value)(new Request("https://example.invalid", {
+    method: "POST", headers: { "idempotency-key": idempotencyKey },
+    body: JSON.stringify({ queueEntryId, inputUsdGAtomic: "100" }),
+  }));
+  assert.equal(response.status, 401);
+  assert.equal(calls.db.value, 0);
+  assert.equal(calls.provider.value, 0);
+});
+
+test("fails closed when the trusted provider adapter is absent", async () => {
+  const { value, calls } = dependencies({ provider: null });
+  const response = await createParticipantQuoteHandler(value)(request());
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).error, "TRUSTED_PONS_MARKET_PROVIDER_NOT_CONFIGURED");
+  assert.equal(calls.db.value, 0);
+  assert.equal(calls.issued.length, 0);
+});
+
+test("rejects malformed or caller-supplied market values and never passes them to issuer", async () => {
+  const { value, calls } = dependencies();
+  const response = await createParticipantQuoteHandler(value)(request({
+    queueEntryId, inputUsdGAtomic: "100",
+    buybackAmountUsdGAtomic: "999999999",
+    abcQuantityAtomic: "999999999",
+    executionCostsUsdGAtomic: "0",
+    marketEvidence: { source: "CLIENT" },
+  }));
+  assert.equal(response.status, 200);
+  assert.equal(calls.issued.length, 1);
+  assert.equal(calls.issued[0]!.buybackAmountUsdG, 108n);
+  assert.equal(calls.issued[0]!.abcQuantityAtomic, 990n);
+  assert.equal(calls.issued[0]!.executionCostsUsdG, 2n);
+  assert.equal(calls.issued[0]!.purchaseCostUsdG, 100n);
+  assert.equal(calls.issued[0]!.wallet, "0x00000000000000000000000000000000000000ab");
+  assert.equal(calls.issued[0]!.analysisEvidence.source, "PONS_FAMILY");
+});
+
+test("rejects provider evidence with wrong identity, stale timestamps, or unsafe minimum output", async () => {
+  for (const altered of [
+    { ...evidence, poolAddress: "0x0000000000000000000000000000000000000004" },
+    { ...evidence, observedAtMs: 1 },
+    { ...evidence, minimumAbcOutputAtomic: 1_001n },
+    { ...evidence, minimumUsdGReturnAtomic: 111n },
+    { ...evidence, inputUsdGAtomic: 99n },
+  ]) {
+    const { value, calls } = dependencies({
+      provider: { readCycleEvidence: async () => altered },
+    });
+    const response = await createParticipantQuoteHandler(value)(request());
+    assert.equal(response.status, 503);
+    assert.equal(calls.issued.length, 0);
+  }
+});
+
+test("fails closed when the quote issuer reports insufficient treasury reserve", async () => {
+  const { value } = dependencies({
+    issueQuote: async () => { throw new Error("Insufficient uncommitted USDG treasury reserve"); },
+  });
+  const response = await createParticipantQuoteHandler(value)(request());
+  assert.equal(response.status, 409);
+  assert.equal((await response.json()).error, "INSUFFICIENT_VERIFIED_TREASURY_RESERVE");
+});
+
+test("rejects non-positive or malformed USDG input before provider access", async () => {
+  for (const amount of ["0", "-1", "1.2", "1e3"]) {
+    const { value, calls } = dependencies();
+    const response = await createParticipantQuoteHandler(value)(request({ queueEntryId, inputUsdGAtomic: amount }));
+    assert.equal(response.status, 400);
+    assert.equal(calls.provider.value, 0);
+    assert.equal(calls.issued.length, 0);
+  }
+});
