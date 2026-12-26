@@ -32,6 +32,7 @@ const evidence: TrustedCycleQuoteEvidence = {
   executionCostsUsdGAtomic: 2n,
   priceImpactBps: 50n,
   availableDepthUsdGAtomic: 1_000n,
+  treasuryBalanceUsdGAtomic: 1_000n,
   observedAtMs: 9_500,
   expiresAtMs: 20_000,
   poolIdentityVerified: true,
