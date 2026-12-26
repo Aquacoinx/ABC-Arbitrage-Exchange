@@ -139,12 +139,33 @@ const creatorFeeTransfers = treasuryTransfers.filter(log => {
   return from.toLowerCase() === market.feeEscrow.toLowerCase() || from.toLowerCase() === market.hook.toLowerCase();
 });
 const actualCreatorReceived = creatorFeeTransfers.reduce((sum, log) => sum + parseWord(log.data, 0), 0n);
-const swapTopic = "0x" + "e34f199b19b2b4f47f68442619d555527d244f78a3297ea89325f843f87b8b54";
+const swapTopic = "0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f";
 const sampleFeeTx = hookFeeLogs[0]?.transactionHash ?? null;
 const sampleSweepTx = sweepLogs[0]?.transactionHash ?? null;
-const [sampleFeeReceipt, sampleSweepReceipt] = await Promise.all([
+let sampleBuyReceipt = null;
+let sampleSellReceipt = null;
+for (const feeLog of hookFeeLogs) {
+  if (sampleBuyReceipt && sampleSellReceipt) break;
+  const receipt = await rpc("eth_getTransactionReceipt", [feeLog.transactionHash]);
+  const swapLogs = (receipt?.logs ?? []).filter(log =>
+    log.address.toLowerCase() === market.manager.toLowerCase() &&
+    log.topics[0]?.toLowerCase() === swapTopic &&
+    log.topics[1]?.toLowerCase() === market.poolId.toLowerCase()
+  );
+  for (const swapLog of swapLogs) {
+    const amount0 = BigInt("0x" + swapLog.data.slice(2, 66));
+    const amount1 = BigInt("0x" + swapLog.data.slice(66, 130));
+    const signed0 = amount0 >= (1n << 255n) ? amount0 - (1n << 256n) : amount0;
+    const signed1 = amount1 >= (1n << 255n) ? amount1 - (1n << 256n) : amount1;
+    if (!sampleBuyReceipt && signed0 < 0n && signed1 > 0n) sampleBuyReceipt = receipt;
+    if (!sampleSellReceipt && signed0 > 0n && signed1 < 0n) sampleSellReceipt = receipt;
+  }
+}
+const [sampleFeeReceipt, sampleSweepReceipt, finalizedBlock, safeBlock] = await Promise.all([
   sampleFeeTx ? rpc("eth_getTransactionReceipt", [sampleFeeTx]) : Promise.resolve(null),
   sampleSweepTx ? rpc("eth_getTransactionReceipt", [sampleSweepTx]) : Promise.resolve(null),
+  rpc("eth_getBlockByNumber", ["finalized", false]).catch(() => null),
+  rpc("eth_getBlockByNumber", ["safe", false]).catch(() => null),
 ]);
 const summarizeReceipt = (receipt) => receipt ? {
   transactionHash: receipt.transactionHash,
@@ -163,7 +184,13 @@ const summarizeReceipt = (receipt) => receipt ? {
 } : null;
 const sampleTransactions = {
   hookFee: summarizeReceipt(sampleFeeReceipt),
+  buy: summarizeReceipt(sampleBuyReceipt),
+  sell: summarizeReceipt(sampleSellReceipt),
   poolFeesSwept: summarizeReceipt(sampleSweepReceipt),
+  finality: {
+    finalizedBlockNumber: finalizedBlock?.number ?? null,
+    safeBlockNumber: safeBlock?.number ?? null,
+  },
 };
 const pending = {
   hookFeesUsdGAtomic: BigInt(pendingFeesRaw).toString(),
