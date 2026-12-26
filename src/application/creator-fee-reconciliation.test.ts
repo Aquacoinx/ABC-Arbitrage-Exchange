@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { scanFinalizedCreatorFeeEvents, verifyAndRecordCreatorFeeClaim } from "./creator-fee-reconciliation.js";
+import { createCreatorFeeReconciliationHandler, scanFinalizedCreatorFeeEvents, verifyAndRecordCreatorFeeClaim } from "./creator-fee-reconciliation.js";
 import { ABC_PONS_V4_MARKET as market } from "./abc-pons-v4-market.js";
 import type { SqlClient, SqlPool } from "./quote-issuer.js";
 import type { RpcTransport } from "./pons-v4-readonly-provider.js";
@@ -119,6 +119,23 @@ test("records only finalized fee-escrow USDG claims and allocates exactly 80/20"
   assert.equal(result.claimableBeforeUsdGAtomic, "2700000");
   assert.equal(result.claimableAfterUsdGAtomic, "0");
   assert.deepEqual(f.state.treasuryValues, ["2700000", "2160000", "540000"]);
+});
+
+test("cron scanner requires the configured bearer secret and accepts its exact token", async () => {
+  const f = fixtures();
+  const handler = createCreatorFeeReconciliationHandler({
+    pool: f.pool, rpc: f.rpc, secret: "cron-secret",
+    verifyIdentity: async () => null,
+  });
+  const denied = await handler(new Request("https://local.test/api/cron/creator-fees", { method: "GET" }));
+  assert.equal(denied.status, 401);
+  const accepted = await handler(new Request("https://local.test/api/cron/creator-fees", {
+    method: "GET", headers: { authorization: "Bearer cron-secret" },
+  }));
+  assert.equal(accepted.status, 200);
+  const body = await accepted.json() as { status: string; insertedReceipts: number };
+  assert.equal(body.status, "SCANNED");
+  assert.equal(body.insertedReceipts, 1);
 });
 
 test("rejects hook fee events in the wrong quote asset", async () => {
