@@ -8,6 +8,8 @@ export interface QuoteMarketConfiguration {
   poolType: string;
   tokenAddress: string;
   poolAddress: string;
+  poolId: string;
+  hookAddress: string;
   quoteAssetAddress: string;
   tokenDecimals: number;
   quoteAssetDecimals: number;
@@ -85,6 +87,8 @@ function validConfiguration(configuration: QuoteMarketConfiguration | null): con
     !!configuration.protocolVersion.trim() && !!configuration.poolType.trim() &&
     ADDRESS.test(configuration.tokenAddress) &&
     ADDRESS.test(configuration.poolAddress) &&
+    /^0x[0-9a-fA-F]{64}$/.test(configuration.poolId) &&
+    ADDRESS.test(configuration.hookAddress) &&
     ADDRESS.test(configuration.quoteAssetAddress) &&
     Number.isInteger(configuration.tokenDecimals) && configuration.tokenDecimals >= 0 && configuration.tokenDecimals <= 255 &&
     Number.isInteger(configuration.quoteAssetDecimals) && configuration.quoteAssetDecimals >= 0 && configuration.quoteAssetDecimals <= 255;
@@ -103,6 +107,8 @@ function evidenceMatches(
     evidence.poolType === configuration.poolType &&
     evidence.tokenAddress.toLowerCase() === configuration.tokenAddress.toLowerCase() &&
     evidence.poolAddress.toLowerCase() === configuration.poolAddress.toLowerCase() &&
+    evidence.poolId.toLowerCase() === configuration.poolId.toLowerCase() &&
+    evidence.hookAddress.toLowerCase() === configuration.hookAddress.toLowerCase() &&
     evidence.quoteAssetAddress.toLowerCase() === configuration.quoteAssetAddress.toLowerCase() &&
     evidence.tokenDecimals === configuration.tokenDecimals &&
     evidence.quoteAssetDecimals === configuration.quoteAssetDecimals &&
@@ -220,6 +226,8 @@ export function createParticipantQuoteHandler(dependencies: QuoteApiDependencies
       poolType: evidence.poolType,
       tokenAddress: evidence.tokenAddress.toLowerCase(),
       poolAddress: evidence.poolAddress.toLowerCase(),
+      poolId: evidence.poolId.toLowerCase(),
+      hookAddress: evidence.hookAddress.toLowerCase(),
       quoteAssetAddress: evidence.quoteAssetAddress.toLowerCase(),
       tokenDecimals: evidence.tokenDecimals,
       quoteAssetDecimals: evidence.quoteAssetDecimals,
