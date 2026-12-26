@@ -713,6 +713,7 @@ async function submitSettlement(payload, stage) {
       netReturnBps: body.realizedReturnBps
     });
     $("settlement-status").textContent = "Final settlement verified. Realized return: " + usdG(body.realizedReturnUsdGAtomic) + " USDG (" + (Number(body.realizedReturnBps) / 100).toFixed(2) + "%). Referral reward accrual: " + (body.referralReward?.accrued ? usdG(body.referralReward.rewardUsdGAtomic) + " USDG" : "not eligible or no referral attached") + ".";
+    await loadQueueStatus(data.session);
   }
   return body;
 }
