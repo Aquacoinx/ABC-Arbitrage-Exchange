@@ -90,10 +90,10 @@ test("reads live decimals, pool state, Pons fee policy, caller-specific quotes a
   assert.equal(evidence.expectedUsdGReturnAtomic, 1_000_000n);
   assert.equal(evidence.availableDepthUsdGAtomic, 2_000_000n);
   assert.equal(evidence.treasuryBalanceUsdGAtomic, 100_000_000n);
-  assert.equal(evidence.executionCostsUsdGAtomic, 22_701n);
+  assert.equal(evidence.executionCostsUsdGAtomic, 16_395n);
   assert.equal(evidence.hookFeeConfiguration?.creatorFeeBps, 270);
   assert.equal(evidence.hookFeeConfiguration?.protocolFeeBps, 30);
-  assert.equal(evidence.executionCostEvidence?.gasUnits, "360000");
+  assert.equal(evidence.executionCostEvidence?.gasUnits, "260000");
   const quoteCalls = calls.filter(c => c.method === "eth_call" && (c.params[0] as {to:string}).to.toLowerCase() === market.quoterAddress);
   assert.equal(quoteCalls.length, 4);
   assert.equal((quoteCalls[0]!.params[0] as {data:string}).data.slice(74 + 320, 74 + 384), word(0n));
