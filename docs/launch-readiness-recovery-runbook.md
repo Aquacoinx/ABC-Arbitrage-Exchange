@@ -115,12 +115,11 @@ Pausing means disabling new offers and new quote acceptance. Do not automaticall
 - Never delete finalized fee receipts, settlement records, or ledger journals to make balances appear reconciled.
 - No private keys, passwords, access tokens, or service-role secrets belong in logs, commits, or this runbook.
 
-## 6. Explicitly deferred until after launch
+## 6. Deferred until the next activation stage
 
-- Live ABC contract and pool validation.
-- Verified token and USDG decimals/atomic conversion.
-- Live depth, liquidity, executable-size simulation, and market movement checks.
-- Live creator-fee receipt ingestion and fee-rounding verification.
-- Any signing, broadcasting, participant buyback, payout, or funds movement.
+- Repeat the ABC/USDG contract, pool, hook, decimals, depth, oracle and central-wallet balance checks at the actual production release block.
+- Run the finalized Pons creator-fee event scanner against production RPC and reconcile its inserted receipts against the live fee-escrow state. The latest CI read-only check observed 29 fee events, but the production receipt ledger remains empty.
+- Verify and record any fee-escrow claim only after an authorized central-wallet transaction has already been finalized. No assistant signing or broadcast is permitted.
+- Participant buybacks, payouts, approvals, swaps, signing, broadcasting and all other movement of funds remain disabled until separately authorized and fully funded.
 
 **Release rule:** the informational portal may be deployed after build/CI and production verification. Participant financial offers remain disabled until fresh market evidence, finalized fee claims, verified USDG cash, funded reserves, settlement controls and applicable operator compliance requirements are satisfied.
