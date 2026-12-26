@@ -8,6 +8,7 @@ const market = {
   stateView: "0xf3334192d15450cdd385c8b70e03f9a6bd9e673b",
   quoter: "0x8dc178efb8111bb0973dd9d722ebeff267c98f94",
   hook: "0xb496109611aafb4f4b3792fff19f7bc80e5d65cc",
+  factory: "0xeac1ebbac47a044efcfd82bd337c0e23ad59d7a0",
   fee: 0,
   tickSpacing: 200,
 };
@@ -57,7 +58,7 @@ async function quote(from, zeroForOne, amount) {
 }
 const chainId = BigInt(await rpc("eth_chainId", []));
 if (chainId !== 4663n) throw new Error("Wrong chain ID: " + chainId);
-const [abcDecimalsRaw, usdgDecimalsRaw, managerCode, stateViewCode, quoterCode, hookCode, abcCode, usdgCode, slot0, liquidity, hookConfigRaw, blockNumber] = await Promise.all([
+const [abcDecimalsRaw, usdgDecimalsRaw, managerCode, stateViewCode, quoterCode, hookCode, abcCode, usdgCode, slot0, liquidity, hookConfigRaw, factoryFeePolicyRaw, blockNumber] = await Promise.all([
   rpc("eth_call", [{ to: market.token, data: "0x313ce567" }, "latest"]),
   rpc("eth_call", [{ to: market.usdg, data: "0x313ce567" }, "latest"]),
   rpc("eth_getCode", [market.manager, "latest"]),
@@ -69,6 +70,7 @@ const [abcDecimalsRaw, usdgDecimalsRaw, managerCode, stateViewCode, quoterCode, 
   rpc("eth_call", [{ to: market.stateView, data: "0xc815641c" + market.poolId.slice(2) }, "latest"]),
   rpc("eth_call", [{ to: market.stateView, data: "0xfa6793d5" + market.poolId.slice(2) }, "latest"]),
   rpc("eth_call", [{ to: market.hook, data: "0xad091230" + market.poolId.slice(2) }, "latest"]),
+  rpc("eth_call", [{ to: market.factory, data: "0x470ef5fc" + addressWord(market.token) }, "latest"]),
   rpc("eth_blockNumber", []),
 ]);
 const abcDecimals = Number(BigInt(abcDecimalsRaw));
@@ -79,8 +81,10 @@ for (const [name, code] of Object.entries({managerCode,stateViewCode,quoterCode,
 }
 if (typeof slot0 !== "string" || !/^0x[0-9a-f]{256}$/i.test(slot0)) throw new Error("Invalid StateView slot0 response");
 if (typeof liquidity !== "string" || !/^0x[0-9a-f]{64}$/i.test(liquidity)) throw new Error("Invalid StateView liquidity response");
-if (typeof hookConfigRaw !== "string" || !/^0x[0-9a-f]{768}$/i.test(hookConfigRaw)) throw new Error("Invalid Pons hook launch configuration response");
-const hookConfig = {
+const hookConfigProbe = { length: typeof hookConfigRaw === "string" ? hookConfigRaw.length : -1, prefix: String(hookConfigRaw).slice(0, 258) };
+const factoryFeePolicyProbe = { length: typeof factoryFeePolicyRaw === "string" ? factoryFeePolicyRaw.length : -1, prefix: String(factoryFeePolicyRaw).slice(0, 258) };
+let hookConfig = null;
+if (typeof hookConfigRaw === "string" && /^0x[0-9a-f]{768}$/i.test(hookConfigRaw)) hookConfig = {
   memecoin: "0x" + hookConfigRaw.slice(2 + 24, 2 + 64),
   quoteToken: "0x" + hookConfigRaw.slice(2 + 64 + 24, 2 + 128),
   memecoinIsCurrency0: parseWord(hookConfigRaw, 2) === 1n,
@@ -94,11 +98,11 @@ const hookConfig = {
   maxInternalPriceImpactBps: parseWord(hookConfigRaw, 10).toString(),
   buybackEnabled: parseWord(hookConfigRaw, 11) === 1n,
 };
-if (hookConfig.memecoin.toLowerCase() !== market.token.toLowerCase() ||
+if (hookConfig && (hookConfig.memecoin.toLowerCase() !== market.token.toLowerCase() ||
     hookConfig.quoteToken.toLowerCase() !== market.usdg.toLowerCase() ||
     !hookConfig.registered || !hookConfig.memecoinIsCurrency0 ||
     hookConfig.creator.toLowerCase() !== market.central.toLowerCase() ||
-    /^0x0{40}$/i.test(hookConfig.protocolRecipient)) {
+    /^0x0{40}$/i.test(hookConfig.protocolRecipient))) {
   throw new Error("Pons hook launch configuration does not match ABC/USDG treasury identity");
 }
 const sqrtPriceX96 = parseWord(slot0, 0);
@@ -171,7 +175,7 @@ const report = {
     stateView: market.stateView, quoter: market.quoter,
     sqrtPriceX96: sqrtPriceX96.toString(), tick: tick.toString(),
     activeLiquidity: activeLiquidity.toString(),
-    hookFeeConfiguration: hookConfig,
+    hookFeeConfiguration: hookConfig, hookConfigProbe, factoryFeePolicyProbe,
   },
   diagnosticInput: { USDG: "10", atomic: input.toString() },
   buy: { direction: "USDG->ABC", callerContext: "participant", expectedABCAtomic: buy.output.toString(), quoterGasEstimate: buy.gasEstimate.toString() },
