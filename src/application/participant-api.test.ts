@@ -28,7 +28,7 @@ test("response is limited to the participant's queue and hides treasury and mark
   const pool = { connect: async () => ({
     query: async <Row = Record<string, unknown>>(sql: string) => {
       const rows: unknown[] = sql.includes("JOIN abc_private.queue_entries")
-        ? [{ queue_entry_id: "00000000-0000-4000-8000-000000000010", queue_status: "WAITING", queue_position: 2, queued_ahead_count: 0, waiting_started_at: new Date(Date.now()-60_000), waiting_period_ms: "3600000", throughput_per_hour: "2", quote_net_return_usdg_atomic: null, quote_net_return_bps: null, quote_expires_at: null }]
+        ? [{ queue_entry_id: "00000000-0000-4000-8000-000000000010", queue_status: "WAITING", queue_position: 2, queued_ahead_count: 0, waiting_started_at: new Date(Date.now()-60_000), waiting_period_ms: "3600000", throughput_per_hour: "2", quote_id: null, quote_purchase_cost_usdg_atomic: null, quote_buyback_amount_usdg_atomic: null, quote_abc_quantity_atomic: null, quote_analysis_evidence: null, quote_net_return_usdg_atomic: null, quote_net_return_bps: null, quote_expires_at: null }]
         : [{ ok: 1 }];
       return { rows: rows as Row[], rowCount: rows.length };
     },
@@ -74,8 +74,11 @@ test("participant status exposes only the active quote's estimated net profit", 
       rows: (sql.includes("JOIN abc_private.queue_entries") ? [{
         queue_entry_id: "00000000-0000-4000-8000-000000000010", queue_status: "QUOTED", queue_position: 1, queued_ahead_count: 0,
         waiting_started_at: new Date(Date.now() - 3_600_000), waiting_period_ms: "3600000",
-        throughput_per_hour: "1", quote_net_return_usdg_atomic: "2500000",
-        quote_net_return_bps: 250, quote_expires_at: expiresAt,
+        throughput_per_hour: "1", quote_id: "00000000-0000-4000-8000-000000000011",
+        quote_purchase_cost_usdg_atomic: "10000000", quote_buyback_amount_usdg_atomic: "10220000",
+        quote_abc_quantity_atomic: "2793240437369270292532564",
+        quote_analysis_evidence: { marketSellValueUsdGAtomic: "9351282", minimumMarketSellValueUsdGAtomic: "9258053", targetReturnBps: "200", executionCostsUsdGAtomic: "20812" },
+        quote_net_return_usdg_atomic: "200000", quote_net_return_bps: 200, quote_expires_at: expiresAt,
       }] : [{ ok: 1 }]) as Row[],
       rowCount: 1,
     }),
@@ -85,6 +88,19 @@ test("participant status exposes only the active quote's estimated net profit", 
   const response = await handler(new Request("https://local.test", { headers: { authorization: "Bearer valid" } }));
   const body = await response.json() as Record<string, any>;
   assert.equal(body.opportunityAvailable, true);
+  assert.deepEqual(body.activeQuote, {
+    id: "00000000-0000-4000-8000-000000000011",
+    purchaseCostUsdGAtomic: "10000000",
+    buybackAmountUsdGAtomic: "10220000",
+    abcQuantityAtomic: "2793240437369270292532564",
+    marketSellValueUsdGAtomic: "9351282",
+    minimumMarketSellValueUsdGAtomic: "9258053",
+    targetReturnBps: "200",
+    executionCostsUsdGAtomic: "20812",
+    netReturnUsdGAtomic: "200000",
+    netReturnBps: "200",
+    expiresAt: expiresAt.toISOString(),
+  });
   assert.deepEqual(body.estimatedProfit, {
     amountUsdGAtomic: "2500000", currency: "USDG", amountUnit: "atomic",
     returnBps: "250", expiresAt: expiresAt.toISOString(), label: "ESTIMATE",
