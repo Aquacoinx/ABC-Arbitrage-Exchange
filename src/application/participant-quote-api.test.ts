@@ -132,7 +132,7 @@ test("fails closed when the trusted provider adapter is absent", async () => {
   assert.equal(calls.issued.length, 0);
 });
 
-test("rejects malformed or caller-supplied market values and never passes them to issuer", async () => {
+test("ignores caller-supplied market values and derives all quote terms from the provider", async () => {
   const { value, calls } = dependencies();
   const response = await createParticipantQuoteHandler(value)(request({
     queueEntryId, inputUsdGAtomic: "100",
