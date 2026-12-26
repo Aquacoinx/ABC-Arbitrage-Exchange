@@ -366,6 +366,7 @@ export function createParticipantSettlementHandler(dependencies: SettlementApiDe
         const payout = await dependencies.verifier.verifyTreasuryPayout({
           participantWallet: quote.wallet_address,
           minimumBlockNumber: BigInt(intent.participant_transfer_block_number),
+          participantTransferTxHash: intent.participant_transfer_tx_hash,
           buybackAmountUsdGAtomic: BigInt(quote.buyback_amount_usdg_atomic),
           payoutTxHash,
         });
