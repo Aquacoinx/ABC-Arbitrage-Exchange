@@ -146,7 +146,7 @@ export function createParticipantQuoteHandler(dependencies: QuoteApiDependencies
     if (!body || typeof body !== "object" || Array.isArray(body)) return json(400, { error: "INVALID_REQUEST" });
     const input = body as Record<string, unknown>;
     if (typeof input.queueEntryId !== "string" || !UUID.test(input.queueEntryId) ||
-        typeof input.inputUsdGAtomic !== "string" || !/^[1-9][0-9]*$/.test(input.inputUsdGAtomic)) {
+        typeof input.inputUsdGAtomic !== "string" || input.inputUsdGAtomic.length > 78 || !/^[1-9][0-9]*$/.test(input.inputUsdGAtomic)) {
       return json(400, { error: "QUEUE_ENTRY_AND_POSITIVE_USDG_AMOUNT_REQUIRED" });
     }
     const inputUsdGAtomic = BigInt(input.inputUsdGAtomic);
