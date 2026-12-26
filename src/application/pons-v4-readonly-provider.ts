@@ -8,6 +8,18 @@ const pad = (value: string) => value.replace(/^0x/, "").toLowerCase().padStart(W
 const asWord = (value: bigint) => value.toString(16).padStart(WORD, "0");
 const parseWord = (data: string, index: number) => BigInt("0x" + data.replace(/^0x/, "").slice(index * WORD, (index + 1) * WORD));
 const rpcHex = (value: bigint) => "0x" + value.toString(16);
+const addressAt = (data: string, index: number) => "0x" + data.replace(/^0x/, "").slice(index * WORD + 24, (index + 1) * WORD);
+const signedWord = (data: string, index: number) => {
+  const value = parseWord(data, index);
+  return value >= (1n << 255n) ? value - (1n << 256n) : value;
+};
+function decodeAbiString(data: string): string {
+  const offset = Number(parseWord(data, 0));
+  const length = Number(parseWord(data, offset / 32));
+  const start = 2 + offset * 2 + 64;
+  const bytes = data.slice(start, start + length * 2).match(/.{2}/g) ?? [];
+  return bytes.map((byte) => String.fromCharCode(Number.parseInt(byte, 16))).join("");
+}
 
 export interface RpcTransport {
   (method: string, params: unknown[]): Promise<unknown>;
@@ -51,12 +63,23 @@ export interface LivePoolSnapshot {
   protocolFee: bigint;
   lpFee: bigint;
   activeLiquidity: bigint;
+  hookFeeConfiguration: {
+    creatorTaxBps: number;
+    protocolFeeShareBps: number;
+    hookFeeBps: number;
+    creatorFeeBps: number;
+    protocolFeeBps: number;
+    buybackBurnBps: number;
+    maxInternalPriceImpactBps: number;
+    buybackEnabled: boolean;
+    buybackVestingSeconds: bigint;
+  };
 }
 
 export async function readAbcPoolSnapshot(rpc: RpcTransport): Promise<LivePoolSnapshot> {
   const chainId = BigInt(String(await rpc("eth_chainId", [])));
   if (chainId !== 4663n) throw new Error("Wrong Robinhood Chain ID");
-  const [abcDecimals, usdgDecimals, poolManagerCode, quoterCode, stateViewCode, hookCode, abcTokenCode, usdgTokenCode, slot0, liquidity, block] = await Promise.all([
+  const [abcDecimals, usdgDecimals, poolManagerCode, quoterCode, stateViewCode, hookCode, abcTokenCode, usdgTokenCode, feeEscrowCode, slot0, liquidity, hookConfigRaw, block] = await Promise.all([
     rpc("eth_call", [{ to: market.tokenAddress, data: "0x313ce567" }, "latest"]),
     rpc("eth_call", [{ to: market.quoteAssetAddress, data: "0x313ce567" }, "latest"]),
     rpc("eth_getCode", [market.poolManagerAddress, "latest"]),
@@ -65,8 +88,10 @@ export async function readAbcPoolSnapshot(rpc: RpcTransport): Promise<LivePoolSn
     rpc("eth_getCode", [market.hookAddress, "latest"]),
     rpc("eth_getCode", [market.tokenAddress, "latest"]),
     rpc("eth_getCode", [market.quoteAssetAddress, "latest"]),
+    rpc("eth_getCode", [market.feeEscrowAddress, "latest"]),
     rpc("eth_call", [{ to: market.stateViewAddress, data: "0xc815641c" + market.poolId.slice(2) }, "latest"]),
     rpc("eth_call", [{ to: market.stateViewAddress, data: "0xfa6793d5" + market.poolId.slice(2) }, "latest"]),
+    rpc("eth_call", [{ to: market.hookAddress, data: "0xad091230" + market.poolId.slice(2) }, "latest"]),
     rpc("eth_blockNumber", []),
   ]);
   const decimalsA = Number(BigInt(String(abcDecimals)));
@@ -74,11 +99,47 @@ export async function readAbcPoolSnapshot(rpc: RpcTransport): Promise<LivePoolSn
   if (decimalsA !== market.expectedTokenDecimals || decimalsQ !== market.expectedQuoteDecimals) {
     throw new Error("Live token decimals do not match the reviewed ABC/USDG configuration");
   }
-  for (const code of [poolManagerCode, quoterCode, stateViewCode, hookCode, abcTokenCode, usdgTokenCode]) {
+  for (const code of [poolManagerCode, quoterCode, stateViewCode, hookCode, abcTokenCode, usdgTokenCode, feeEscrowCode]) {
     if (typeof code !== "string" || code === "0x" || !/^0x[0-9a-f]+$/i.test(code)) throw new Error("Required v4 contract has no deployed bytecode");
   }
   if (typeof slot0 !== "string" || !/^0x[0-9a-f]{256}$/i.test(slot0)) throw new Error("StateView returned invalid slot0");
   if (typeof liquidity !== "string" || !/^0x[0-9a-f]{64}$/i.test(liquidity)) throw new Error("StateView returned invalid liquidity");
+  if (typeof hookConfigRaw !== "string" || !/^0x[0-9a-f]{832}$/i.test(hookConfigRaw)) throw new Error("Pons hook returned invalid ABC launch configuration");
+  const hookFeeConfiguration = {
+    registered: parseWord(hookConfigRaw, 0) === 1n,
+    memecoinIsCurrency0: parseWord(hookConfigRaw, 1) === 1n,
+    memecoin: addressAt(hookConfigRaw, 2),
+    quoteToken: addressAt(hookConfigRaw, 3),
+    creator: addressAt(hookConfigRaw, 4),
+    buybackCreatorRecipient: addressAt(hookConfigRaw, 5),
+    creatorTaxBps: Number(parseWord(hookConfigRaw, 6)),
+    protocolFeeShareBps: Number(parseWord(hookConfigRaw, 7)),
+    buybackBurnBps: Number(parseWord(hookConfigRaw, 8)),
+    hookFeeBps: Number(parseWord(hookConfigRaw, 9)),
+    maxInternalPriceImpactBps: Number(parseWord(hookConfigRaw, 10)),
+    buybackEnabled: parseWord(hookConfigRaw, 11) === 1n,
+    buybackVestingSeconds: parseWord(hookConfigRaw, 12),
+  };
+  const creatorFeeBps = hookFeeConfiguration.creatorTaxBps +
+    hookFeeConfiguration.hookFeeBps * (10_000 - hookFeeConfiguration.protocolFeeShareBps) / 10_000;
+  const protocolFeeBps = hookFeeConfiguration.hookFeeBps * hookFeeConfiguration.protocolFeeShareBps / 10_000;
+  if (!hookFeeConfiguration.registered || !hookFeeConfiguration.memecoinIsCurrency0 ||
+      hookFeeConfiguration.memecoin.toLowerCase() !== market.tokenAddress ||
+      hookFeeConfiguration.quoteToken.toLowerCase() !== market.quoteAssetAddress ||
+      hookFeeConfiguration.creator.toLowerCase() !== market.centralWallet ||
+      hookFeeConfiguration.buybackCreatorRecipient.toLowerCase() !== market.centralWallet ||
+      hookFeeConfiguration.creatorTaxBps !== market.expectedCreatorTaxBps ||
+      hookFeeConfiguration.protocolFeeShareBps !== market.expectedProtocolFeeShareBps ||
+      hookFeeConfiguration.buybackBurnBps !== market.expectedBuybackBurnBps ||
+      hookFeeConfiguration.hookFeeBps !== market.expectedHookFeeBps ||
+      hookFeeConfiguration.maxInternalPriceImpactBps !== market.expectedMaxInternalPriceImpactBps ||
+      hookFeeConfiguration.buybackEnabled !== market.expectedBuybackEnabled ||
+      hookFeeConfiguration.buybackVestingSeconds !== BigInt(market.expectedBuybackVestingSeconds) ||
+      creatorFeeBps !== market.expectedCreatorFeeBps ||
+      protocolFeeBps !== market.expectedProtocolFeeBps ||
+      creatorFeeBps + protocolFeeBps !== market.expectedTotalFeeBps) {
+    throw new Error("Live Pons hook fee configuration differs from the approved ABC 270/30 bps split");
+  }
   const raw = slot0.slice(2);
   const tickRaw = parseWord("0x" + raw.slice(64, 128), 0);
   const tick = tickRaw >= (1n << 255n) ? tickRaw - (1n << 256n) : tickRaw;
@@ -91,11 +152,66 @@ export async function readAbcPoolSnapshot(rpc: RpcTransport): Promise<LivePoolSn
     protocolFee: parseWord(slot0, 2),
     lpFee: parseWord(slot0, 3),
     activeLiquidity: parseWord(liquidity, 0),
+    hookFeeConfiguration: {
+      creatorTaxBps: hookFeeConfiguration.creatorTaxBps,
+      protocolFeeShareBps: hookFeeConfiguration.protocolFeeShareBps,
+      hookFeeBps: hookFeeConfiguration.hookFeeBps,
+      creatorFeeBps,
+      protocolFeeBps,
+      buybackBurnBps: hookFeeConfiguration.buybackBurnBps,
+      maxInternalPriceImpactBps: hookFeeConfiguration.maxInternalPriceImpactBps,
+      buybackEnabled: hookFeeConfiguration.buybackEnabled,
+      buybackVestingSeconds: hookFeeConfiguration.buybackVestingSeconds,
+    },
   };
 }
 
-export function createPonsV4ReadOnlyProvider(rpc: RpcTransport, executionCostUsdGAtomic: bigint): TrustedCycleQuoteProvider {
-  if (executionCostUsdGAtomic < 0n) throw new Error("Execution cost estimate must be non-negative");
+export async function estimateExecutionCostUsdGAtomic(rpc: RpcTransport, swapGasEstimate: bigint): Promise<{ amount: bigint; evidence: Record<string, string> }> {
+  const [gasPriceRaw, ethDecimalsRaw, usdgDecimalsRaw, ethCode, usdgCode, ethDescriptionRaw, usdgDescriptionRaw, ethRound, usdgRound] = await Promise.all([
+    rpc("eth_gasPrice", []),
+    rpc("eth_call", [{ to: market.ethUsdFeedAddress, data: "0x313ce567" }, "latest"]),
+    rpc("eth_call", [{ to: market.usdgUsdFeedAddress, data: "0x313ce567" }, "latest"]),
+    rpc("eth_getCode", [market.ethUsdFeedAddress, "latest"]),
+    rpc("eth_getCode", [market.usdgUsdFeedAddress, "latest"]),
+    rpc("eth_call", [{ to: market.ethUsdFeedAddress, data: "0x7284e416" }, "latest"]),
+    rpc("eth_call", [{ to: market.usdgUsdFeedAddress, data: "0x7284e416" }, "latest"]),
+    rpc("eth_call", [{ to: market.ethUsdFeedAddress, data: "0xfeaf968c" }, "latest"]),
+    rpc("eth_call", [{ to: market.usdgUsdFeedAddress, data: "0xfeaf968c" }, "latest"]),
+  ]);
+  if (Number(BigInt(String(ethDecimalsRaw))) !== 8 || Number(BigInt(String(usdgDecimalsRaw))) !== 8) {
+    throw new Error("Unexpected gas oracle decimal precision");
+  }
+  for (const code of [ethCode, usdgCode]) if (typeof code !== "string" || code === "0x") throw new Error("Gas oracle has no deployed bytecode");
+  if (decodeAbiString(String(ethDescriptionRaw)) !== "ETH / USD" ||
+      decodeAbiString(String(usdgDescriptionRaw)) !== "USDG / USD") throw new Error("Gas oracle identity mismatch");
+  const ethUsd = signedWord(String(ethRound), 1);
+  const usdgUsd = signedWord(String(usdgRound), 1);
+  const ethUpdatedAt = parseWord(String(ethRound), 3);
+  const usdgUpdatedAt = parseWord(String(usdgRound), 3);
+  const now = BigInt(Math.floor(Date.now() / 1000));
+  if (ethUsd <= 0n || usdgUsd <= 0n || ethUpdatedAt > now || usdgUpdatedAt > now ||
+      now - ethUpdatedAt > 86_400n || now - usdgUpdatedAt > 86_400n) {
+    throw new Error("ETH/USD or USDG/USD gas oracle is invalid or stale");
+  }
+  const gasPriceWei = BigInt(String(gasPriceRaw));
+  const gasUnits = swapGasEstimate + 160_000n; // ABC buy plus participant ABC transfer and treasury USDG payout.
+  const gasCostWei = gasUnits * gasPriceWei * 2n; // 2x safety margin for router/transfer overhead.
+  const amount = gasCostWei * ethUsd * (10n ** 6n) / ((10n ** 18n) * usdgUsd);
+  return {
+    amount,
+    evidence: {
+      gasUnits: gasUnits.toString(),
+      gasPriceWei: gasPriceWei.toString(),
+      ethUsdAnswer: ethUsd.toString(),
+      ethUsdUpdatedAt: ethUpdatedAt.toString(),
+      usdgUsdAnswer: usdgUsd.toString(),
+      usdgUsdUpdatedAt: usdgUpdatedAt.toString(),
+      safetyMultiplier: "2",
+    },
+  };
+}
+
+export function createPonsV4ReadOnlyProvider(rpc: RpcTransport): TrustedCycleQuoteProvider {
   return {
     async readCycleEvidence(configuration: Readonly<QuoteMarketConfiguration>, inputUsdGAtomic: bigint, participantWallet: string): Promise<TrustedCycleQuoteEvidence> {
       if (configuration.chainId !== market.chainId ||
@@ -116,7 +232,8 @@ export function createPonsV4ReadOnlyProvider(rpc: RpcTransport, executionCostUsd
       const buy = await rpc("eth_call", [{ from: participantWallet, to: market.quoterAddress, data: buyData }, "latest"]);
       if (typeof buy !== "string" || !/^0x[0-9a-f]{128}$/i.test(buy)) throw new Error("Invalid ABC buy quote");
       const expectedAbc = parseWord(buy, 0);
-      if (expectedAbc <= 0n) throw new Error("ABC buy quote returned zero");
+      const buyGasEstimate = parseWord(buy, 1);
+      if (expectedAbc <= 0n || buyGasEstimate <= 0n) throw new Error("ABC buy quote returned zero or missing gas estimate");
       const sellData = encodeV4Quote(true, expectedAbc);
       const sell = await rpc("eth_call", [{ from: market.centralWallet, to: market.quoterAddress, data: sellData }, "latest"]);
       if (typeof sell !== "string" || !/^0x[0-9a-f]{128}$/i.test(sell)) throw new Error("Invalid USDG sell quote");
@@ -162,12 +279,14 @@ export function createPonsV4ReadOnlyProvider(rpc: RpcTransport, executionCostUsd
         minimumAbcOutputAtomic: minAbc,
         expectedUsdGReturnAtomic: expectedUsdG,
         minimumUsdGReturnAtomic: minUsdG,
-        executionCostsUsdGAtomic: executionCostUsdGAtomic,
+        executionCostsUsdGAtomic: (await estimateExecutionCostUsdGAtomic(rpc, buyGasEstimate)).amount,
         priceImpactBps: impact,
         availableDepthUsdGAtomic: probeAmount,
         observedAtMs,
-        expiresAtMs: Math.min(Date.now(), observedAtMs) + 4_000,
+        expiresAtMs: observedAtMs + 20_000,
         poolIdentityVerified: true,
+        hookFeeConfiguration: snapshot.hookFeeConfiguration,
+        executionCostEvidence: (await estimateExecutionCostUsdGAtomic(rpc, buyGasEstimate)).evidence,
       };
     },
   };
