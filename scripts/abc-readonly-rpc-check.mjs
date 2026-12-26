@@ -43,7 +43,7 @@ async function rpc(method, params) {
         return body.result;
       } catch (error) {
         last = error;
-        const transient = /HTTP (429|5\\d\\d)/.test(String(error));
+        const transient = /HTTP (429|5[0-9][0-9])/.test(String(error));
         if (!transient || attempt === 1) break;
         await new Promise(resolve => setTimeout(resolve, 250 * (attempt + 1)));
       }
