@@ -10,6 +10,9 @@ export PGPORT="${PGPORT:-5432}"
 PSQL=(psql -X -v ON_ERROR_STOP=1)
 
 "${PSQL[@]}" -f database/abc-foundation.sql
+# Apply the same settlement and creator-fee schema extensions used by the live integration branch.
+"${PSQL[@]}" -f supabase/migrations/20261226160000_settlement_intents_and_actual_costs.sql
+"${PSQL[@]}" -f supabase/migrations/20261226170000_creator_fee_reconciliation.sql
 
 # Verify the private schema cannot be reached by browser-facing roles.
 "${PSQL[@]}" <<'SQL'
