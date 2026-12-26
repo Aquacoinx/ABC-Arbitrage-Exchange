@@ -164,6 +164,21 @@ export async function issuePersistentQuote(
           [row.queue_entry_id],
         );
       }
+      // Persist cleanup separately. A retry of the same expired quote is
+      // intentionally rejected below; it must not roll back released reserves.
+      await client.query("COMMIT");
+      transactionOpen = false;
+      await client.query("BEGIN ISOLATION LEVEL READ COMMITTED");
+      transactionOpen = true;
+      const relockedTrader = await client.query<TraderRow>(
+        "SELECT id FROM abc_private.traders WHERE id = $1 AND wallet_address = $2 AND status = 'ACTIVE' FOR UPDATE",
+        [trader.id, wallet],
+      );
+      if (!relockedTrader.rows[0]) throw new Error("Active trader wallet changed during expired-reservation cleanup");
+      const relockedTreasury = await client.query<{ singleton: boolean }>(
+        "SELECT singleton FROM abc_private.treasury_state WHERE singleton = true FOR UPDATE",
+      );
+      if (!relockedTreasury.rows[0]) throw new Error("ABC treasury state is not initialized");
     }
 
     // Idempotent retry after a lost commit response: return the already-issued
