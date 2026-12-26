@@ -194,7 +194,7 @@ test("concurrent TypeScript quote issuer calls serialize treasury reservations i
     abcQuantityAtomic: 100n,
     executionCostsUsdG: 0n,
     ttlMs: 300_000,
-    analysisEvidence: { source: "concurrent-issuer-ci-fixture", request: index },
+    analysisEvidence: { source: "concurrent-issuer-ci-fixture", request: index, treasuryBalanceUsdGAtomic: "1000" },
   }));
 
   // Both service calls begin together for distinct wallets and use independent PostgreSQL clients.
