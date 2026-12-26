@@ -30,7 +30,7 @@ if [[ "$rls_disabled" != "0" ]]; then
 fi
 
 service_role_access=$("${PSQL[@]}" -Atc "SELECT has_schema_privilege('service_role','abc_private','USAGE') || '|' || has_table_privilege('service_role','abc_private.settlement_intents','SELECT') || '|' || has_table_privilege('service_role','abc_private.creator_fee_claim_receipts','SELECT');")
-if [[ "$service_role_access" != "t|t|t" ]]; then
+if [[ "$service_role_access" != "true|true|true" ]]; then
   echo "Service-role private settlement/claim access is incomplete: $service_role_access"
   exit 1
 fi
