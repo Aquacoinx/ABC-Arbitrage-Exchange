@@ -336,7 +336,7 @@ export function createParticipantQuoteHandler(dependencies: QuoteApiDependencies
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : "";
-      if (/Insufficient uncommitted USDG treasury reserve/.test(message)) {
+      if (/Insufficient uncommitted USDG treasury reserve|On-chain USDG balance|Verified on-chain treasury balance/.test(message)) {
         return json(409, { error: "INSUFFICIENT_VERIFIED_TREASURY_RESERVE" });
       }
       if (/Rolling 24-hour USDG wallet limit exceeded/.test(message)) {
