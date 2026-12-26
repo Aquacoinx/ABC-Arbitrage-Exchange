@@ -130,7 +130,7 @@ async function recordParticipantLegs(
       throw new Error("QUOTE_ALREADY_ACCEPTED_WITH_DIFFERENT_TRANSACTION_HASHES");
     }
     if (state.status !== "ISSUED" || state.reservation_status !== "ACTIVE" ||
-        new Date(state.expires_at).getTime() <= Date.now()) {
+        new Date(state.expires_at).getTime() !== new Date(quote.expires_at).getTime()) {
       throw new Error("QUOTE_NOT_ACTIVE_OR_EXPIRED");
     }
     const inserted = await client.query<{ id: string }>(
@@ -389,8 +389,7 @@ export function createParticipantSettlementHandler(dependencies: SettlementApiDe
         }
         return json(409, { error: "QUOTE_ALREADY_ACCEPTED_WITH_DIFFERENT_TRANSACTION_HASHES" });
       }
-      if (quote.quote_status !== "ISSUED" || quote.reservation_status !== "ACTIVE" ||
-          new Date(quote.expires_at).getTime() <= Date.now()) {
+      if (quote.quote_status !== "ISSUED" || quote.reservation_status !== "ACTIVE") {
         return json(409, { error: "QUOTE_NOT_ACTIVE_OR_EXPIRED" });
       }
       const legs = await dependencies.verifier.verifyParticipantLegs({
