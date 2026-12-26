@@ -97,7 +97,9 @@ export function createPonsV4ReadOnlyProvider(rpc: RpcTransport): TrustedCycleQuo
       if (configuration.chainId !== market.chainId ||
           configuration.tokenAddress.toLowerCase() !== market.tokenAddress ||
           configuration.quoteAssetAddress.toLowerCase() !== market.quoteAssetAddress ||
-          configuration.poolAddress.toLowerCase() !== market.poolManagerAddress) {
+          configuration.poolAddress.toLowerCase() !== market.poolManagerAddress ||
+          configuration.poolId.toLowerCase() !== market.poolId ||
+          configuration.hookAddress.toLowerCase() !== market.hookAddress) {
         throw new Error("ABC Pons v4 market identity mismatch");
       }
       if (!ADDRESS.test(market.tokenAddress) || !ADDRESS.test(market.quoteAssetAddress) || !HEX32.test(market.poolId)) {
@@ -138,6 +140,8 @@ export function createPonsV4ReadOnlyProvider(rpc: RpcTransport): TrustedCycleQuo
         poolType: "UNISWAP_V4_SINGLETON",
         tokenAddress: market.tokenAddress,
         poolAddress: market.poolManagerAddress,
+        poolId: market.poolId,
+        hookAddress: market.hookAddress,
         quoteAssetAddress: market.quoteAssetAddress,
         tokenDecimals: snapshot.tokenDecimals,
         quoteAssetDecimals: snapshot.quoteDecimals,
