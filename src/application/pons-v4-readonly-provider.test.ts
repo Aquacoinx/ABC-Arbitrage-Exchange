@@ -56,7 +56,10 @@ function fixture(overrides: Record<string, unknown> = {}) {
       if (to === market.stateViewAddress && arg.data.startsWith("0xc815641c")) return slot0;
       if (to === market.stateViewAddress && arg.data.startsWith("0xfa6793d5")) return "0x" + word(100_000n);
       if (to === market.hookAddress && arg.data.startsWith("0xad091230")) return hookConfig;
-      if (to === market.quoterAddress) return "0x" + word(5_000_000n) + word(100_000n);
+      if (to === market.quoterAddress) {
+        const amount = BigInt("0x" + arg.data.slice(74 + 6 * 64, 74 + 7 * 64));
+        return "0x" + word(amount) + word(100_000n);
+      }
       if (to === market.quoteAssetAddress && arg.data.startsWith("0x70a08231")) return "0x" + word(100_000_000n);
       if (to === market.ethUsdFeedAddress.toLowerCase() && arg.data === "0x7284e416") return abiString("ETH / USD");
       if (to === market.usdgUsdFeedAddress.toLowerCase() && arg.data === "0x7284e416") return abiString("USDG / USD");
@@ -83,20 +86,21 @@ test("reads live decimals, pool state, Pons fee policy, caller-specific quotes a
     tokenDecimals: 18,
     quoteAssetDecimals: 6,
   }, 1_000_000n, "0x00000000000000000000000000000000000000ab");
-  assert.equal(evidence.expectedAbcOutputAtomic, 5_000_000n);
-  assert.equal(evidence.expectedUsdGReturnAtomic, 5_000_000n);
+  assert.equal(evidence.expectedAbcOutputAtomic, 1_000_000n);
+  assert.equal(evidence.expectedUsdGReturnAtomic, 1_000_000n);
   assert.equal(evidence.availableDepthUsdGAtomic, 2_000_000n);
   assert.equal(evidence.treasuryBalanceUsdGAtomic, 100_000_000n);
-  assert.equal(evidence.executionCostsUsdGAtomic, 16_395n);
+  assert.equal(evidence.executionCostsUsdGAtomic, 22_701n);
   assert.equal(evidence.hookFeeConfiguration?.creatorFeeBps, 270);
   assert.equal(evidence.hookFeeConfiguration?.protocolFeeBps, 30);
-  assert.equal(evidence.executionCostEvidence?.gasUnits, "260000");
+  assert.equal(evidence.executionCostEvidence?.gasUnits, "360000");
   const quoteCalls = calls.filter(c => c.method === "eth_call" && (c.params[0] as {to:string}).to.toLowerCase() === market.quoterAddress);
   assert.equal(quoteCalls.length, 4);
   assert.equal((quoteCalls[0]!.params[0] as {data:string}).data.slice(74 + 320, 74 + 384), word(0n));
   assert.equal((quoteCalls[1]!.params[0] as {data:string}).data.slice(74 + 320, 74 + 384), word(1n));
   assert.equal((quoteCalls[0]!.params[0] as {from:string}).from, "0x00000000000000000000000000000000000000ab");
   assert.equal((quoteCalls[1]!.params[0] as {from:string}).from, market.centralWallet);
+  assert.ok(quoteCalls.every(call => call.params[1] === "0x100"), "all quote simulations use the same pinned block");
 });
 
 test("rejects wrong chain, mismatched decimals and changed Pons fee configuration", async () => {
