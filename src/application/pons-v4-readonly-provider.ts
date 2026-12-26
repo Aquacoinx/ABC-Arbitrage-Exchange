@@ -14,6 +14,7 @@ const signedWord = (data: string, index: number) => {
   return value >= (1n << 255n) ? value - (1n << 256n) : value;
 };
 function decodeAbiString(data: string): string {
+  if (typeof data !== "string" || !/^0x[0-9a-f]+$/i.test(data)) throw new Error("Invalid ABI string response from gas oracle");
   const offset = Number(parseWord(data, 0));
   const length = Number(parseWord(data, offset / 32));
   const start = 2 + offset * 2 + 64;
