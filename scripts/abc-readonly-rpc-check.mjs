@@ -24,22 +24,32 @@ let endpoint = "";
 let rpcId = 0;
 async function rpc(method, params) {
   let last;
-  for (const url of (endpoint ? [endpoint] : endpoints)) {
-    try {
-      const response = await fetch(url, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: ++rpcId, method, params }),
-        signal: AbortSignal.timeout(12000),
-      });
-      if (!response.ok) throw new Error("HTTP " + response.status);
-      const body = await response.json();
-      if (body.error || body.result === undefined) throw new Error(body.error?.message ?? "Missing RPC result");
-      endpoint = url;
-      return body.result;
-    } catch (error) { last = error; }
+  // Keep the last successful endpoint as the preference, but always fail over
+  // to the other public endpoints when it rate-limits or becomes unavailable.
+  const candidates = endpoint ? [endpoint, ...endpoints.filter(url => url !== endpoint)] : endpoints;
+  for (const url of candidates) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const response = await fetch(url, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: ++rpcId, method, params }),
+          signal: AbortSignal.timeout(12000),
+        });
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        const body = await response.json();
+        if (body.error || body.result === undefined) throw new Error(body.error?.message ?? "Missing RPC result");
+        endpoint = url;
+        return body.result;
+      } catch (error) {
+        last = error;
+        const transient = /HTTP (429|5\\d\\d)/.test(String(error));
+        if (!transient || attempt === 1) break;
+        await new Promise(resolve => setTimeout(resolve, 250 * (attempt + 1)));
+      }
+    }
   }
-  throw new Error("All read-only Robinhood RPC endpoints failed for " + method + ": " + String(last));
+  throw new Error("All configured read-only Robinhood RPC endpoints failed for " + method + ": " + String(last));
 }
 const word = (n) => BigInt(n).toString(16).padStart(64, "0");
 const addressWord = (a) => a.slice(2).toLowerCase().padStart(64, "0");
