@@ -93,6 +93,48 @@ if (depthProbe.output <= 0n) throw new Error("2x USDG depth probe failed");
 const minAbc = buy.output * 9900n / 10000n;
 const minSell = await quote(market.central, true, minAbc);
 if (minSell.output <= 0n) throw new Error("Minimum-output sell simulation failed");
+const ethUsdFeed = "0x78f3556b67e17df817d51ef5a990cdaF09e8d3a9";
+const usdgUsdFeed = "0x61b7e5650328764b076a108eff5fa7282a1b9ad2";
+const [gasPriceRaw, ethFeedDecimalsRaw, usdgFeedDecimalsRaw, ethFeedCode, usdgFeedCode, ethDescriptionRaw, usdgDescriptionRaw, ethRound, usdgRound] = await Promise.all([
+  rpc("eth_gasPrice", []),
+  rpc("eth_call", [{ to: ethUsdFeed, data: "0x313ce567" }, "latest"]),
+  rpc("eth_call", [{ to: usdgUsdFeed, data: "0x313ce567" }, "latest"]),
+  rpc("eth_getCode", [ethUsdFeed, "latest"]),
+  rpc("eth_getCode", [usdgUsdFeed, "latest"]),
+  rpc("eth_call", [{ to: ethUsdFeed, data: "0x7284e416" }, "latest"]),
+  rpc("eth_call", [{ to: usdgUsdFeed, data: "0x7284e416" }, "latest"]),
+  rpc("eth_call", [{ to: ethUsdFeed, data: "0xfeaf968c" }, "latest"]),
+  rpc("eth_call", [{ to: usdgUsdFeed, data: "0xfeaf968c" }, "latest"]),
+]);
+function decodeAbiString(data) {
+  const offset = Number(parseWord(data, 0));
+  const length = Number(parseWord(data, offset / 32));
+  return Buffer.from(data.slice(2 + offset * 2 + 64, 2 + offset * 2 + 64 + length * 2), "hex").toString("utf8");
+}
+function signedWord(data, index) {
+  const value = parseWord(data, index);
+  return value >= (1n << 255n) ? value - (1n << 256n) : value;
+}
+const ethFeedDecimals = Number(BigInt(ethFeedDecimalsRaw));
+const usdgFeedDecimals = Number(BigInt(usdgFeedDecimalsRaw));
+if (ethFeedDecimals !== 8 || usdgFeedDecimals !== 8) throw new Error("Unexpected Chainlink feed precision");
+for (const code of [ethFeedCode, usdgFeedCode]) if (typeof code !== "string" || code === "0x") throw new Error("Oracle feed has no deployed bytecode");
+const ethDescription = decodeAbiString(ethDescriptionRaw);
+const usdgDescription = decodeAbiString(usdgDescriptionRaw);
+if (ethDescription !== "ETH / USD" || usdgDescription !== "USDG / USD") throw new Error("Unexpected gas-price oracle identity");
+const nowSeconds = Math.floor(Date.now() / 1000);
+const ethUsd = signedWord(ethRound, 1);
+const usdgUsd = signedWord(usdgRound, 1);
+const ethUpdatedAt = parseWord(ethRound, 3);
+const usdgUpdatedAt = parseWord(usdgRound, 3);
+if (ethUsd <= 0n || usdgUsd <= 0n || ethUpdatedAt > BigInt(nowSeconds) || usdgUpdatedAt > BigInt(nowSeconds) ||
+    BigInt(nowSeconds) - ethUpdatedAt > 86400n || BigInt(nowSeconds) - usdgUpdatedAt > 86400n) {
+  throw new Error("ETH/USD or USDG/USD oracle answer is invalid or stale");
+}
+const gasPriceWei = BigInt(gasPriceRaw);
+const gasUnitsBothLegs = buy.gasEstimate + sell.gasEstimate;
+const gasCostWeiWith2xSafety = gasUnitsBothLegs * gasPriceWei * 2n;
+const executionCostUsdGAtomic = gasCostWeiWith2xSafety * ethUsd * (10n ** 6n) / ((10n ** 18n) * usdgUsd);
 const block = await rpc("eth_getBlockByNumber", [blockNumber, false]);
 const report = {
   result: "PASS_READ_ONLY_ONLY",
@@ -112,6 +154,14 @@ const report = {
   sell: { direction: "ABC->USDG", callerContext: "central-treasury", expectedUSDGAtomic: sell.output.toString(), quoterGasEstimate: sell.gasEstimate.toString() },
   depth: { probedUSDGAtomic: (input*2n).toString(), outputABCAtomic: depthProbe.output.toString() },
   minimumOutput: { slippageBps: 100, minABCAtomic: minAbc.toString(), minUSDGAtomic: minSell.output.toString() },
+  executionCostDiagnostic: {
+    ethGasPriceWei: gasPriceWei.toString(),
+    ethUsd: { answer: ethUsd.toString(), decimals: ethFeedDecimals, updatedAt: ethUpdatedAt.toString() },
+    usdgUsd: { answer: usdgUsd.toString(), decimals: usdgFeedDecimals, updatedAt: usdgUpdatedAt.toString() },
+    combinedQuoterGasEstimate: gasUnitsBothLegs.toString(),
+    safetyMultiplier: "2x",
+    estimatedExecutionCostUsdGAtomic: executionCostUsdGAtomic.toString(),
+  },
   transactionMethodsUsed: ["eth_chainId","eth_call","eth_getCode","eth_blockNumber","eth_getBlockByNumber"],
   signingBroadcastOrTransfer: false,
 };
