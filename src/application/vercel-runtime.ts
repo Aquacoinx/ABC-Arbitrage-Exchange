@@ -23,6 +23,7 @@ function getHandlers() {
     ["POSTGRES_URL_NON_POOLING", process.env.POSTGRES_URL_NON_POOLING],
   ].find((entry): entry is [string, string] => typeof entry[1] === "string" && entry[1].length > 0);
   const connectionString = connectionConfig?.[1];
+  const caCertificate = process.env.SUPABASE_DB_CA_CERT?.trim();
   activeConnectionVariable = connectionConfig?.[0] ?? "NONE";
   try {
     activeDatabaseHost = connectionString ? new URL(connectionString).hostname : "UNAVAILABLE";
@@ -32,7 +33,26 @@ function getHandlers() {
   if (!supabaseUrl || !anonKey || !connectionString) {
     throw new Error("Participant API runtime environment is incomplete");
   }
-  if (!pool) pool = new Pool({ connectionString, max: 5, idleTimeoutMillis: 10_000, connectionTimeoutMillis: 5_000 });
+  if (!caCertificate?.startsWith("-----BEGIN CERTIFICATE-----") ||
+      !caCertificate.includes("-----END CERTIFICATE-----")) {
+    throw new Error("Supabase database root CA certificate is missing or invalid");
+  }
+  if (!pool) {
+    // pg-connection-string SSL URL parameters can override the explicit TLS
+    // options below. Remove them so the official CA and strict verification
+    // are always applied by node-postgres.
+    const poolUrl = new URL(connectionString);
+    for (const parameter of ["sslmode", "sslrootcert", "sslcert", "sslkey", "sslpassword"]) {
+      poolUrl.searchParams.delete(parameter);
+    }
+    pool = new Pool({
+      connectionString: poolUrl.toString(),
+      ssl: { ca: caCertificate, rejectUnauthorized: true },
+      max: 5,
+      idleTimeoutMillis: 10_000,
+      connectionTimeoutMillis: 5_000,
+    });
+  }
   if (!registration) registration = createParticipantRegistrationHandler(
     pool, createSupabaseParticipantIdentityVerifier(supabaseUrl, anonKey),
     process.env.ABC_REFERRALS_ENABLED === "true",
