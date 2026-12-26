@@ -23,6 +23,7 @@ SQL
 "${PSQL[@]}" -f supabase/migrations/20261226180000_private_ledger_rls_hardening.sql
 "${PSQL[@]}" -f supabase/migrations/20261226190000_private_ledger_browser_deny_policies.sql
 "${PSQL[@]}" -f supabase/migrations/20261226200000_admin_audit_events.sql
+"${PSQL[@]}" -f supabase/migrations/20261226210000_service_role_least_privilege.sql
  browser_policy_count=$("${PSQL[@]}" -Atc "SELECT count(*) FROM pg_policies WHERE schemaname='abc_private' AND policyname='abc_private_deny_browser_access';")
 if [[ "$browser_policy_count" != "15" ]]; then
   echo "Expected 15 explicit browser-deny policies, found: $browser_policy_count"
@@ -39,6 +40,25 @@ fi
 service_role_access=$("${PSQL[@]}" -Atc "SELECT has_schema_privilege('service_role','abc_private','USAGE') || '|' || has_table_privilege('service_role','abc_private.settlement_intents','SELECT') || '|' || has_table_privilege('service_role','abc_private.creator_fee_claim_receipts','SELECT');")
 if [[ "$service_role_access" != "true|true|true" ]]; then
   echo "Service-role private settlement/claim access is incomplete: $service_role_access"
+  exit 1
+fi
+
+service_role_least_privilege=$("${PSQL[@]}" -Atc "SELECT
+  has_table_privilege('service_role','abc_private.settlement_intents','SELECT') || '|' ||
+  has_table_privilege('service_role','abc_private.settlement_intents','INSERT') || '|' ||
+  has_table_privilege('service_role','abc_private.settlement_intents','UPDATE') || '|' ||
+  has_table_privilege('service_role','abc_private.settlement_intents','DELETE') || '|' ||
+  has_table_privilege('service_role','abc_private.settlement_intents','TRUNCATE') || '|' ||
+  has_table_privilege('service_role','abc_private.creator_fee_claim_receipts','SELECT') || '|' ||
+  has_table_privilege('service_role','abc_private.creator_fee_claim_receipts','INSERT') || '|' ||
+  has_table_privilege('service_role','abc_private.creator_fee_claim_receipts','UPDATE') || '|' ||
+  has_table_privilege('service_role','abc_private.creator_fee_claim_receipts','DELETE') || '|' ||
+  has_table_privilege('service_role','abc_private.creator_fee_scan_state','SELECT') || '|' ||
+  has_table_privilege('service_role','abc_private.creator_fee_scan_state','INSERT') || '|' ||
+  has_table_privilege('service_role','abc_private.creator_fee_scan_state','UPDATE') || '|' ||
+  has_table_privilege('service_role','abc_private.creator_fee_scan_state','DELETE');")
+if [[ "$service_role_least_privilege" != "true|true|true|false|false|true|true|false|false|true|false|true|false" ]]; then
+  echo "Service-role grants exceed or fail required least privilege: $service_role_least_privilege"
   exit 1
 fi
 
