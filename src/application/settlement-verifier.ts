@@ -17,6 +17,7 @@ interface TxReceipt {
   status: string;
   from: string;
   blockNumber: string;
+  transactionIndex?: string;
   gasUsed: string;
   effectiveGasPrice?: string;
   logs: RpcLog[];
@@ -71,6 +72,12 @@ function logIndex(log: RpcLog): number {
 }
 function validTxHash(value: string): boolean {
   return /^0x[0-9a-f]{64}$/i.test(value);
+}
+function receiptTransactionIndex(receipt: TxReceipt): bigint {
+  if (typeof receipt.transactionIndex !== "string") throw new Error("Transaction receipt is missing its transaction index");
+  const index = BigInt(receipt.transactionIndex);
+  if (index < 0n) throw new Error("Transaction receipt has an invalid transaction index");
+  return index;
 }
 function asReceipt(value: unknown, txHash: string): TxReceipt {
   if (!value || typeof value !== "object") throw new Error("Transaction receipt not found");
@@ -218,8 +225,12 @@ export function createSettlementVerifier(rpc: RpcTransport) {
       const transfer = await readFinalReceipt(input.transferTxHash);
       if (transfer.receipt.from.toLowerCase() !== wallet) throw new Error("ABC transfer transaction was not sent by the authenticated participant");
       const transferTimestampMs = Number(BigInt(transfer.block.timestamp) * 1000n);
+      const buyBlockNumber = BigInt(buy.receipt.blockNumber);
+      const transferBlockNumber = BigInt(transfer.receipt.blockNumber);
+      const sameBlockOutOfOrder = transferBlockNumber === buyBlockNumber &&
+        receiptTransactionIndex(transfer.receipt) <= receiptTransactionIndex(buy.receipt);
       if (transferTimestampMs < buyTimestampMs || transferTimestampMs > input.quoteExpiresAtMs ||
-          BigInt(transfer.receipt.blockNumber) < BigInt(buy.receipt.blockNumber)) {
+          transferBlockNumber < buyBlockNumber || sameBlockOutOfOrder) {
         throw new Error("ABC treasury transfer occurred outside the quote window or before purchase");
       }
       const treasuryTransfers = transferLogs(transfer.receipt, market.tokenAddress).filter((log) =>
@@ -254,6 +265,7 @@ export function createSettlementVerifier(rpc: RpcTransport) {
     async verifyTreasuryPayout(input: {
       participantWallet: string;
       minimumBlockNumber: bigint;
+      participantTransferTxHash: string;
       buybackAmountUsdGAtomic: bigint;
       payoutTxHash: string;
     }): Promise<VerifiedTreasuryPayout> {
@@ -262,7 +274,18 @@ export function createSettlementVerifier(rpc: RpcTransport) {
       if (payout.receipt.from.toLowerCase() !== market.centralWallet) {
         throw new Error("USDG payout was not sent by the configured central treasury wallet");
       }
-      if (BigInt(payout.receipt.blockNumber) < input.minimumBlockNumber) {
+      if (!validTxHash(input.participantTransferTxHash)) throw new Error("Participant transfer transaction hash is required");
+      const participantTransferReceipt = asReceipt(
+        await rpc("eth_getTransactionReceipt", [input.participantTransferTxHash]),
+        input.participantTransferTxHash,
+      );
+      const transferBlockNumber = BigInt(participantTransferReceipt.blockNumber);
+      const payoutBlockNumber = BigInt(payout.receipt.blockNumber);
+      if (transferBlockNumber !== input.minimumBlockNumber ||
+          transferBlockNumber > await finalizedBlockNumber() ||
+          payoutBlockNumber < transferBlockNumber ||
+          (payoutBlockNumber === transferBlockNumber &&
+           receiptTransactionIndex(payout.receipt) <= receiptTransactionIndex(participantTransferReceipt))) {
         throw new Error("Treasury payout occurred before the participant transferred ABC");
       }
       const transfers = transferLogs(payout.receipt, market.quoteAssetAddress).filter((log) =>
