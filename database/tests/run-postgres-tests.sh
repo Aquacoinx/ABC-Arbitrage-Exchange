@@ -29,6 +29,12 @@ if [[ "$rls_disabled" != "0" ]]; then
   exit 1
 fi
 
+service_role_access=$("${PSQL[@]}" -Atc "SELECT has_schema_privilege('service_role','abc_private','USAGE') || '|' || has_table_privilege('service_role','abc_private.settlement_intents','SELECT') || '|' || has_table_privilege('service_role','abc_private.creator_fee_claim_receipts','SELECT');")
+if [[ "$service_role_access" != "t|t|t" ]]; then
+  echo "Service-role private settlement/claim access is incomplete: $service_role_access"
+  exit 1
+fi
+
 # Verify the private schema cannot be reached by browser-facing roles.
 schema_usage=$("${PSQL[@]}" -Atc "SELECT has_schema_privilege('anon','abc_private','USAGE') OR has_schema_privilege('authenticated','abc_private','USAGE');")
 table_read=$("${PSQL[@]}" -Atc "SELECT has_table_privilege('anon','abc_private.traders','SELECT') OR has_table_privilege('authenticated','abc_private.traders','SELECT');")
