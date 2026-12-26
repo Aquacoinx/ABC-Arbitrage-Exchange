@@ -23,7 +23,7 @@ The integration candidate is ABC-only and targets Robinhood Chain (4663). It inc
 - The creator-fee cron bearer secret is compared in constant time and is authorized for scanning only. It cannot request treasury status or claim recording.
 - Treasury status and claim-recording requests require the exact authenticated central-treasury wallet identity. Claim recording verifies an already-finalized transaction; it does not submit a claim transaction.
 - The security candidate adds an append-only abc_private.admin_audit_events table and records requested/succeeded/failed/denied privileged actions without logging bearer secrets. The new migration and its PostgreSQL tests are candidate changes only until reviewed, merged, and separately approved for production database application.
-- The current Supabase Security Advisor warning is Leaked Password Protection Disabled. Supabase identifies this as a paid-plan feature; no paid upgrade has been requested or made.
+- The current Supabase Security Advisor warning is Leaked Password Protection Disabled. The live Auth snapshot contains one Web3 identity and zero password-backed users, so no compromised-password credential was observed in use. Keep password-based sign-in disabled; if it is ever enabled, enable breached-password protection first. Supabase identifies that control as a paid-plan feature; no paid upgrade has been requested or made.
 
 ## Current release posture
 
