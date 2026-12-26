@@ -19,7 +19,7 @@ The integration candidate is ABC-only and targets Robinhood Chain (4663). It inc
 ## Security and administrative controls
 
 - Participant sessions are validated server-side against Supabase Auth. A participant's trader record is resolved by authenticated user ID and linked wallet; browser-supplied ownership identifiers are ignored.
-- All 14 existing private ledger tables have RLS and explicit browser-role deny policies. The live Supabase project reports no anon or authenticated schema usage and no table grants in abc_private.
+- All 14 existing private ledger tables have RLS and explicit browser-role deny policies. The live Supabase project reports no anon or authenticated schema usage and no table grants in abc_private. A deeper grant review found service_role has ALL table privileges on settlement_intents, creator_fee_claim_receipts, and creator_fee_scan_state; the security candidate adds a least-privilege migration that narrows these to the required SELECT/INSERT/UPDATE operations and tests the privilege matrix. This narrowing is not live until the migration is separately approved and applied.
 - The creator-fee cron bearer secret is compared in constant time and is authorized for scanning only. It cannot request treasury status or claim recording.
 - Treasury status and claim-recording requests require the exact authenticated central-treasury wallet identity. Claim recording verifies an already-finalized transaction; it does not submit a claim transaction.
 - The security candidate adds an append-only abc_private.admin_audit_events table and records requested/succeeded/failed/denied privileged actions without logging bearer secrets. The new migration and its PostgreSQL tests are candidate changes only until reviewed, merged, and separately approved for production database application.
@@ -35,7 +35,7 @@ The integration candidate is ABC-only and targets Robinhood Chain (4663). It inc
 ## Remaining launch gates
 
 1. Review and merge the integration/security candidate only after CI passes and code review is complete.
-2. Apply the append-only audit migration to production only with separate explicit database-change approval; verify the audit table, role grants, RLS, and immutability after application.
+2. Apply the append-only audit and service-role least-privilege migrations to production only with separate explicit database-change approval; verify the audit table, role grants, RLS, and immutability after application.
 3. Publish no participant terms from the current draft. Obtain written legal/compliance approval for the terms, privacy notice, fee wording, eligibility restrictions, referral programme, and jurisdictional obligations.
 4. Implement approved terms-version acceptance and evidence retention before allowing enrollment or offer acceptance.
 5. Re-run current-block read-only token, pool, hook, fee, treasury-wallet, and central-wallet USDG checks; reconcile actual treasury cash against finalized claim receipts and the ledger.
