@@ -31,3 +31,9 @@ export {
   releaseExpiredQuoteReservations,
   type ExpiredQuoteBatchResult,
 } from "./quote-expiry-worker.js";
+
+export {
+  recordVerifiedCreatorFeeReceipt,
+  type CreatorFeeReceiptResult,
+  type VerifiedCreatorFeeReceiptEvidence,
+} from "./creator-fee-accounting.js";
