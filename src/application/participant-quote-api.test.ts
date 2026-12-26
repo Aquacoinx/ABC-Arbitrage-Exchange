@@ -56,7 +56,7 @@ function makePool(connectCount: { value: number } = { value: 0 }) {
       connectCount.value += 1;
       return {
         async query<Row>() {
-          return { rows: [{ wallet_address: "0x00000000000000000000000000000000000000ab" }] as Row[], rowCount: 1 };
+          return { rows: [{ wallet_address: "0x00000000000000000000000000000000000000ab" }] as unknown as Row[], rowCount: 1 };
         },
         release() {},
       };
