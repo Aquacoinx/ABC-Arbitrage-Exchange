@@ -38,13 +38,15 @@ function fixtures(options: { wrongCurrency?: boolean } = {}) {
     data: "0x" + word(2_700_000n), logIndex: "0x7", blockNumber: "0x12", transactionHash: CLAIM_TX,
   };
   const claimReceipt = receipt(CLAIM_TX, market.centralWallet, market.feeEscrowAddress, "0x12", [claimLog]);
-  const state = { lastScanned: "0", insertedFee: null as readonly unknown[] | null, treasuryValues: null as readonly unknown[] | null };
+  const state = { lastScanned: "0", insertedFee: null as readonly unknown[] | null, treasuryValues: null as readonly unknown[] | null, auditEvents: [] as readonly unknown[][] };
   const pool: SqlPool = {
     connect: async () => {
       const client: SqlClient = {
         query: async <Row = Record<string, unknown>>(sql: string, values: readonly unknown[] = []) => {
           let rows: unknown[] = [], rowCount: number | null = 0;
-          if (sql.includes("SELECT last_scanned_block")) {
+          if (sql.startsWith("INSERT INTO abc_private.admin_audit_events")) {
+            state.auditEvents.push(values); rowCount = 1;
+          } else if (sql.includes("SELECT last_scanned_block")) {
             rows = [{ last_scanned_block: state.lastScanned }]; rowCount = 1;
           } else if (sql.startsWith("INSERT INTO abc_private.creator_fee_receipts")) {
             state.insertedFee = values; rows = [{ id: "00000000-0000-4000-8000-000000000001" }]; rowCount = 1;
@@ -127,15 +129,23 @@ test("cron scanner requires the configured bearer secret and accepts its exact t
     pool: f.pool, rpc: f.rpc, secret: "cron-secret",
     verifyIdentity: async () => null,
   });
-  const denied = await handler(new Request("https://local.test/api/cron/creator-fees", { method: "GET" }));
+  const denied = await handler(new Request("https://local.test/api/cron/creator-fees", {
+    method: "GET", headers: { "x-request-id": "audit-denied-1" },
+  }));
   assert.equal(denied.status, 401);
   const accepted = await handler(new Request("https://local.test/api/cron/creator-fees", {
-    method: "GET", headers: { authorization: "Bearer cron-secret" },
+    method: "GET", headers: { authorization: "Bearer cron-secret", "x-request-id": "audit-scan-1" },
   }));
   assert.equal(accepted.status, 200);
   const body = await accepted.json() as { status: string; insertedReceipts: number };
   assert.equal(body.status, "SCANNED");
   assert.equal(body.insertedReceipts, 1);
+  assert.deepEqual(f.state.auditEvents.map((event) => [event[0], event[1], event[3]]), [
+    ["CREATOR_FEE_SCAN", "UNKNOWN", "DENIED"],
+    ["CREATOR_FEE_SCAN", "CRON", "REQUESTED"],
+    ["CREATOR_FEE_SCAN", "CRON", "SUCCEEDED"],
+  ]);
+  assert.equal(f.state.auditEvents[1]?.[4], "audit-scan-1");
 });
 
 test("rejects hook fee events in the wrong quote asset", async () => {
