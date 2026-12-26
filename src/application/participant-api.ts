@@ -110,7 +110,7 @@ export function createParticipantStatusHandler(pool: SqlPool, verifyAccessToken:
         "LEFT JOIN LATERAL (SELECT quote.id, quote.purchase_cost_usdg_atomic, quote.buyback_amount_usdg_atomic, " +
         " quote.abc_quantity_atomic, quote.analysis_evidence, quote.net_return_usdg_atomic, quote.net_return_bps, quote.expires_at " +
         " FROM abc_private.quotes quote WHERE quote.queue_entry_id=q.id AND quote.trader_id=t.id " +
-        " AND ((quote.status='ISSUED' AND quote.expires_at > clock_timestamp()) OR quote.status='ACCEPTED') " +
+        " AND ((quote.status='ISSUED' AND quote.expires_at + interval '10 minutes' > clock_timestamp()) OR quote.status='ACCEPTED') " +
         " ORDER BY quote.issued_at DESC LIMIT 1) active_quote ON true " +
         "LEFT JOIN LATERAL (SELECT intent.status FROM abc_private.settlement_intents intent " +
         " WHERE intent.quote_id=active_quote.id LIMIT 1) settlement_intent ON true " +
@@ -143,7 +143,7 @@ export function createParticipantStatusHandler(pool: SqlPool, verifyAccessToken:
         row.quote_net_return_usdg_atomic !== null &&
         row.quote_net_return_bps !== null &&
         (row.quote_status === "ACCEPTED" ||
-          (row.quote_expires_at instanceof Date && row.quote_expires_at.getTime() > Date.now()));
+          (row.quote_expires_at instanceof Date && row.quote_expires_at.getTime() + 10 * 60_000 > Date.now()));
       return json(200, {
         queue: { id: row.queue_entry_id, status: row.queue_status, position: row.queue_position,
           estimatedWaitMs: wait.estimatedWaitMs,
