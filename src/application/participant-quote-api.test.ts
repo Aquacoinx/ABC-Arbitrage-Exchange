@@ -178,7 +178,7 @@ test("fails closed when the quote issuer reports insufficient treasury reserve",
 });
 
 test("rejects non-positive or malformed USDG input before provider access", async () => {
-  for (const amount of ["0", "-1", "1.2", "1e3"]) {
+  for (const amount of ["0", "-1", "1.2", "1e3", "9".repeat(79)]) {
     const { value, calls } = dependencies();
     const response = await createParticipantQuoteHandler(value)(request({ queueEntryId, inputUsdGAtomic: amount }));
     assert.equal(response.status, 400);
