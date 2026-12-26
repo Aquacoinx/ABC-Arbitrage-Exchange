@@ -569,6 +569,8 @@ $("request-referral-withdrawal").addEventListener("click", async () => {
 
 
 function renderAuthenticated(user, address) {
+  queueStatusKnown = false;
+  hasActiveQueue = false;
   $("session").style.display = "block";
   $("wallet-address").textContent = address || "Wallet identity verified by Supabase";
   $("onboarding").style.display = "block";
@@ -620,6 +622,10 @@ $("signout").addEventListener("click", async () => {
   $("dashboard").style.display = "none";
   activeAddress = "";
   activeProvider = null;
+  profileComplete = false;
+  queueStatusKnown = false;
+  hasActiveQueue = false;
+  syncQueueButton();
   setStatus("You have signed out.", "success");
 });
 $("refresh-session").addEventListener("click", async () => {
