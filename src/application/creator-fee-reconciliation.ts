@@ -353,18 +353,20 @@ export function createCreatorFeeReconciliationHandler(dependencies: {
   pool: SqlPool;
   rpc: RpcTransport | null;
   secret: string | null;
+  verifyIdentity: (token: string) => Promise<{ id: string; walletAddress: string } | null>;
 }) {
   return async function handleCreatorFeeReconciliation(request: Request): Promise<Response> {
     const json = (status: number, body: Record<string, unknown>) =>
       new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
     if (request.method !== "POST") return json(405, { error: "METHOD_NOT_ALLOWED" });
     if (!dependencies.secret || !dependencies.rpc) return json(503, { error: "CREATOR_FEE_RECONCILIATION_NOT_CONFIGURED" });
-    const supplied = request.headers.get("x-abc-treasury-secret") ?? "";
-    const suppliedBytes = Buffer.from(supplied, "utf8");
-    const secretBytes = Buffer.from(dependencies.secret, "utf8");
-    if (suppliedBytes.length !== secretBytes.length || !timingSafeEqual(suppliedBytes, secretBytes)) {
-      return json(401, { error: "TREASURY_RECONCILIATION_AUTH_REQUIRED" });
-    }
+    const authorization = request.headers.get("authorization") ?? "";
+    const cronToken = authorization.match(/^Bearer\\s+(.+)$/i)?.[1] ?? "";
+    const cronAuthorized = !!dependencies.secret && cronToken.length === dependencies.secret.length &&
+      timingSafeEqual(Buffer.from(cronToken, "utf8"), Buffer.from(dependencies.secret, "utf8"));
+    const identityToken = cronAuthorized ? null : cronToken;
+    const identity = identityToken ? await dependencies.verifyIdentity(identityToken) : null;
+    const adminAuthorized = identity?.walletAddress.toLowerCase() === market.centralWallet;
     let body: Record<string, unknown>;
     try {
       const parsed = await request.json();
@@ -373,10 +375,43 @@ export function createCreatorFeeReconciliationHandler(dependencies: {
     } catch { return json(400, { error: "INVALID_JSON" }); }
     try {
       if (body.action === "scan") {
+        if (!cronAuthorized && !adminAuthorized) return json(401, { error: "CENTRAL_TREASURY_AUTH_REQUIRED" });
         return json(200, { status: "SCANNED", ...(await scanFinalizedCreatorFeeEvents(dependencies.pool, dependencies.rpc)) });
       }
       if (body.action === "claim" && typeof body.transactionHash === "string") {
+        if (!adminAuthorized) return json(401, { error: "CENTRAL_TREASURY_AUTH_REQUIRED" });
         return json(200, { status: "CLAIM_RECORDED", ...(await verifyAndRecordCreatorFeeClaim(dependencies.pool, dependencies.rpc, body.transactionHash)) });
+      }
+      if (body.action === "status") {
+        if (!adminAuthorized) return json(401, { error: "CENTRAL_TREASURY_AUTH_REQUIRED" });
+        const latestBlockRaw = await dependencies.rpc("eth_blockNumber", []);
+        const latestBlock = BigInt(String(latestBlockRaw));
+        const [claimable, client] = await Promise.all([
+          readFeeEscrowClaimable(dependencies.rpc, latestBlock),
+          dependencies.pool.connect(),
+        ]);
+        try {
+          const [treasury, accrued, claimed] = await Promise.all([
+            client.query<{ creator_fees_received_usdg: string; buyback_available_usdg: string; buyback_committed_usdg: string; buyback_spent_usdg: string; operations_retained_usdg: string }>(
+              `SELECT creator_fees_received_usdg::text,buyback_available_usdg::text,
+                      buyback_committed_usdg::text,buyback_spent_usdg::text,
+                      operations_retained_usdg::text
+                 FROM abc_private.treasury_state WHERE singleton=true`,
+            ),
+            client.query<{ amount: string }>("SELECT COALESCE(sum(amount_usdg_atomic),0)::text AS amount FROM abc_private.creator_fee_receipts WHERE finalized=true"),
+            client.query<{ amount: string }>("SELECT COALESCE(sum(amount_usdg_atomic),0)::text AS amount FROM abc_private.creator_fee_claim_receipts WHERE finalized=true"),
+          ]);
+          const accruedAmount = BigInt(accrued.rows[0]?.amount ?? "0");
+          const claimedAmount = BigInt(claimed.rows[0]?.amount ?? "0");
+          return json(200, {
+            status: "TREASURY_STATUS",
+            feeEscrowClaimableUsdGAtomic: claimable.toString(),
+            creatorFeeAccruedUsdGAtomic: accruedAmount.toString(),
+            creatorFeeClaimedUsdGAtomic: claimedAmount.toString(),
+            creatorFeeUnclaimedUsdGAtomic: (accruedAmount - claimedAmount).toString(),
+            treasury: treasury.rows[0] ?? null,
+          });
+        } finally { client.release(); }
       }
       return json(400, { error: "UNSUPPORTED_RECONCILIATION_ACTION" });
     } catch (error) {
