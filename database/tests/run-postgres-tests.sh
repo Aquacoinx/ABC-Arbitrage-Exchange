@@ -21,6 +21,12 @@ SQL
 "${PSQL[@]}" -f supabase/migrations/20261226160000_settlement_intents_and_actual_costs.sql
 "${PSQL[@]}" -f supabase/migrations/20261226170000_creator_fee_reconciliation.sql
 "${PSQL[@]}" -f supabase/migrations/20261226180000_private_ledger_rls_hardening.sql
+"${PSQL[@]}" -f supabase/migrations/20261226190000_private_ledger_browser_deny_policies.sql
+ browser_policy_count=$("${PSQL[@]}" -Atc "SELECT count(*) FROM pg_policies WHERE schemaname='abc_private' AND policyname='abc_private_deny_browser_access';")
+if [[ "$browser_policy_count" != "14" ]]; then
+  echo "Expected 14 explicit browser-deny policies, found: $browser_policy_count"
+  exit 1
+fi
 
 # Verify every table in the private ledger has RLS enabled after hardening.
 rls_disabled=$("${PSQL[@]}" -Atc "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='abc_private' AND c.relkind='r' AND NOT c.relrowsecurity;")
