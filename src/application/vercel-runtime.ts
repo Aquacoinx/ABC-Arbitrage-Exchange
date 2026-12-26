@@ -1,4 +1,5 @@
 import { Pool } from "pg";
+import { SUPABASE_ROOT_CA_PEM } from "./supabase-root-ca.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createParticipantStatusHandler, createSupabaseAccessTokenVerifier } from "./participant-api.js";
 import { createParticipantReferralHandler } from "./referral-api.js";
@@ -23,7 +24,6 @@ function getHandlers() {
     ["POSTGRES_URL_NON_POOLING", process.env.POSTGRES_URL_NON_POOLING],
   ].find((entry): entry is [string, string] => typeof entry[1] === "string" && entry[1].length > 0);
   const connectionString = connectionConfig?.[1];
-  const caCertificate = process.env.SUPABASE_DB_CA_CERT?.trim();
   activeConnectionVariable = connectionConfig?.[0] ?? "NONE";
   try {
     activeDatabaseHost = connectionString ? new URL(connectionString).hostname : "UNAVAILABLE";
@@ -32,10 +32,6 @@ function getHandlers() {
   }
   if (!supabaseUrl || !anonKey || !connectionString) {
     throw new Error("Participant API runtime environment is incomplete");
-  }
-  if (!caCertificate?.startsWith("-----BEGIN CERTIFICATE-----") ||
-      !caCertificate.includes("-----END CERTIFICATE-----")) {
-    throw new Error("Supabase database root CA certificate is missing or invalid");
   }
   if (!pool) {
     // pg-connection-string SSL URL parameters can override the explicit TLS
@@ -47,7 +43,7 @@ function getHandlers() {
     }
     pool = new Pool({
       connectionString: poolUrl.toString(),
-      ssl: { ca: caCertificate, rejectUnauthorized: true },
+      ssl: { ca: SUPABASE_ROOT_CA_PEM, rejectUnauthorized: true },
       max: 5,
       idleTimeoutMillis: 10_000,
       connectionTimeoutMillis: 5_000,
