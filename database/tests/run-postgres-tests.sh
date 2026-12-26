@@ -10,16 +10,18 @@ export PGPORT="${PGPORT:-5432}"
 PSQL=(psql -X -v ON_ERROR_STOP=1)
 
 "${PSQL[@]}" -f database/abc-foundation.sql
+# Create the browser-facing roles before applying migrations that revoke their access.
+"${PSQL[@]}" <<'SQL'
+CREATE ROLE anon NOLOGIN;
+CREATE ROLE authenticated NOLOGIN;
+SQL
+
 # Apply the same settlement and creator-fee schema extensions used by the live integration branch.
 "${PSQL[@]}" -f supabase/migrations/20261226160000_settlement_intents_and_actual_costs.sql
 "${PSQL[@]}" -f supabase/migrations/20261226170000_creator_fee_reconciliation.sql
 "${PSQL[@]}" -f supabase/migrations/20261226180000_private_ledger_rls_hardening.sql
 
 # Verify the private schema cannot be reached by browser-facing roles.
-"${PSQL[@]}" <<'SQL'
-CREATE ROLE anon NOLOGIN;
-CREATE ROLE authenticated NOLOGIN;
-SQL
 schema_usage=$("${PSQL[@]}" -Atc "SELECT has_schema_privilege('anon','abc_private','USAGE') OR has_schema_privilege('authenticated','abc_private','USAGE');")
 table_read=$("${PSQL[@]}" -Atc "SELECT has_table_privilege('anon','abc_private.traders','SELECT') OR has_table_privilege('authenticated','abc_private.traders','SELECT');")
 if [[ "$schema_usage" != "f" || "$table_read" != "f" ]]; then
