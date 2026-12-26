@@ -13,6 +13,7 @@ PSQL=(psql -X -v ON_ERROR_STOP=1)
 # Apply the same settlement and creator-fee schema extensions used by the live integration branch.
 "${PSQL[@]}" -f supabase/migrations/20261226160000_settlement_intents_and_actual_costs.sql
 "${PSQL[@]}" -f supabase/migrations/20261226170000_creator_fee_reconciliation.sql
+"${PSQL[@]}" -f supabase/migrations/20261226180000_private_ledger_rls_hardening.sql
 
 # Verify the private schema cannot be reached by browser-facing roles.
 "${PSQL[@]}" <<'SQL'
