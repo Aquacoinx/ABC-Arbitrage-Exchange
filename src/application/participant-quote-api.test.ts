@@ -186,3 +186,14 @@ test("rejects non-positive or malformed USDG input before provider access", asyn
     assert.equal(calls.issued.length, 0);
   }
 });
+
+test("rejects a request above the configured rolling USDG cap before provider access", async () => {
+  const { value, calls } = dependencies();
+  const response = await createParticipantQuoteHandler(value)(request({
+    queueEntryId, inputUsdGAtomic: "10001",
+  }));
+  assert.equal(response.status, 409);
+  assert.equal((await response.json()).error, "ROLLING_WALLET_LIMIT_EXCEEDED");
+  assert.equal(calls.provider.value, 0);
+  assert.equal(calls.issued.length, 0);
+});
