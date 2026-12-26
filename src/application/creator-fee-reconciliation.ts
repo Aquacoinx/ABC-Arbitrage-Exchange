@@ -72,6 +72,29 @@ async function readBlock(rpc: RpcTransport, blockNumber: bigint): Promise<RpcBlo
 }
 function absolute(value: bigint): bigint { return value < 0n ? -value : value; }
 
+type AdminAuditAction = "CREATOR_FEE_SCAN" | "CREATOR_FEE_STATUS" | "CREATOR_FEE_CLAIM_RECORD";
+type AdminAuditOutcome = "REQUESTED" | "SUCCEEDED" | "FAILED" | "DENIED";
+
+async function appendAdminAuditEvent(pool: SqlPool, event: {
+  action: AdminAuditAction;
+  actorType: "CENTRAL_WALLET" | "CRON" | "UNKNOWN";
+  actorWallet: string | null;
+  outcome: AdminAuditOutcome;
+  requestId: string | null;
+  metadata?: Record<string, unknown>;
+}): Promise<void> {
+  const client = await pool.connect();
+  try {
+    await client.query(
+      `INSERT INTO abc_private.admin_audit_events
+         (action,actor_type,actor_wallet,outcome,request_id,metadata)
+       VALUES ($1,$2,$3,$4,$5,$6::jsonb)`,
+      [event.action, event.actorType, event.actorWallet, event.outcome,
+       event.requestId, JSON.stringify(event.metadata ?? {})],
+    );
+  } finally { client.release(); }
+}
+
 async function creatorFeeFromLog(log: RpcLog, receipt: RpcReceipt): Promise<{
   gross: bigint; projectAmount: bigint; feeAmount: bigint; taxAmount: bigint;
 }> {
@@ -377,45 +400,78 @@ export function createCreatorFeeReconciliationHandler(dependencies: {
         body = parsed as Record<string, unknown>;
       } catch { return json(400, { error: "INVALID_JSON" }); }
     }
+    const requestIdHeader = request.headers.get("x-request-id") ?? "";
+    const requestId = /^[A-Za-z0-9._:-]{1,128}$/.test(requestIdHeader) ? requestIdHeader : null;
+    const actorType = cronAuthorized ? "CRON" : adminAuthorized ? "CENTRAL_WALLET" : "UNKNOWN";
+    const actorWallet = adminAuthorized ? identity!.walletAddress.toLowerCase() : null;
+    const audit = (action: AdminAuditAction, outcome: AdminAuditOutcome, metadata: Record<string, unknown> = {}) =>
+      appendAdminAuditEvent(dependencies.pool, { action, actorType, actorWallet, outcome, requestId, metadata });
+    const runAudited = async <T>(action: AdminAuditAction, operation: () => Promise<T>): Promise<T> => {
+      await audit(action, "REQUESTED");
+      try {
+        const result = await operation();
+        await audit(action, "SUCCEEDED");
+        return result;
+      } catch (error) {
+        await audit(action, "FAILED", { errorType: error instanceof Error ? error.name : "Error" });
+        throw error;
+      }
+    };
     try {
       if (body.action === "scan") {
-        if (!cronAuthorized && !adminAuthorized) return json(401, { error: "CENTRAL_TREASURY_AUTH_REQUIRED" });
-        return json(200, { status: "SCANNED", ...(await scanFinalizedCreatorFeeEvents(dependencies.pool, dependencies.rpc)) });
+        if (!cronAuthorized && !adminAuthorized) {
+          await audit("CREATOR_FEE_SCAN", "DENIED", { reason: "AUTH_REQUIRED" });
+          return json(401, { error: "CENTRAL_TREASURY_AUTH_REQUIRED" });
+        }
+        const result = await runAudited("CREATOR_FEE_SCAN", () =>
+          scanFinalizedCreatorFeeEvents(dependencies.pool, dependencies.rpc!));
+        return json(200, { status: "SCANNED", ...result });
       }
       if (body.action === "claim" && typeof body.transactionHash === "string") {
-        if (!adminAuthorized) return json(401, { error: "CENTRAL_TREASURY_AUTH_REQUIRED" });
-        return json(200, { status: "CLAIM_RECORDED", ...(await verifyAndRecordCreatorFeeClaim(dependencies.pool, dependencies.rpc, body.transactionHash)) });
+        if (!adminAuthorized) {
+          await audit("CREATOR_FEE_CLAIM_RECORD", "DENIED", { reason: "CENTRAL_WALLET_AUTH_REQUIRED" });
+          return json(401, { error: "CENTRAL_TREASURY_AUTH_REQUIRED" });
+        }
+        const result = await runAudited("CREATOR_FEE_CLAIM_RECORD", () =>
+          verifyAndRecordCreatorFeeClaim(dependencies.pool, dependencies.rpc!, body.transactionHash as string));
+        return json(200, { status: "CLAIM_RECORDED", ...result });
       }
       if (body.action === "status") {
-        if (!adminAuthorized) return json(401, { error: "CENTRAL_TREASURY_AUTH_REQUIRED" });
-        const finalizedBlock = await readFinalizedBlockNumber(dependencies.rpc);
-        const [claimable, client] = await Promise.all([
-          readFeeEscrowClaimable(dependencies.rpc, finalizedBlock),
-          dependencies.pool.connect(),
-        ]);
-        try {
-          const [treasury, accrued, claimed] = await Promise.all([
-            client.query<{ creator_fees_received_usdg: string; buyback_available_usdg: string; buyback_committed_usdg: string; buyback_spent_usdg: string; operations_retained_usdg: string }>(
-              `SELECT creator_fees_received_usdg::text,buyback_available_usdg::text,
-                      buyback_committed_usdg::text,buyback_spent_usdg::text,
-                      operations_retained_usdg::text
-                 FROM abc_private.treasury_state WHERE singleton=true`,
-            ),
-            client.query<{ amount: string }>("SELECT COALESCE(sum(amount_usdg_atomic),0)::text AS amount FROM abc_private.creator_fee_receipts WHERE finalized=true"),
-            client.query<{ amount: string }>("SELECT COALESCE(sum(amount_usdg_atomic),0)::text AS amount FROM abc_private.creator_fee_claim_receipts WHERE finalized=true"),
+        if (!adminAuthorized) {
+          await audit("CREATOR_FEE_STATUS", "DENIED", { reason: "CENTRAL_WALLET_AUTH_REQUIRED" });
+          return json(401, { error: "CENTRAL_TREASURY_AUTH_REQUIRED" });
+        }
+        const result = await runAudited("CREATOR_FEE_STATUS", async () => {
+          const finalizedBlock = await readFinalizedBlockNumber(dependencies.rpc!);
+          const [claimable, client] = await Promise.all([
+            readFeeEscrowClaimable(dependencies.rpc!, finalizedBlock),
+            dependencies.pool.connect(),
           ]);
-          const accruedAmount = BigInt(accrued.rows[0]?.amount ?? "0");
-          const claimedAmount = BigInt(claimed.rows[0]?.amount ?? "0");
-          return json(200, {
-            status: "TREASURY_STATUS",
-            finalizedBlockNumber: finalizedBlock.toString(),
-            feeEscrowClaimableUsdGAtomic: claimable.toString(),
-            creatorFeeAccruedUsdGAtomic: accruedAmount.toString(),
-            creatorFeeClaimedUsdGAtomic: claimedAmount.toString(),
-            creatorFeeUnclaimedUsdGAtomic: (accruedAmount - claimedAmount).toString(),
-            treasury: treasury.rows[0] ?? null,
-          });
-        } finally { client.release(); }
+          try {
+            const [treasury, accrued, claimed] = await Promise.all([
+              client.query<{ creator_fees_received_usdg: string; buyback_available_usdg: string; buyback_committed_usdg: string; buyback_spent_usdg: string; operations_retained_usdg: string }>(
+                `SELECT creator_fees_received_usdg::text,buyback_available_usdg::text,
+                        buyback_committed_usdg::text,buyback_spent_usdg::text,
+                        operations_retained_usdg::text
+                   FROM abc_private.treasury_state WHERE singleton=true`,
+              ),
+              client.query<{ amount: string }>("SELECT COALESCE(sum(amount_usdg_atomic),0)::text AS amount FROM abc_private.creator_fee_receipts WHERE finalized=true"),
+              client.query<{ amount: string }>("SELECT COALESCE(sum(amount_usdg_atomic),0)::text AS amount FROM abc_private.creator_fee_claim_receipts WHERE finalized=true"),
+            ]);
+            const accruedAmount = BigInt(accrued.rows[0]?.amount ?? "0");
+            const claimedAmount = BigInt(claimed.rows[0]?.amount ?? "0");
+            return {
+              status: "TREASURY_STATUS",
+              finalizedBlockNumber: finalizedBlock.toString(),
+              feeEscrowClaimableUsdGAtomic: claimable.toString(),
+              creatorFeeAccruedUsdGAtomic: accruedAmount.toString(),
+              creatorFeeClaimedUsdGAtomic: claimedAmount.toString(),
+              creatorFeeUnclaimedUsdGAtomic: (accruedAmount - claimedAmount).toString(),
+              treasury: treasury.rows[0] ?? null,
+            };
+          } finally { client.release(); }
+        });
+        return json(200, result);
       }
       return json(400, { error: "UNSUPPORTED_RECONCILIATION_ACTION" });
     } catch (error) {
