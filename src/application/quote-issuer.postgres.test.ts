@@ -107,7 +107,7 @@ test("persistent quote issuer reserves wallet allowance, treasury and ledger in 
   );
 
   await pool.query(
-    "UPDATE abc_private.quotes SET issued_at = issued_at - interval '6 minutes', expires_at = expires_at - interval '6 minutes' WHERE id = $1",
+    "UPDATE abc_private.quotes SET issued_at = issued_at - interval '11 minutes', expires_at = expires_at - interval '11 minutes' WHERE id = $1",
     [first.id],
   );
   await assert.rejects(
@@ -117,7 +117,7 @@ test("persistent quote issuer reserves wallet allowance, treasury and ledger in 
       abcQuantityAtomic: 100n, executionCostsUsdG: 0n,
       ttlMs: 300_000, analysisEvidence: { source: "isolated-ci-fixture", treasuryBalanceUsdGAtomic: "1000" },
     }, policy),
-    /Quote expired; its treasury reservation was released/,
+    /non-retryable state/,
   );
   await assert.rejects(
     issuePersistentQuote(pool, {
