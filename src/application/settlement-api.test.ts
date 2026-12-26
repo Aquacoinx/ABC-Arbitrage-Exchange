@@ -15,6 +15,8 @@ const settlementId = "00000000-0000-4000-8000-000000000099";
 const intentId = "00000000-0000-4000-8000-000000000088";
 
 function fixture() {
+  const issuedAt = new Date(Date.now() - 5_000);
+  const expiresAt = new Date(Date.now() + 60_000);
   const state = {
     quoteStatus: "ISSUED",
     reservationStatus: "ACTIVE",
@@ -26,7 +28,7 @@ function fixture() {
     trader_id: traderId, wallet_address: participant, quote_id: quoteId, queue_entry_id: queueId,
     quote_status: state.quoteStatus, purchase_cost_usdg_atomic: "10000000",
     buyback_amount_usdg_atomic: "10200000", abc_quantity_atomic: "100",
-    issued_at: new Date(Date.now() - 5_000), expires_at: new Date(Date.now() + 60_000),
+    issued_at: issuedAt, expires_at: expiresAt,
     reservation_status: state.reservationStatus,
   });
   const intent = () => state.intent ? {
@@ -51,7 +53,7 @@ function fixture() {
           } else if (sql.includes("FROM abc_private.settlement_intents") && sql.startsWith("SELECT id, quote_id")) {
             rows = intent() ? [intent()!] : []; rowCount = rows.length;
           } else if (sql.includes("FOR UPDATE OF q, qr")) {
-            rows = [{ status: state.quoteStatus, expires_at: new Date(Date.now() + 60_000), reservation_status: state.reservationStatus }]; rowCount = 1;
+            rows = [{ status: state.quoteStatus, expires_at: expiresAt, reservation_status: state.reservationStatus }]; rowCount = 1;
           } else if (sql.startsWith("INSERT INTO abc_private.settlement_intents")) {
             state.intentStatus = "AWAITING_TREASURY_PAYOUT";
             state.intent = { id: intentId };
