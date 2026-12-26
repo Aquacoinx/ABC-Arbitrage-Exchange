@@ -61,7 +61,7 @@ test("reads chain, live token decimals, StateView price/liquidity and both hook-
     quoteAssetAddress: market.quoteAssetAddress,
     tokenDecimals: 18,
     quoteAssetDecimals: 6,
-  }, 1_000_000n);
+  }, 1_000_000n, "0x00000000000000000000000000000000000000ab");
   assert.equal(evidence.expectedAbcOutputAtomic, 5_000_000n);
   assert.equal(evidence.expectedUsdGReturnAtomic, 5_000_000n);
   assert.equal(evidence.availableDepthUsdGAtomic, 2_000_000n);
@@ -70,6 +70,8 @@ test("reads chain, live token decimals, StateView price/liquidity and both hook-
   assert.equal(quoteCalls.length, 4);
   assert.equal((quoteCalls[0]!.params[0] as {data:string}).data.slice(74 + 320, 74 + 384), word(0n));
   assert.equal((quoteCalls[1]!.params[0] as {data:string}).data.slice(74 + 320, 74 + 384), word(1n));
+  assert.equal((quoteCalls[0]!.params[0] as {from:string}).from, "0x00000000000000000000000000000000000000ab");
+  assert.equal((quoteCalls[1]!.params[0] as {from:string}).from, market.centralWallet);
 });
 
 test("rejects wrong chain and mismatched live decimals", async () => {
