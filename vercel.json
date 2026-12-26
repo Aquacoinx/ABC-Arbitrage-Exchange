@@ -4,5 +4,11 @@
     "deploymentEnabled": {
       "integration/pons-v4-readonly-quotes-verify": false
     }
-  }
+  },
+  "crons": [
+    {
+      "path": "/api/cron/creator-fees",
+      "schedule": "0 0 * * *"
+    }
+  ]
 }
