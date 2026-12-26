@@ -146,7 +146,50 @@
 </section>
 </main>
 <footer class="wrap footer"><span><strong>ABC</strong> · Participant portal</span><span>Robinhood Chain context · USDG settlement · No live trading or payouts enabled</span><span>© ABC</span></footer>
+<script>
+(function () {
+  var started = Date.now();
+  var state = { moduleStarted: false, supabaseReady: false, eipAnnouncements: 0, providerAtStart: !!window.ethereum, lastError: "" };
+  var status = function (message) {
+    var node = document.getElementById("auth-status");
+    if (node) { node.textContent = message; node.dataset.state = "error"; }
+  };
+  window.__abcWalletDiagnostic = function (step, detail) {
+    if (step === "module-started") state.moduleStarted = true;
+    if (step === "supabase-ready") state.supabaseReady = true;
+    if (step === "wallet-discovery-started") {
+      status("Diagnostic: module and Supabase loaded; checking EVM wallet providers…");
+    }
+    if (step === "wallet-discovery-complete") {
+      status("Diagnostic: wallet discovery completed. EIP-6963 announcements: " + state.eipAnnouncements +
+        "; window.ethereum present: " + state.providerAtStart + "; detected wallets: " + detail + ".");
+    }
+  };
+  window.addEventListener("eip6963:announceProvider", function () { state.eipAnnouncements += 1; });
+  window.addEventListener("error", function (event) {
+    var message = event && event.message ? event.message : "Script or module resource failed to load";
+    state.lastError = message;
+    status("Diagnostic error: " + message + (event && event.filename ? " [" + event.filename.split("/").pop() + "]" : ""));
+  });
+  window.addEventListener("unhandledrejection", function (event) {
+    var reason = event && event.reason;
+    var message = reason && reason.message ? reason.message : String(reason || "Unknown promise rejection");
+    state.lastError = message;
+    status("Diagnostic promise error: " + message);
+  });
+  setTimeout(function () {
+    if (!state.moduleStarted) {
+      status("Diagnostic timeout: authentication module did not start. Check the Supabase SDK import/network access. " +
+        (state.lastError || "No browser error detail was exposed."));
+    } else if (!state.supabaseReady) {
+      status("Diagnostic timeout: module started but Supabase client initialization did not finish. " +
+        (state.lastError || "No additional browser error detail was exposed."));
+    }
+  }, 9000);
+})();
+</script>
 <script type="module">
+window.__abcWalletDiagnostic && window.__abcWalletDiagnostic("module-started");
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const SUPABASE_URL = "https://zdwfredxzikbnbptdguz.supabase.co";
@@ -154,6 +197,7 @@ const SUPABASE_KEY = "sb_publishable_8S_jULXwbmH7-ibD41jlXQ_bydf9DgU";
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
 });
+window.__abcWalletDiagnostic && window.__abcWalletDiagnostic("supabase-ready");
 
 const $ = (id) => document.getElementById(id);
 const walletList = $("wallet-list");
@@ -229,6 +273,7 @@ function renderWallets() {
   }
 }
 function discoverWallets() {
+  window.__abcWalletDiagnostic && window.__abcWalletDiagnostic("wallet-discovery-started");
   window.addEventListener("eip6963:announceProvider", (event) => {
     const detail = event.detail;
     if (detail && detail.info && detail.provider) addWallet(detail.info, detail.provider);
@@ -248,6 +293,7 @@ function discoverWallets() {
       setStatus(discovered.size + " compatible wallet" + (discovered.size === 1 ? "" : "s") + " found. Choose one to continue.");
     }
   }, 900);
+  setTimeout(() => window.__abcWalletDiagnostic && window.__abcWalletDiagnostic("wallet-discovery-complete", discovered.size), 1000);
 }
 async function walletAddress(provider) {
   const accounts = await provider.request({ method: "eth_accounts" });
