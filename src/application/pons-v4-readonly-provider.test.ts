@@ -49,7 +49,7 @@ function fixture(overrides: Record<string, unknown> = {}) {
 
 test("reads chain, live token decimals, StateView price/liquidity and both hook-aware quote directions", async () => {
   const { rpc, calls } = fixture();
-  const provider = createPonsV4ReadOnlyProvider(rpc);
+  const provider = createPonsV4ReadOnlyProvider(rpc, 25n);
   const evidence = await provider.readCycleEvidence({
     chainId: 4663,
     protocolVersion: "UNISWAP_V4_PONS_HOOK",
@@ -65,6 +65,7 @@ test("reads chain, live token decimals, StateView price/liquidity and both hook-
   assert.equal(evidence.expectedAbcOutputAtomic, 5_000_000n);
   assert.equal(evidence.expectedUsdGReturnAtomic, 5_000_000n);
   assert.equal(evidence.availableDepthUsdGAtomic, 2_000_000n);
+  assert.equal(evidence.executionCostsUsdGAtomic, 25n);
   const quoteCalls = calls.filter(c => c.method === "eth_call" && (c.params[0] as {to:string}).to.toLowerCase() === market.quoterAddress);
   assert.equal(quoteCalls.length, 4);
   assert.equal((quoteCalls[0]!.params[0] as {data:string}).data.slice(74 + 320, 74 + 384), word(0n));
