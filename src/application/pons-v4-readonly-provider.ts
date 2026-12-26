@@ -243,8 +243,7 @@ export function createPonsV4ReadOnlyProvider(rpc: RpcTransport): TrustedCycleQuo
       const sell = await rpc("eth_call", [{ from: market.centralWallet, to: market.quoterAddress, data: sellData }, blockTag]);
       if (typeof sell !== "string" || !/^0x[0-9a-f]{128}$/i.test(sell)) throw new Error("Invalid USDG sell quote");
       const expectedUsdG = parseWord(sell, 0);
-      const sellGasEstimate = parseWord(sell, 1);
-      if (expectedUsdG <= 0n || sellGasEstimate <= 0n) throw new Error("USDG sell quote returned zero");
+      if (expectedUsdG <= 0n) throw new Error("USDG sell quote returned zero");
       const probeAmount = inputUsdGAtomic * 2n;
       const probe = await rpc("eth_call", [{ from: participantWallet, to: market.quoterAddress, data: encodeV4Quote(false, probeAmount) }, blockTag]);
       if (typeof probe !== "string" || !/^0x[0-9a-f]{128}$/i.test(probe) || parseWord(probe, 0) <= 0n) {
@@ -283,7 +282,7 @@ export function createPonsV4ReadOnlyProvider(rpc: RpcTransport): TrustedCycleQuo
       const treasuryBalanceUsdGAtomic = BigInt(treasuryBalanceRaw);
       const blockData = await rpc("eth_getBlockByNumber", [rpcHex(blockNumber), false]) as { timestamp?: string };
       const observedAtMs = blockData?.timestamp ? Number(BigInt(blockData.timestamp) * 1000n) : Date.now();
-      const executionCost = await estimateExecutionCostUsdGAtomic(rpc, buyGasEstimate + sellGasEstimate, blockTag);
+      const executionCost = await estimateExecutionCostUsdGAtomic(rpc, buyGasEstimate, blockTag);
       return {
         source: "PONS_FAMILY",
         chainId: market.chainId,
