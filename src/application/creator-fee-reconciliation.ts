@@ -77,7 +77,7 @@ type AdminAuditOutcome = "REQUESTED" | "SUCCEEDED" | "FAILED" | "DENIED";
 
 async function appendAdminAuditEvent(pool: SqlPool, event: {
   action: AdminAuditAction;
-  actorType: "CENTRAL_WALLET" | "CRON" | "UNKNOWN";
+  actorType: "CENTRAL_WALLET" | "CRON" | "PARTICIPANT" | "UNKNOWN";
   actorWallet: string | null;
   outcome: AdminAuditOutcome;
   requestId: string | null;
@@ -402,8 +402,8 @@ export function createCreatorFeeReconciliationHandler(dependencies: {
     }
     const requestIdHeader = request.headers.get("x-request-id") ?? "";
     const requestId = /^[A-Za-z0-9._:-]{1,128}$/.test(requestIdHeader) ? requestIdHeader : null;
-    const actorType = cronAuthorized ? "CRON" : adminAuthorized ? "CENTRAL_WALLET" : "UNKNOWN";
-    const actorWallet = adminAuthorized ? identity!.walletAddress.toLowerCase() : null;
+    const actorType = cronAuthorized ? "CRON" : adminAuthorized ? "CENTRAL_WALLET" : identity ? "PARTICIPANT" : "UNKNOWN";
+    const actorWallet = identity ? identity.walletAddress.toLowerCase() : null;
     const audit = (action: AdminAuditAction, outcome: AdminAuditOutcome, metadata: Record<string, unknown> = {}) =>
       appendAdminAuditEvent(dependencies.pool, { action, actorType, actorWallet, outcome, requestId, metadata });
     const runAudited = async <T>(
@@ -424,7 +424,7 @@ export function createCreatorFeeReconciliationHandler(dependencies: {
     try {
       if (body.action === "scan") {
         if (!cronAuthorized && !adminAuthorized) {
-          await audit("CREATOR_FEE_SCAN", "DENIED", { reason: "AUTH_REQUIRED" });
+          if (identity) await audit("CREATOR_FEE_SCAN", "DENIED", { reason: "AUTHORIZED_IDENTITY_NOT_CENTRAL_TREASURY" });
           return json(401, { error: "CENTRAL_TREASURY_AUTH_REQUIRED" });
         }
         const result = await runAudited("CREATOR_FEE_SCAN",
@@ -435,7 +435,7 @@ export function createCreatorFeeReconciliationHandler(dependencies: {
       }
       if (body.action === "claim" && typeof body.transactionHash === "string") {
         if (!adminAuthorized) {
-          await audit("CREATOR_FEE_CLAIM_RECORD", "DENIED", { reason: "CENTRAL_WALLET_AUTH_REQUIRED" });
+          if (identity) await audit("CREATOR_FEE_CLAIM_RECORD", "DENIED", { reason: "AUTHORIZED_IDENTITY_NOT_CENTRAL_TREASURY" });
           return json(401, { error: "CENTRAL_TREASURY_AUTH_REQUIRED" });
         }
         const result = await runAudited("CREATOR_FEE_CLAIM_RECORD",
@@ -445,7 +445,7 @@ export function createCreatorFeeReconciliationHandler(dependencies: {
       }
       if (body.action === "status") {
         if (!adminAuthorized) {
-          await audit("CREATOR_FEE_STATUS", "DENIED", { reason: "CENTRAL_WALLET_AUTH_REQUIRED" });
+          if (identity) await audit("CREATOR_FEE_STATUS", "DENIED", { reason: "AUTHORIZED_IDENTITY_NOT_CENTRAL_TREASURY" });
           return json(401, { error: "CENTRAL_TREASURY_AUTH_REQUIRED" });
         }
         const result = await runAudited("CREATOR_FEE_STATUS", async () => {
