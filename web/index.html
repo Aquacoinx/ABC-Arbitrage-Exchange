@@ -599,7 +599,9 @@ function renderActiveQuote(quote) {
   const intentStatus = quote.settlementIntentStatus || "";
   $("quote-expiry").textContent = status === "SETTLED"
     ? "Cycle settlement is verified and finalized. No further action is required."
-    : expiry ? "Quote expires: " + new Date(expiry).toLocaleString() + ". This is a quote only; no transaction or payout has been sent." : "Quote terms are displayed for review only.";
+    : status === "ACCEPTED" && intentStatus === "AWAITING_TREASURY_PAYOUT"
+      ? "Participant legs are finalized and accepted. The central treasury payout is now pending."
+      : expiry ? "Quote expires: " + new Date(expiry).toLocaleString() + ". This is a quote only; no transaction or payout has been sent." : "Quote terms are displayed for review only.";
   $("settlement-buy-form").hidden = status !== "ISSUED";
   $("settlement-payout-form").hidden = status !== "ACCEPTED" || intentStatus !== "AWAITING_TREASURY_PAYOUT";
   if (status === "ACCEPTED" && intentStatus === "AWAITING_TREASURY_PAYOUT") {
