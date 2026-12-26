@@ -14,6 +14,7 @@ PSQL=(psql -X -v ON_ERROR_STOP=1)
 "${PSQL[@]}" <<'SQL'
 CREATE ROLE anon NOLOGIN;
 CREATE ROLE authenticated NOLOGIN;
+CREATE ROLE service_role NOLOGIN BYPASSRLS;
 SQL
 
 # Apply the same settlement and creator-fee schema extensions used by the live integration branch.
