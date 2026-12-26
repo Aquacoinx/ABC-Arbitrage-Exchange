@@ -1,0 +1,1 @@
+Temporary isolated CI trigger for validation of the deployed main application, referral accounting, and participant workflows. No production runtime behavior is changed.
