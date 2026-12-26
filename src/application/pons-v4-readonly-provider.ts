@@ -80,20 +80,23 @@ export interface LivePoolSnapshot {
 export async function readAbcPoolSnapshot(rpc: RpcTransport): Promise<LivePoolSnapshot> {
   const chainId = BigInt(String(await rpc("eth_chainId", [])));
   if (chainId !== 4663n) throw new Error("Wrong Robinhood Chain ID");
-  const [abcDecimals, usdgDecimals, poolManagerCode, quoterCode, stateViewCode, hookCode, abcTokenCode, usdgTokenCode, feeEscrowCode, slot0, liquidity, hookConfigRaw, block] = await Promise.all([
-    rpc("eth_call", [{ to: market.tokenAddress, data: "0x313ce567" }, "latest"]),
-    rpc("eth_call", [{ to: market.quoteAssetAddress, data: "0x313ce567" }, "latest"]),
-    rpc("eth_getCode", [market.poolManagerAddress, "latest"]),
-    rpc("eth_getCode", [market.quoterAddress, "latest"]),
-    rpc("eth_getCode", [market.stateViewAddress, "latest"]),
-    rpc("eth_getCode", [market.hookAddress, "latest"]),
-    rpc("eth_getCode", [market.tokenAddress, "latest"]),
-    rpc("eth_getCode", [market.quoteAssetAddress, "latest"]),
-    rpc("eth_getCode", [market.feeEscrowAddress, "latest"]),
-    rpc("eth_call", [{ to: market.stateViewAddress, data: "0xc815641c" + market.poolId.slice(2) }, "latest"]),
-    rpc("eth_call", [{ to: market.stateViewAddress, data: "0xfa6793d5" + market.poolId.slice(2) }, "latest"]),
-    rpc("eth_call", [{ to: market.hookAddress, data: "0xad091230" + market.poolId.slice(2) }, "latest"]),
-    rpc("eth_blockNumber", []),
+  // Pin every state read to one block so price, liquidity, hook policy and code
+  // cannot be mixed across adjacent blocks.
+  const blockNumber = BigInt(String(await rpc("eth_blockNumber", [])));
+  const blockTag = rpcHex(blockNumber);
+  const [abcDecimals, usdgDecimals, poolManagerCode, quoterCode, stateViewCode, hookCode, abcTokenCode, usdgTokenCode, feeEscrowCode, slot0, liquidity, hookConfigRaw] = await Promise.all([
+    rpc("eth_call", [{ to: market.tokenAddress, data: "0x313ce567" }, blockTag]),
+    rpc("eth_call", [{ to: market.quoteAssetAddress, data: "0x313ce567" }, blockTag]),
+    rpc("eth_getCode", [market.poolManagerAddress, blockTag]),
+    rpc("eth_getCode", [market.quoterAddress, blockTag]),
+    rpc("eth_getCode", [market.stateViewAddress, blockTag]),
+    rpc("eth_getCode", [market.hookAddress, blockTag]),
+    rpc("eth_getCode", [market.tokenAddress, blockTag]),
+    rpc("eth_getCode", [market.quoteAssetAddress, blockTag]),
+    rpc("eth_getCode", [market.feeEscrowAddress, blockTag]),
+    rpc("eth_call", [{ to: market.stateViewAddress, data: "0xc815641c" + market.poolId.slice(2) }, blockTag]),
+    rpc("eth_call", [{ to: market.stateViewAddress, data: "0xfa6793d5" + market.poolId.slice(2) }, blockTag]),
+    rpc("eth_call", [{ to: market.hookAddress, data: "0xad091230" + market.poolId.slice(2) }, blockTag]),
   ]);
   const decimalsA = Number(BigInt(String(abcDecimals)));
   const decimalsQ = Number(BigInt(String(usdgDecimals)));
@@ -145,7 +148,7 @@ export async function readAbcPoolSnapshot(rpc: RpcTransport): Promise<LivePoolSn
   const tickRaw = parseWord("0x" + raw.slice(64, 128), 0);
   const tick = tickRaw >= (1n << 255n) ? tickRaw - (1n << 256n) : tickRaw;
   return {
-    blockNumber: BigInt(String(block)),
+    blockNumber,
     tokenDecimals: decimalsA,
     quoteDecimals: decimalsQ,
     sqrtPriceX96: parseWord(slot0, 0),
@@ -167,17 +170,17 @@ export async function readAbcPoolSnapshot(rpc: RpcTransport): Promise<LivePoolSn
   };
 }
 
-export async function estimateExecutionCostUsdGAtomic(rpc: RpcTransport, swapGasEstimate: bigint): Promise<{ amount: bigint; evidence: Record<string, string> }> {
+export async function estimateExecutionCostUsdGAtomic(rpc: RpcTransport, swapGasEstimate: bigint, blockTag = "latest"): Promise<{ amount: bigint; evidence: Record<string, string> }> {
   const [gasPriceRaw, ethDecimalsRaw, usdgDecimalsRaw, ethCode, usdgCode, ethDescriptionRaw, usdgDescriptionRaw, ethRound, usdgRound] = await Promise.all([
     rpc("eth_gasPrice", []),
-    rpc("eth_call", [{ to: market.ethUsdFeedAddress, data: "0x313ce567" }, "latest"]),
-    rpc("eth_call", [{ to: market.usdgUsdFeedAddress, data: "0x313ce567" }, "latest"]),
-    rpc("eth_getCode", [market.ethUsdFeedAddress, "latest"]),
-    rpc("eth_getCode", [market.usdgUsdFeedAddress, "latest"]),
-    rpc("eth_call", [{ to: market.ethUsdFeedAddress, data: "0x7284e416" }, "latest"]),
-    rpc("eth_call", [{ to: market.usdgUsdFeedAddress, data: "0x7284e416" }, "latest"]),
-    rpc("eth_call", [{ to: market.ethUsdFeedAddress, data: "0xfeaf968c" }, "latest"]),
-    rpc("eth_call", [{ to: market.usdgUsdFeedAddress, data: "0xfeaf968c" }, "latest"]),
+    rpc("eth_call", [{ to: market.ethUsdFeedAddress, data: "0x313ce567" }, blockTag]),
+    rpc("eth_call", [{ to: market.usdgUsdFeedAddress, data: "0x313ce567" }, blockTag]),
+    rpc("eth_getCode", [market.ethUsdFeedAddress, blockTag]),
+    rpc("eth_getCode", [market.usdgUsdFeedAddress, blockTag]),
+    rpc("eth_call", [{ to: market.ethUsdFeedAddress, data: "0x7284e416" }, blockTag]),
+    rpc("eth_call", [{ to: market.usdgUsdFeedAddress, data: "0x7284e416" }, blockTag]),
+    rpc("eth_call", [{ to: market.ethUsdFeedAddress, data: "0xfeaf968c" }, blockTag]),
+    rpc("eth_call", [{ to: market.usdgUsdFeedAddress, data: "0xfeaf968c" }, blockTag]),
   ]);
   if (Number(BigInt(String(ethDecimalsRaw))) !== 8 || Number(BigInt(String(usdgDecimalsRaw))) !== 8) {
     throw new Error("Unexpected gas oracle decimal precision");
@@ -228,31 +231,40 @@ export function createPonsV4ReadOnlyProvider(rpc: RpcTransport): TrustedCycleQuo
         throw new Error("Invalid trusted ABC market constants");
       }
       const snapshot = await readAbcPoolSnapshot(rpc);
+      const blockTag = rpcHex(snapshot.blockNumber);
       if (snapshot.activeLiquidity <= 0n || snapshot.sqrtPriceX96 <= 0n) throw new Error("ABC/USDG pool has no active liquidity");
       const buyData = encodeV4Quote(false, inputUsdGAtomic);
-      const buy = await rpc("eth_call", [{ from: participantWallet, to: market.quoterAddress, data: buyData }, "latest"]);
+      const buy = await rpc("eth_call", [{ from: participantWallet, to: market.quoterAddress, data: buyData }, blockTag]);
       if (typeof buy !== "string" || !/^0x[0-9a-f]{128}$/i.test(buy)) throw new Error("Invalid ABC buy quote");
       const expectedAbc = parseWord(buy, 0);
       const buyGasEstimate = parseWord(buy, 1);
       if (expectedAbc <= 0n || buyGasEstimate <= 0n) throw new Error("ABC buy quote returned zero or missing gas estimate");
       const sellData = encodeV4Quote(true, expectedAbc);
-      const sell = await rpc("eth_call", [{ from: market.centralWallet, to: market.quoterAddress, data: sellData }, "latest"]);
+      const sell = await rpc("eth_call", [{ from: market.centralWallet, to: market.quoterAddress, data: sellData }, blockTag]);
       if (typeof sell !== "string" || !/^0x[0-9a-f]{128}$/i.test(sell)) throw new Error("Invalid USDG sell quote");
       const expectedUsdG = parseWord(sell, 0);
-      if (expectedUsdG <= 0n) throw new Error("USDG sell quote returned zero");
+      const sellGasEstimate = parseWord(sell, 1);
+      if (expectedUsdG <= 0n || sellGasEstimate <= 0n) throw new Error("USDG sell quote returned zero");
       const probeAmount = inputUsdGAtomic * 2n;
-      const probe = await rpc("eth_call", [{ from: participantWallet, to: market.quoterAddress, data: encodeV4Quote(false, probeAmount) }, "latest"]);
+      const probe = await rpc("eth_call", [{ from: participantWallet, to: market.quoterAddress, data: encodeV4Quote(false, probeAmount) }, blockTag]);
       if (typeof probe !== "string" || !/^0x[0-9a-f]{128}$/i.test(probe) || parseWord(probe, 0) <= 0n) {
         throw new Error("Pool cannot demonstrate minimum 2x quote depth");
       }
       const minAbc = expectedAbc * (10_000n - market.slippageBps) / 10_000n;
-      const sellMinimum = await rpc("eth_call", [{ from: market.centralWallet, to: market.quoterAddress, data: encodeV4Quote(true, minAbc) }, "latest"]);
+      const sellMinimum = await rpc("eth_call", [{ from: market.centralWallet, to: market.quoterAddress, data: encodeV4Quote(true, minAbc) }, blockTag]);
       if (typeof sellMinimum !== "string" || !/^0x[0-9a-f]{128}$/i.test(sellMinimum)) throw new Error("Invalid minimum-output sell simulation");
       const minUsdG = parseWord(sellMinimum, 0) * (10_000n - market.slippageBps) / 10_000n;
       // Pool sqrt price is currency1 raw units per currency0 raw unit.
       // Both calculations stay in atomic units, so decimal scaling cancels.
       const sqrtPriceSquared = snapshot.sqrtPriceX96 * snapshot.sqrtPriceX96;
       const q192 = 1n << 192n;
+      const probeOutputAbc = parseWord(probe, 0);
+      const spotProbeAbc = probeAmount * q192 / sqrtPriceSquared;
+      const probeDifference = spotProbeAbc > probeOutputAbc ? spotProbeAbc - probeOutputAbc : probeOutputAbc - spotProbeAbc;
+      const probeImpactBps = probeDifference * 10_000n / (spotProbeAbc > 0n ? spotProbeAbc : 1n);
+      if (probeImpactBps > BigInt(market.expectedMaxInternalPriceImpactBps)) {
+        throw new Error("2x executable depth exceeds the reviewed price-impact limit");
+      }
       const spotAbc = inputUsdGAtomic * q192 / sqrtPriceSquared;
       const buyDifference = spotAbc > expectedAbc ? spotAbc - expectedAbc : expectedAbc - spotAbc;
       const buyImpact = buyDifference * 10_000n / (spotAbc > 0n ? spotAbc : 1n);
@@ -271,7 +283,7 @@ export function createPonsV4ReadOnlyProvider(rpc: RpcTransport): TrustedCycleQuo
       const treasuryBalanceUsdGAtomic = BigInt(treasuryBalanceRaw);
       const blockData = await rpc("eth_getBlockByNumber", [rpcHex(blockNumber), false]) as { timestamp?: string };
       const observedAtMs = blockData?.timestamp ? Number(BigInt(blockData.timestamp) * 1000n) : Date.now();
-      const executionCost = await estimateExecutionCostUsdGAtomic(rpc, buyGasEstimate);
+      const executionCost = await estimateExecutionCostUsdGAtomic(rpc, buyGasEstimate + sellGasEstimate, blockTag);
       return {
         source: "PONS_FAMILY",
         chainId: market.chainId,
