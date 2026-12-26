@@ -104,9 +104,9 @@ export async function issuePersistentQuote(
     // Keep an expired quote's reserve locked for a 10-minute finality-submission
     // grace period. The settlement verifier still requires both participant
     // transactions to have occurred before the quote's original expires_at.
-    const staleReservations = await client.query<{ quote_id: string; amount_usdg_atomic: string }>(
+    const staleReservations = await client.query<{ quote_id: string; queue_entry_id: string; amount_usdg_atomic: string }>(
       `WITH eligible AS (
-         SELECT q.id, qr.amount_usdg_atomic
+         SELECT q.id, q.queue_entry_id, qr.amount_usdg_atomic
            FROM abc_private.quotes q
            JOIN abc_private.quote_reservations qr ON qr.quote_id = q.id
           WHERE q.status = 'ISSUED' AND qr.status = 'ACTIVE'
@@ -118,7 +118,7 @@ export async function issuePersistentQuote(
             SET status = 'EXPIRED'
            FROM eligible e
           WHERE q.id = e.id
-          RETURNING q.id
+          RETURNING q.id, q.queue_entry_id
        ),
        released AS (
          UPDATE abc_private.quote_reservations qr
@@ -126,9 +126,9 @@ export async function issuePersistentQuote(
            FROM eligible e
            JOIN expired x ON x.id = e.id
           WHERE qr.quote_id = e.id
-          RETURNING qr.quote_id, e.amount_usdg_atomic
+          RETURNING qr.quote_id, e.queue_entry_id, e.amount_usdg_atomic
        )
-       SELECT quote_id, amount_usdg_atomic::text FROM released`,
+       SELECT quote_id, queue_entry_id, amount_usdg_atomic::text FROM released`,
     );
     if (staleReservations.rows.length > 0) {
       const releaseTotal = staleReservations.rows.reduce((sum, row) => sum + BigInt(row.amount_usdg_atomic), 0n);
@@ -149,13 +149,19 @@ export async function issuePersistentQuote(
           `INSERT INTO abc_private.treasury_ledger
              (journal_id,account,delta_usdg_atomic,event_type,reference_id,idempotency_key)
            VALUES
-             ($1,'BUYBACK_COMMITTED',$2,'BUYBACK_RELEASE',$3,$4),
-             ($1,'BUYBACK_AVAILABLE',$5,'BUYBACK_RELEASE',$3,$6)`,
+             ($1,'BUYBACK_AVAILABLE',$2,'RESERVATION_RELEASE',$3,$4),
+             ($1,'BUYBACK_COMMITTED',$5,'RESERVATION_RELEASE',$3,$6)`,
           [
-            journalId, (-amount).toString(), row.quote_id,
-            `expiry:${row.quote_id}:BUYBACK_COMMITTED`,
-            amount.toString(), `expiry:${row.quote_id}:BUYBACK_AVAILABLE`,
+            journalId, amount.toString(), row.quote_id,
+            `quote-expiry-release:${row.quote_id}:BUYBACK_AVAILABLE`,
+            (-amount).toString(), `quote-expiry-release:${row.quote_id}:BUYBACK_COMMITTED`,
           ],
+        );
+        await client.query(
+          `UPDATE abc_private.queue_entries
+              SET status='ANALYSIS'
+            WHERE id=$1 AND status='QUOTED'`,
+          [row.queue_entry_id],
         );
       }
     }
