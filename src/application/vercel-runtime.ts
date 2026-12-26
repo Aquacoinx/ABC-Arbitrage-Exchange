@@ -36,7 +36,7 @@ function buildQuoteApiPolicyFromEnvironment(): QuoteApiPolicy | null {
   const maximumImpact = process.env.ABC_MAX_PRICE_IMPACT_BPS ?? "";
   const minimumDepth = process.env.ABC_MIN_DEPTH_MULTIPLE_BPS ?? "";
   if (![maxRolling, minimumReturn, maximumReturn, maximumTtl, maximumEvidenceAge, maximumImpact, minimumDepth]
-    .every((value) => /^\\d+$/.test(value))) return null;
+    .every((value) => /^\d+$/.test(value))) return null;
   try {
     const quote = {
       maxRolling24hUsdGAtomic: BigInt(maxRolling),
