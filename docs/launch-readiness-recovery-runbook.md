@@ -22,6 +22,13 @@ Do not enable any participant offer until every applicable gate below has eviden
 - Suspended/closed accounts are denied participant operations.
 - Responses disclose only the signed-in participant's queue status, position/progress, estimated waiting time, estimated profit, and whether an opportunity is available. No treasury balances, fee receipts, wallet limits, internal checks, or other participants' details are exposed.
 
+### Administrative controls and audit evidence
+- The creator-fee scan is restricted to the configured cron bearer secret or the exact authenticated central-treasury wallet identity. The cron credential cannot request claim recording or treasury status.
+- Claim recording and treasury status require the exact authenticated central-treasury wallet identity. Claim recording verifies an already-finalized transaction; it does not sign or broadcast a claim.
+- Privileged scan, status, and claim-recording attempts write append-only audit events for requested, succeeded, failed, and denied outcomes. Events contain action, actor class, verified central wallet when applicable, request correlation ID, and bounded non-secret metadata. Credentials and bearer tokens must never be logged.
+- Audit events are stored in `abc_private.admin_audit_events`; browser-facing roles have no schema/table access. The table is append-only and must reject update, delete, and truncate operations. Review it through a trusted database administrator connection.
+- Keep the cron secret in Vercel's encrypted environment configuration, rotate it if exposed, and never place it in source, browser code, CI output, or participant responses.
+
 ### Accounting and treasury
 - Each eligible creator-fee receipt is tied to chain ID, transaction hash, log index, recipient, block, and finality evidence.
 - Receipt uniqueness prevents duplicate recognition. Only a newly inserted, finalized, eligible receipt may credit treasury.
@@ -40,6 +47,12 @@ Do not enable any participant offer until every applicable gate below has eviden
 - If market evidence is absent, stale, incomplete, or inconsistent, no opportunity or quote is offered.
 - If verified treasury funds cannot cover the entire buyback commitment, no quote is offered.
 - Estimates are not guarantees. Participant-facing terms must show the exact offer and expiry before a participant decides.
+
+### Participant terms and legal review
+- Use `docs/participant-terms-and-risk-disclosures-draft.md` only as a review draft. It is not approved for publication or participant acceptance.
+- Obtain written qualified legal/compliance review for every intended participant jurisdiction, the 3.00% fee disclosure (2.70% project / 0.30% PonsFamily), risk warnings, privacy notice, referral rules, eligibility restrictions, marketing, tax, AML/CFT, and licensing/authorization requirements.
+- Publish only counsel-approved terms and privacy notice. Record affirmative participant acceptance against an immutable version identifier and content hash before enrollment/offer acceptance.
+- Do not represent legal or regulatory compliance as confirmed until the responsible qualified reviewer has signed off in writing.
 
 ### Token and chain verification (release-block recheck)
 - Reverify chain ID 4663, ABC and USDG contract code, token metadata/decimals, and the exact Pons v4 pool identity and token ordering at a fresh release-block observation.
