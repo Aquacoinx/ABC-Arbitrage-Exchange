@@ -33,6 +33,8 @@ CREATE TABLE abc_private.settlement_intents (
   actual_abc_transferred_atomic numeric(78,0) NOT NULL CHECK (actual_abc_transferred_atomic > 0),
   participant_buy_gas_cost_wei numeric(78,0) NOT NULL CHECK (participant_buy_gas_cost_wei >= 0),
   participant_transfer_gas_cost_wei numeric(78,0) NOT NULL CHECK (participant_transfer_gas_cost_wei >= 0),
+  participant_buy_execution_cost_usdg_atomic numeric(78,0) NOT NULL CHECK (participant_buy_execution_cost_usdg_atomic >= 0),
+  participant_transfer_execution_cost_usdg_atomic numeric(78,0) NOT NULL CHECK (participant_transfer_execution_cost_usdg_atomic >= 0),
   participant_buy_block_number bigint NOT NULL CHECK (participant_buy_block_number > 0),
   participant_transfer_block_number bigint NOT NULL CHECK (participant_transfer_block_number >= participant_buy_block_number),
   participant_buy_block_timestamp timestamptz NOT NULL,
