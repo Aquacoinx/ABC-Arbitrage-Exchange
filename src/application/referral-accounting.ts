@@ -24,7 +24,7 @@ function validUuid(value: string): boolean {
 
 /**
  * Accrues one referral reward from a finalized quote-linked settlement.
- * The reward is 10% of actual realized additional return after quote costs.
+ * The reward is 10% of actual realized additional return after verified execution costs.
  * Unique settlement/quote constraints and ledger idempotency prevent duplicates.
  */
 export async function accrueReferralReward(pool: SqlPool, settlementId: string): Promise<{
@@ -42,8 +42,8 @@ export async function accrueReferralReward(pool: SqlPool, settlementId: string):
               s.finalized, q.status AS quote_status,
               s.project_paid_usdg_atomic::text,
               q.buyback_amount_usdg_atomic::text,
-              q.purchase_cost_usdg_atomic::text,
-              q.execution_costs_usdg_atomic::text
+              COALESCE(s.actual_purchase_cost_usdg_atomic,q.purchase_cost_usdg_atomic)::text AS purchase_cost_usdg_atomic,
+              COALESCE(s.actual_execution_costs_usdg_atomic,q.execution_costs_usdg_atomic)::text AS execution_costs_usdg_atomic
          FROM abc_private.settlements s
          JOIN abc_private.quotes q ON q.id = s.quote_id AND q.trader_id = s.trader_id
          JOIN abc_private.traders t ON t.id = s.trader_id
