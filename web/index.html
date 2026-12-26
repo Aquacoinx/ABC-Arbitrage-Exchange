@@ -162,6 +162,16 @@
     <div class="quote-note" id="settlement-status" role="status" aria-live="polite"></div>
    </div>
   </article>
+  <article class="dash-card quote-card" id="latest-settlement-card" hidden>
+   <div class="eyebrow">Completed cycle</div><h3>Latest verified settlement</h3>
+   <div class="quote-metrics">
+    <div class="quote-metric"><span>Realized participant return</span><strong id="latest-settlement-return">—</strong></div>
+    <div class="quote-metric"><span>USDG paid by treasury</span><strong id="latest-settlement-paid">—</strong></div>
+    <div class="quote-metric"><span>ABC received by treasury</span><strong id="latest-settlement-abc">—</strong></div>
+    <div class="quote-metric"><span>Finalized</span><strong id="latest-settlement-date">—</strong></div>
+   </div>
+   <div class="quote-note" id="latest-settlement-tx"></div>
+  </article>
   <article class="dash-card"><div class="eyebrow">Account security</div><h3>Wallet verified</h3><p id="dash-address">Your wallet session is active.</p><div class="privacy">Your session is private. Treasury reserves, internal operating balances and other participants' information are never displayed here.</div></article>
  <article class="dash-card referral-card" id="referral-panel">
   <div class="eyebrow">Participant referrals</div><h3>Your referral programme</h3>
@@ -452,6 +462,7 @@ async function loadQueueStatus(existingSession) {
     if (!response.ok) throw new Error(body.error || "QUEUE_STATUS_UNAVAILABLE");
     renderQueueStatus(body.queue);
     renderActiveQuote(body.activeQuote);
+    renderLatestSettlement(body.latestSettlement);
     setQueueFeedback("Queue status updated.", "success");
     return true;
   } catch {
@@ -554,6 +565,19 @@ async function joinQueue() {
 }
 $("join-queue").addEventListener("click", joinQueue);
 
+
+
+function renderLatestSettlement(settlement) {
+  const card = $("latest-settlement-card");
+  if (!settlement) { card.hidden = true; return; }
+  card.hidden = false;
+  const bps = Number(settlement.realizedReturnBps || 0);
+  $("latest-settlement-return").textContent = usdG(settlement.realizedReturnUsdGAtomic || "0") + " USDG (" + (bps / 100).toFixed(2) + "%)";
+  $("latest-settlement-paid").textContent = usdG(settlement.projectPaidUsdGAtomic || "0") + " USDG";
+  $("latest-settlement-abc").textContent = formatAbc(settlement.projectReceivedAbcAtomic || "0") + " ABC";
+  $("latest-settlement-date").textContent = new Date(settlement.settledAt).toLocaleString();
+  $("latest-settlement-tx").textContent = "Verified treasury payout transaction: " + settlement.payoutTransactionHash;
+}
 
 function quoteFeedback(message, state = "info") {
   const node = $("quote-feedback"); node.textContent = message; node.dataset.state = state;
