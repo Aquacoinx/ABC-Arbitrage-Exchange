@@ -15,6 +15,13 @@ PSQL=(psql -X -v ON_ERROR_STOP=1)
 "${PSQL[@]}" -f supabase/migrations/20261226170000_creator_fee_reconciliation.sql
 "${PSQL[@]}" -f supabase/migrations/20261226180000_private_ledger_rls_hardening.sql
 
+# Verify every table in the private ledger has RLS enabled after hardening.
+rls_disabled=$("${PSQL[@]}" -Atc "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='abc_private' AND c.relkind='r' AND NOT c.relrowsecurity;")
+if [[ "$rls_disabled" != "0" ]]; then
+  echo "Private ABC tables without RLS: $rls_disabled"
+  exit 1
+fi
+
 # Verify the private schema cannot be reached by browser-facing roles.
 "${PSQL[@]}" <<'SQL'
 CREATE ROLE anon NOLOGIN;
