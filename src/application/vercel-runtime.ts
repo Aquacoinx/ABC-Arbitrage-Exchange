@@ -8,6 +8,7 @@ import { ABC_PONS_V4_MARKET } from "./abc-pons-v4-market.js";
 import { createPonsV4ReadOnlyProvider, createRobinhoodRpcTransport } from "./pons-v4-readonly-provider.js";
 import { createSettlementVerifier } from "./settlement-verifier.js";
 import { createParticipantSettlementHandler } from "./settlement-api.js";
+import { createCreatorFeeReconciliationHandler } from "./creator-fee-reconciliation.js";
 import { createParticipantReferralHandler } from "./referral-api.js";
 import {
   createParticipantRegistrationHandler,
@@ -20,6 +21,7 @@ let status: ReturnType<typeof createParticipantStatusHandler> | undefined;
 let referrals: ReturnType<typeof createParticipantReferralHandler> | undefined;
 let quote: ReturnType<typeof createParticipantQuoteHandler> | undefined;
 let settlement: ReturnType<typeof createParticipantSettlementHandler> | undefined;
+let creatorFees: ReturnType<typeof createCreatorFeeReconciliationHandler> | undefined;
 let activeDatabaseHost = "NOT_INITIALIZED";
 let activeConnectionVariable = "NONE";
 
@@ -130,7 +132,12 @@ function getHandlers() {
     verifyAccessToken: createSupabaseAccessTokenVerifier(supabaseUrl, anonKey),
     verifier: rpcTransport ? createSettlementVerifier(rpcTransport) : null,
   });
-  return { registration, status, referrals, quote, settlement };
+  if (!creatorFees) creatorFees = createCreatorFeeReconciliationHandler({
+    pool,
+    rpc: rpcTransport,
+    secret: process.env.ABC_TREASURY_RECONCILIATION_SECRET ?? null,
+  });
+  return { registration, status, referrals, quote, settlement, creatorFees };
 }
 
 async function toRequest(incoming: IncomingMessage): Promise<Request | Response> {
@@ -169,7 +176,7 @@ async function toRequest(incoming: IncomingMessage): Promise<Request | Response>
 
 /** Vercel Node function adapter for the existing participant application handlers. */
 export async function handleVercelParticipantEndpoint(
-  endpoint: "register" | "status" | "referrals" | "quote" | "settlement",
+  endpoint: "register" | "status" | "referrals" | "quote" | "settlement" | "creator-fees",
   incoming: IncomingMessage,
   outgoing: ServerResponse,
 ): Promise<void> {
@@ -186,7 +193,9 @@ export async function handleVercelParticipantEndpoint(
             ? await handlers.referrals(request)
             : endpoint === "quote"
               ? await handlers.quote(request)
-              : await handlers.settlement(request);
+              : endpoint === "settlement"
+                ? await handlers.settlement(request)
+                : await handlers.creatorFees(request);
     outgoing.writeHead(response.status, Object.fromEntries(response.headers.entries()));
     outgoing.end(Buffer.from(await response.arrayBuffer()));
   } catch (error) {
