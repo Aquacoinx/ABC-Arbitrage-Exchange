@@ -1,4 +1,5 @@
 import { Pool } from "pg";
+import { SUPABASE_ROOT_CA_PEM } from "./supabase-root-ca.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createParticipantStatusHandler, createSupabaseAccessTokenVerifier } from "./participant-api.js";
 import { createParticipantReferralHandler } from "./referral-api.js";
@@ -11,17 +12,43 @@ let pool: Pool | undefined;
 let registration: ReturnType<typeof createParticipantRegistrationHandler> | undefined;
 let status: ReturnType<typeof createParticipantStatusHandler> | undefined;
 let referrals: ReturnType<typeof createParticipantReferralHandler> | undefined;
+let activeDatabaseHost = "NOT_INITIALIZED";
+let activeConnectionVariable = "NONE";
 
 function getHandlers() {
   const supabaseUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  const connectionString = process.env.DATABASE_URL ||
-    process.env.POSTGRES_URL ||
-    process.env.POSTGRES_URL_NON_POOLING;
+  const connectionConfig = [
+    ["DATABASE_URL", process.env.DATABASE_URL],
+    ["POSTGRES_URL", process.env.POSTGRES_URL],
+    ["POSTGRES_URL_NON_POOLING", process.env.POSTGRES_URL_NON_POOLING],
+  ].find((entry): entry is [string, string] => typeof entry[1] === "string" && entry[1].length > 0);
+  const connectionString = connectionConfig?.[1];
+  activeConnectionVariable = connectionConfig?.[0] ?? "NONE";
+  try {
+    activeDatabaseHost = connectionString ? new URL(connectionString).hostname : "UNAVAILABLE";
+  } catch {
+    activeDatabaseHost = "UNPARSEABLE";
+  }
   if (!supabaseUrl || !anonKey || !connectionString) {
     throw new Error("Participant API runtime environment is incomplete");
   }
-  if (!pool) pool = new Pool({ connectionString, max: 5, idleTimeoutMillis: 10_000, connectionTimeoutMillis: 5_000 });
+  if (!pool) {
+    // pg-connection-string SSL URL parameters can override the explicit TLS
+    // options below. Remove them so the official CA and strict verification
+    // are always applied by node-postgres.
+    const poolUrl = new URL(connectionString);
+    for (const parameter of ["sslmode", "sslrootcert", "sslcert", "sslkey", "sslpassword"]) {
+      poolUrl.searchParams.delete(parameter);
+    }
+    pool = new Pool({
+      connectionString: poolUrl.toString(),
+      ssl: { ca: SUPABASE_ROOT_CA_PEM, rejectUnauthorized: true },
+      max: 5,
+      idleTimeoutMillis: 10_000,
+      connectionTimeoutMillis: 5_000,
+    });
+  }
   if (!registration) registration = createParticipantRegistrationHandler(
     pool, createSupabaseParticipantIdentityVerifier(supabaseUrl, anonKey),
     process.env.ABC_REFERRALS_ENABLED === "true",
@@ -91,6 +118,8 @@ export async function handleVercelParticipantEndpoint(
   } catch (error) {
     const failure = error as { code?: unknown; name?: unknown };
     console.error("[abc-participant-runtime] endpoint-failed", {
+      connectionVariable: activeConnectionVariable,
+      databaseHost: activeDatabaseHost,
       code: typeof failure?.code === "string" ? failure.code : "UNCLASSIFIED",
       name: typeof failure?.name === "string" ? failure.name : "Error",
     });
