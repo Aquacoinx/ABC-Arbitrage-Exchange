@@ -57,6 +57,7 @@ function fixture(overrides: Record<string, unknown> = {}) {
       if (to === market.stateViewAddress && arg.data.startsWith("0xfa6793d5")) return "0x" + word(100_000n);
       if (to === market.hookAddress && arg.data.startsWith("0xad091230")) return hookConfig;
       if (to === market.quoterAddress) return "0x" + word(5_000_000n) + word(100_000n);
+      if (to === market.quoteAssetAddress && arg.data.startsWith("0x70a08231")) return "0x" + word(100_000_000n);
       if (to === market.ethUsdFeedAddress.toLowerCase() && arg.data === "0x7284e416") return abiString("ETH / USD");
       if (to === market.usdgUsdFeedAddress.toLowerCase() && arg.data === "0x7284e416") return abiString("USDG / USD");
       if (to === market.ethUsdFeedAddress.toLowerCase() && arg.data === "0xfeaf968c") return feedRound(157_650_558_944n);
@@ -85,6 +86,7 @@ test("reads live decimals, pool state, Pons fee policy, caller-specific quotes a
   assert.equal(evidence.expectedAbcOutputAtomic, 5_000_000n);
   assert.equal(evidence.expectedUsdGReturnAtomic, 5_000_000n);
   assert.equal(evidence.availableDepthUsdGAtomic, 2_000_000n);
+  assert.equal(evidence.treasuryBalanceUsdGAtomic, 100_000_000n);
   assert.equal(evidence.executionCostsUsdGAtomic, 16_395n);
   assert.equal(evidence.hookFeeConfiguration?.creatorFeeBps, 270);
   assert.equal(evidence.hookFeeConfiguration?.protocolFeeBps, 30);
