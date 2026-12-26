@@ -38,13 +38,15 @@ function fixtures(options: { wrongCurrency?: boolean } = {}) {
     data: "0x" + word(2_700_000n), logIndex: "0x7", blockNumber: "0x12", transactionHash: CLAIM_TX,
   };
   const claimReceipt = receipt(CLAIM_TX, market.centralWallet, market.feeEscrowAddress, "0x12", [claimLog]);
-  const state = { lastScanned: "0", insertedFee: null as readonly unknown[] | null, treasuryValues: null as readonly unknown[] | null };
+  const state = { lastScanned: "0", insertedFee: null as readonly unknown[] | null, treasuryValues: null as readonly unknown[] | null, auditEvents: [] as Array<readonly unknown[]> };
   const pool: SqlPool = {
     connect: async () => {
       const client: SqlClient = {
         query: async <Row = Record<string, unknown>>(sql: string, values: readonly unknown[] = []) => {
           let rows: unknown[] = [], rowCount: number | null = 0;
-          if (sql.includes("SELECT last_scanned_block")) {
+          if (sql.startsWith("INSERT INTO abc_private.admin_audit_events")) {
+            state.auditEvents.push(values); rowCount = 1;
+          } else if (sql.includes("SELECT last_scanned_block")) {
             rows = [{ last_scanned_block: state.lastScanned }]; rowCount = 1;
           } else if (sql.startsWith("INSERT INTO abc_private.creator_fee_receipts")) {
             state.insertedFee = values; rows = [{ id: "00000000-0000-4000-8000-000000000001" }]; rowCount = 1;
@@ -127,15 +129,69 @@ test("cron scanner requires the configured bearer secret and accepts its exact t
     pool: f.pool, rpc: f.rpc, secret: "cron-secret",
     verifyIdentity: async () => null,
   });
-  const denied = await handler(new Request("https://local.test/api/cron/creator-fees", { method: "GET" }));
+  const denied = await handler(new Request("https://local.test/api/cron/creator-fees", {
+    method: "GET", headers: { "x-request-id": "audit-denied-1" },
+  }));
   assert.equal(denied.status, 401);
+  assert.equal(f.state.auditEvents.length, 0, "unauthenticated requests must not amplify the persistent audit log");
   const accepted = await handler(new Request("https://local.test/api/cron/creator-fees", {
-    method: "GET", headers: { authorization: "Bearer cron-secret" },
+    method: "GET", headers: { authorization: "Bearer cron-secret", "x-request-id": "audit-scan-1" },
   }));
   assert.equal(accepted.status, 200);
   const body = await accepted.json() as { status: string; insertedReceipts: number };
   assert.equal(body.status, "SCANNED");
   assert.equal(body.insertedReceipts, 1);
+  assert.deepEqual(f.state.auditEvents.map((event) => [event[0], event[1], event[3]]), [
+    ["CREATOR_FEE_SCAN", "CRON", "REQUESTED"],
+    ["CREATOR_FEE_SCAN", "CRON", "SUCCEEDED"],
+  ]);
+  assert.equal(f.state.auditEvents[0]?.[4], "audit-scan-1");
+});
+
+test("central treasury wallet identity is required for treasury status and claim recording", async () => {
+  const f = fixtures();
+  const rpc: RpcTransport = async (method, params) => {
+    if (method === "eth_call") return "0x" + word(0n);
+    return f.rpc(method, params);
+  };
+  const handler = createCreatorFeeReconciliationHandler({
+    pool: f.pool, rpc, secret: "cron-secret",
+    verifyIdentity: async (token) => token === "central"
+      ? { id: "00000000-0000-4000-8000-000000000001", walletAddress: market.centralWallet }
+      : token === "other"
+        ? { id: "00000000-0000-4000-8000-000000000002", walletAddress: participant }
+        : null,
+  });
+  const status = await handler(new Request("https://local.test/api/cron/creator-fees", {
+    method: "POST", headers: { authorization: "Bearer central", "content-type": "application/json" },
+    body: JSON.stringify({ action: "status" }),
+  }));
+  assert.equal(status.status, 200);
+  assert.equal(f.state.auditEvents[0]?.[1], "CENTRAL_WALLET");
+  assert.equal(f.state.auditEvents[0]?.[3], "REQUESTED");
+  assert.equal(f.state.auditEvents[1]?.[3], "SUCCEEDED");
+
+  const deniedStatus = await handler(new Request("https://local.test/api/cron/creator-fees", {
+    method: "POST", headers: { authorization: "Bearer other", "content-type": "application/json" },
+    body: JSON.stringify({ action: "status" }),
+  }));
+  assert.equal(deniedStatus.status, 401);
+
+  const deniedClaim = await handler(new Request("https://local.test/api/cron/creator-fees", {
+    method: "POST", headers: { authorization: "Bearer other", "content-type": "application/json" },
+    body: JSON.stringify({ action: "claim", transactionHash: CLAIM_TX }),
+  }));
+  assert.equal(deniedClaim.status, 401);
+
+  const cronStatus = await handler(new Request("https://local.test/api/cron/creator-fees", {
+    method: "POST", headers: { authorization: "Bearer cron-secret", "content-type": "application/json" },
+    body: JSON.stringify({ action: "status" }),
+  }));
+  assert.equal(cronStatus.status, 401);
+  assert.deepEqual(f.state.auditEvents.slice(2).map((event) => [event[0], event[1], event[3]]), [
+    ["CREATOR_FEE_STATUS", "PARTICIPANT", "DENIED"],
+    ["CREATOR_FEE_CLAIM_RECORD", "PARTICIPANT", "DENIED"],
+  ]);
 });
 
 test("rejects hook fee events in the wrong quote asset", async () => {
