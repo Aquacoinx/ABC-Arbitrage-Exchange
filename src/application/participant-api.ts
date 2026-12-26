@@ -44,6 +44,39 @@ function json(status: number, body: Record<string, unknown>): Response {
 }
 
 /** Authenticated, participant-scoped status. Never accepts caller-supplied wallet or trader IDs. */
+
+interface LatestSettlementRow {
+  id: string;
+  transaction_hash: string;
+  project_paid_usdg_atomic: string;
+  project_received_abc_atomic: string;
+  realized_return_usdg_atomic: string;
+  realized_return_bps: number;
+  settled_at: Date;
+}
+async function latestSettlementForUser(client: SqlClient, userId: string) {
+  const result = await client.query<LatestSettlementRow>(
+    `SELECT s.id, s.transaction_hash,
+            s.project_paid_usdg_atomic::text, s.project_received_abc_atomic::text,
+            s.realized_return_usdg_atomic::text, s.realized_return_bps, s.settled_at
+       FROM abc_private.settlements s
+       JOIN abc_private.traders t ON t.id=s.trader_id
+      WHERE t.auth_user_id=$1 AND s.finalized=true
+      ORDER BY s.settled_at DESC LIMIT 1`,
+    [userId],
+  );
+  const row = result.rows[0];
+  return row ? {
+    id: row.id,
+    payoutTransactionHash: row.transaction_hash,
+    projectPaidUsdGAtomic: row.project_paid_usdg_atomic,
+    projectReceivedAbcAtomic: row.project_received_abc_atomic,
+    realizedReturnUsdGAtomic: row.realized_return_usdg_atomic,
+    realizedReturnBps: String(row.realized_return_bps),
+    settledAt: row.settled_at.toISOString(),
+  } : null;
+}
+
 export function createParticipantStatusHandler(pool: SqlPool, verifyAccessToken: AccessTokenVerifier) {
   return async (request: Request): Promise<Response> => {
     if (request.method !== "GET") return json(405, { error: "METHOD_NOT_ALLOWED" });
@@ -92,7 +125,8 @@ export function createParticipantStatusHandler(pool: SqlPool, verifyAccessToken:
         if (!profile.rows.length) return json(403, { error: "PARTICIPANT_PROFILE_NOT_PROVISIONED" });
         return json(200, {
           queue: { id: null, status: "NOT_QUEUED", position: null, estimatedWaitMs: null, waitingTimeRemainingMs: null },
-          activeQuote: null, estimatedProfit: null, opportunityAvailable: false,
+          activeQuote: null, latestSettlement: await latestSettlementForUser(client, identity.id),
+          estimatedProfit: null, opportunityAvailable: false,
         });
       }
       const throughput = row.throughput_per_hour === null ? 0 : Number(row.throughput_per_hour);
@@ -130,6 +164,7 @@ export function createParticipantStatusHandler(pool: SqlPool, verifyAccessToken:
           netReturnBps: String(row.quote_net_return_bps),
           expiresAt: row.quote_expires_at!.toISOString(),
         } : null,
+        latestSettlement: await latestSettlementForUser(client, identity.id),
         estimatedProfit: hasActiveQuote ? {
           amountUsdGAtomic: row.quote_net_return_usdg_atomic!,
           currency: "USDG",
