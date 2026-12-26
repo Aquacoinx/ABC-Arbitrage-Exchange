@@ -108,8 +108,8 @@ export function createParticipantStatusHandler(pool: SqlPool, verifyAccessToken:
         row.quote_id !== null &&
         row.quote_net_return_usdg_atomic !== null &&
         row.quote_net_return_bps !== null &&
-        row.quote_expires_at instanceof Date &&
-        row.quote_expires_at.getTime() > Date.now();
+        (row.quote_status === "ACCEPTED" ||
+          (row.quote_expires_at instanceof Date && row.quote_expires_at.getTime() > Date.now()));
       return json(200, {
         queue: { id: row.queue_entry_id, status: row.queue_status, position: row.queue_position,
           estimatedWaitMs: wait.estimatedWaitMs,
