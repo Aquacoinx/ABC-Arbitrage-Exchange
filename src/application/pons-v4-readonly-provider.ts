@@ -56,12 +56,15 @@ export interface LivePoolSnapshot {
 export async function readAbcPoolSnapshot(rpc: RpcTransport): Promise<LivePoolSnapshot> {
   const chainId = BigInt(String(await rpc("eth_chainId", [])));
   if (chainId !== 4663n) throw new Error("Wrong Robinhood Chain ID");
-  const [abcDecimals, usdgDecimals, poolManagerCode, quoterCode, hookCode, slot0, liquidity, block] = await Promise.all([
+  const [abcDecimals, usdgDecimals, poolManagerCode, quoterCode, stateViewCode, hookCode, abcTokenCode, usdgTokenCode, slot0, liquidity, block] = await Promise.all([
     rpc("eth_call", [{ to: market.tokenAddress, data: "0x313ce567" }, "latest"]),
     rpc("eth_call", [{ to: market.quoteAssetAddress, data: "0x313ce567" }, "latest"]),
     rpc("eth_getCode", [market.poolManagerAddress, "latest"]),
     rpc("eth_getCode", [market.quoterAddress, "latest"]),
+    rpc("eth_getCode", [market.stateViewAddress, "latest"]),
     rpc("eth_getCode", [market.hookAddress, "latest"]),
+    rpc("eth_getCode", [market.tokenAddress, "latest"]),
+    rpc("eth_getCode", [market.quoteAssetAddress, "latest"]),
     rpc("eth_call", [{ to: market.stateViewAddress, data: "0xc815641c" + market.poolId.slice(2) }, "latest"]),
     rpc("eth_call", [{ to: market.stateViewAddress, data: "0xfa6793d5" + market.poolId.slice(2) }, "latest"]),
     rpc("eth_blockNumber", []),
@@ -71,7 +74,7 @@ export async function readAbcPoolSnapshot(rpc: RpcTransport): Promise<LivePoolSn
   if (decimalsA !== market.expectedTokenDecimals || decimalsQ !== market.expectedQuoteDecimals) {
     throw new Error("Live token decimals do not match the reviewed ABC/USDG configuration");
   }
-  for (const code of [poolManagerCode, quoterCode, hookCode]) {
+  for (const code of [poolManagerCode, quoterCode, stateViewCode, hookCode, abcTokenCode, usdgTokenCode]) {
     if (typeof code !== "string" || code === "0x" || !/^0x[0-9a-f]+$/i.test(code)) throw new Error("Required v4 contract has no deployed bytecode");
   }
   if (typeof slot0 !== "string" || !/^0x[0-9a-f]{256}$/i.test(slot0)) throw new Error("StateView returned invalid slot0");
