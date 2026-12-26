@@ -8,7 +8,8 @@ const market = {
   stateView: "0xf3334192d15450cdd385c8b70e03f9a6bd9e673b",
   quoter: "0x8dc178efb8111bb0973dd9d722ebeff267c98f94",
   hook: "0xb496109611aafb4f4b3792fff19f7bc80e5d65cc",
-  factory: "0xeac1ebbac47a044efcfd82bd337c0e23ad59d7a0",
+  launcher: "0x134216de473810945cd63d6c874e7a5c42e64ced",
+  feeEscrow: "0xbb7cfc31ce0f041d8c63c6a21d8c1076e29ee95c",
   fee: 0,
   tickSpacing: 200,
 };
@@ -58,7 +59,7 @@ async function quote(from, zeroForOne, amount) {
 }
 const chainId = BigInt(await rpc("eth_chainId", []));
 if (chainId !== 4663n) throw new Error("Wrong chain ID: " + chainId);
-const [abcDecimalsRaw, usdgDecimalsRaw, managerCode, stateViewCode, quoterCode, hookCode, abcCode, usdgCode, slot0, liquidity, hookConfigRaw, factoryFeePolicyRaw, blockNumber] = await Promise.all([
+const [abcDecimalsRaw, usdgDecimalsRaw, managerCode, stateViewCode, quoterCode, hookCode, abcCode, usdgCode, feeEscrowCode, slot0, liquidity, hookConfigRaw, launchReceipt, centralUsdGBalanceRaw, feeEscrowClaimableRaw, pendingFeesRaw, pendingCreatorTaxRaw, pendingBuybackRaw, blockNumber] = await Promise.all([
   rpc("eth_call", [{ to: market.token, data: "0x313ce567" }, "latest"]),
   rpc("eth_call", [{ to: market.usdg, data: "0x313ce567" }, "latest"]),
   rpc("eth_getCode", [market.manager, "latest"]),
@@ -70,7 +71,12 @@ const [abcDecimalsRaw, usdgDecimalsRaw, managerCode, stateViewCode, quoterCode, 
   rpc("eth_call", [{ to: market.stateView, data: "0xc815641c" + market.poolId.slice(2) }, "latest"]),
   rpc("eth_call", [{ to: market.stateView, data: "0xfa6793d5" + market.poolId.slice(2) }, "latest"]),
   rpc("eth_call", [{ to: market.hook, data: "0xad091230" + market.poolId.slice(2) }, "latest"]),
-  rpc("eth_call", [{ to: market.factory, data: "0x470ef5fc" + addressWord(market.token) }, "latest"]),
+  rpc("eth_getTransactionReceipt", ["0xf63f1ca93822146ae0602ab1ec4aac93d5573224a67b123379e128e0bc45e57b"]),
+  rpc("eth_call", [{ to: market.usdg, data: "0x70a08231" + addressWord(market.central) }, "latest"]),
+  rpc("eth_call", [{ to: market.feeEscrow, data: "0xf59e38b7" + addressWord(market.central) + addressWord(market.usdg) }, "latest"]),
+  rpc("eth_call", [{ to: market.hook, data: "0x359b4f30" + market.poolId.slice(2) + addressWord(market.usdg) }, "latest"]),
+  rpc("eth_call", [{ to: market.hook, data: "0xc8eaa792" + market.poolId.slice(2) + addressWord(market.usdg) }, "latest"]),
+  rpc("eth_call", [{ to: market.hook, data: "0xe356a181" + market.poolId.slice(2) + addressWord(market.usdg) }, "latest"]),
   rpc("eth_blockNumber", []),
 ]);
 const abcDecimals = Number(BigInt(abcDecimalsRaw));
@@ -81,30 +87,65 @@ for (const [name, code] of Object.entries({managerCode,stateViewCode,quoterCode,
 }
 if (typeof slot0 !== "string" || !/^0x[0-9a-f]{256}$/i.test(slot0)) throw new Error("Invalid StateView slot0 response");
 if (typeof liquidity !== "string" || !/^0x[0-9a-f]{64}$/i.test(liquidity)) throw new Error("Invalid StateView liquidity response");
-const hookConfigProbe = { length: typeof hookConfigRaw === "string" ? hookConfigRaw.length : -1, words: typeof hookConfigRaw === "string" && /^0x[0-9a-f]+$/i.test(hookConfigRaw) ? Array.from({length:(hookConfigRaw.length-2)/64},(_,i)=>parseWord(hookConfigRaw,i).toString()) : [] };
-const factoryFeePolicyProbe = { length: typeof factoryFeePolicyRaw === "string" ? factoryFeePolicyRaw.length : -1, words: typeof factoryFeePolicyRaw === "string" && /^0x[0-9a-f]+$/i.test(factoryFeePolicyRaw) ? Array.from({length:(factoryFeePolicyRaw.length-2)/64},(_,i)=>parseWord(factoryFeePolicyRaw,i).toString()) : [] };
-let hookConfig = null;
-if (typeof hookConfigRaw === "string" && /^0x[0-9a-f]{768}$/i.test(hookConfigRaw)) hookConfig = {
-  memecoin: "0x" + hookConfigRaw.slice(2 + 24, 2 + 64),
-  quoteToken: "0x" + hookConfigRaw.slice(2 + 64 + 24, 2 + 128),
-  memecoinIsCurrency0: parseWord(hookConfigRaw, 2) === 1n,
-  registered: parseWord(hookConfigRaw, 3) === 1n,
+const hookConfig = {
+  registered: parseWord(hookConfigRaw, 0) === 1n,
+  memecoinIsCurrency0: parseWord(hookConfigRaw, 1) === 1n,
+  memecoin: "0x" + hookConfigRaw.slice(2 + 2*64 + 24, 2 + 3*64),
+  quoteToken: "0x" + hookConfigRaw.slice(2 + 3*64 + 24, 2 + 4*64),
   creator: "0x" + hookConfigRaw.slice(2 + 4*64 + 24, 2 + 5*64),
-  protocolRecipient: "0x" + hookConfigRaw.slice(2 + 5*64 + 24, 2 + 6*64),
+  buybackCreatorRecipient: "0x" + hookConfigRaw.slice(2 + 5*64 + 24, 2 + 6*64),
   creatorTaxBps: parseWord(hookConfigRaw, 6).toString(),
   protocolFeeShareBps: parseWord(hookConfigRaw, 7).toString(),
   buybackBurnBps: parseWord(hookConfigRaw, 8).toString(),
   hookFeeBps: parseWord(hookConfigRaw, 9).toString(),
   maxInternalPriceImpactBps: parseWord(hookConfigRaw, 10).toString(),
   buybackEnabled: parseWord(hookConfigRaw, 11) === 1n,
+  buybackVestingSeconds: parseWord(hookConfigRaw, 12).toString(),
 };
-if (hookConfig && (hookConfig.memecoin.toLowerCase() !== market.token.toLowerCase() ||
-    hookConfig.quoteToken.toLowerCase() !== market.usdg.toLowerCase() ||
+if (typeof hookConfigRaw !== "string" || !/^0x[0-9a-f]{832}$/i.test(hookConfigRaw) ||
     !hookConfig.registered || !hookConfig.memecoinIsCurrency0 ||
+    hookConfig.memecoin.toLowerCase() !== market.token.toLowerCase() ||
+    hookConfig.quoteToken.toLowerCase() !== market.usdg.toLowerCase() ||
     hookConfig.creator.toLowerCase() !== market.central.toLowerCase() ||
-    /^0x0{40}$/i.test(hookConfig.protocolRecipient))) {
-  throw new Error("Pons hook launch configuration does not match ABC/USDG treasury identity");
+    hookConfig.buybackCreatorRecipient.toLowerCase() !== market.central.toLowerCase() ||
+    hookConfig.creatorTaxBps !== "200" || hookConfig.protocolFeeShareBps !== "3000" ||
+    hookConfig.buybackBurnBps !== "5000" || hookConfig.hookFeeBps !== "100" ||
+    hookConfig.maxInternalPriceImpactBps !== "300" || hookConfig.buybackEnabled) {
+  throw new Error("Live Pons hook fee policy differs from the approved 270/30 bps ABC split");
 }
+if (!launchReceipt || launchReceipt.status !== "0x1" || !launchReceipt.blockNumber) throw new Error("ABC launch transaction receipt is not successful");
+const launchBlock = launchReceipt.blockNumber;
+const hookFeeTopic = "0xc532c43b3423e14ef72748f1c8291238829ca0af8ba9b67975ad1483485a4b4d";
+const poolFeesSweptTopic = "0x2f3c43579b9064b6f28edcf41608f3815792d274a56afe024359703cb4ea9b30";
+const transferTopic = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
+const centralTopic = "0x" + addressWord(market.central);
+const [hookFeeLogs, sweepLogs, treasuryTransfers] = await Promise.all([
+  rpc("eth_getLogs", [{ address: market.hook, fromBlock: launchBlock, toBlock: "latest", topics: [hookFeeTopic, market.poolId] }]),
+  rpc("eth_getLogs", [{ address: market.hook, fromBlock: launchBlock, toBlock: "latest", topics: [poolFeesSweptTopic, market.poolId] }]),
+  rpc("eth_getLogs", [{ address: market.usdg, fromBlock: launchBlock, toBlock: "latest", topics: [transferTopic, null, centralTopic] }]),
+]);
+let totalHookFee = 0n, totalCreatorTax = 0n;
+for (const log of hookFeeLogs) {
+  const currency = "0x" + log.data.slice(2, 66).slice(24);
+  if (currency.toLowerCase() !== market.usdg.toLowerCase()) throw new Error("ABC hook fee was collected in an unexpected currency");
+  totalHookFee += parseWord(log.data, 1);
+  totalCreatorTax += parseWord(log.data, 2);
+}
+const totalCreatorAccrued = totalCreatorTax + totalHookFee * 7000n / 10000n;
+const totalProtocolAccrued = totalHookFee * 3000n / 10000n;
+const creatorFeeTransfers = treasuryTransfers.filter(log => {
+  const from = "0x" + log.topics[1].slice(-40);
+  return from.toLowerCase() === market.feeEscrow.toLowerCase() || from.toLowerCase() === market.hook.toLowerCase();
+});
+const actualCreatorReceived = creatorFeeTransfers.reduce((sum, log) => sum + parseWord(log.data, 0), 0n);
+const pending = {
+  hookFeesUsdGAtomic: BigInt(pendingFeesRaw).toString(),
+  creatorTaxUsdGAtomic: BigInt(pendingCreatorTaxRaw).toString(),
+  buybackUsdGAtomic: BigInt(pendingBuybackRaw).toString(),
+  feeEscrowClaimableUsdGAtomic: BigInt(feeEscrowClaimableRaw).toString(),
+  centralWalletUsdGBalanceAtomic: BigInt(centralUsdGBalanceRaw).toString(),
+};
+
 const sqrtPriceX96 = parseWord(slot0, 0);
 const tickWord = parseWord(slot0, 1);
 const tick = tickWord >= (1n<<255n) ? tickWord-(1n<<256n) : tickWord;
@@ -175,7 +216,9 @@ const report = {
     stateView: market.stateView, quoter: market.quoter,
     sqrtPriceX96: sqrtPriceX96.toString(), tick: tick.toString(),
     activeLiquidity: activeLiquidity.toString(),
-    hookFeeConfiguration: hookConfig, hookConfigProbe, factoryFeePolicyProbe,
+    hookFeeConfiguration: hookConfig,
+  feeAccrual: { hookFeeUsdGAtomic: totalHookFee.toString(), creatorTaxUsdGAtomic: totalCreatorTax.toString(), creatorAccruedUsdGAtomic: totalCreatorAccrued.toString(), protocolAccruedUsdGAtomic: totalProtocolAccrued.toString(), hookFeeEventCount: hookFeeLogs.length, poolFeesSweptEventCount: sweepLogs.length, creatorFeeTransfersToTreasuryCount: creatorFeeTransfers.length, actualCreatorUsdGReceivedAtomic: actualCreatorReceived.toString(), pending },
+
   },
   diagnosticInput: { USDG: "10", atomic: input.toString() },
   buy: { direction: "USDG->ABC", callerContext: "participant", expectedABCAtomic: buy.output.toString(), quoterGasEstimate: buy.gasEstimate.toString() },
