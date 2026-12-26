@@ -39,7 +39,7 @@ test("settlement persistence accepts finalized quote-linked fixture and rejects 
     wallet, queueEntryId: queue.rows[0]!.id,
     purchaseCostUsdG: 100n, buybackAmountUsdG: 103n,
     abcQuantityAtomic: 1_000n, executionCostsUsdG: 0n,
-    ttlMs: 300_000, analysisEvidence: { label: "TEST_ONLY_SETTLEMENT_FIXTURE" },
+    ttlMs: 300_000, analysisEvidence: { label: "TEST_ONLY_SETTLEMENT_FIXTURE", treasuryBalanceUsdGAtomic: "1000" },
   }, {
     maxRolling24hUsdGAtomic: 500n,
     minimumNetReturnBps: 200n,
