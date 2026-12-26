@@ -35,6 +35,7 @@ export interface TrustedCycleQuoteEvidence {
   executionCostsUsdGAtomic: bigint;
   priceImpactBps: bigint;
   availableDepthUsdGAtomic: bigint;
+  treasuryBalanceUsdGAtomic: bigint;
   observedAtMs: number;
   expiresAtMs: number;
   poolIdentityVerified: boolean;
@@ -287,6 +288,7 @@ export function createParticipantQuoteHandler(dependencies: QuoteApiDependencies
       executionCostsUsdGAtomic: evidence.executionCostsUsdGAtomic.toString(),
       priceImpactBps: evidence.priceImpactBps.toString(),
       availableDepthUsdGAtomic: evidence.availableDepthUsdGAtomic.toString(),
+      treasuryBalanceUsdGAtomic: evidence.treasuryBalanceUsdGAtomic.toString(),
       observedAtMs: evidence.observedAtMs,
       expiresAtMs: evidence.expiresAtMs,
       poolIdentityVerified: evidence.poolIdentityVerified,
