@@ -282,7 +282,7 @@ export async function issuePersistentQuote(
     );
     const reserves = reserveState.rows[0];
     const balanceEvidence = request.analysisEvidence.treasuryBalanceUsdGAtomic;
-    if (!reserves || typeof balanceEvidence !== "string" || !/^\\d+$/.test(balanceEvidence)) {
+    if (!reserves || typeof balanceEvidence !== "string" || !/^\d+$/.test(balanceEvidence)) {
       throw new Error("Verified on-chain treasury balance evidence is missing");
     }
     const onchainBalance = BigInt(balanceEvidence);
