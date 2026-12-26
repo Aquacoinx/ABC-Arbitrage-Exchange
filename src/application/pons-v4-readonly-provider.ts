@@ -103,7 +103,8 @@ export function createPonsV4ReadOnlyProvider(rpc: RpcTransport, executionCostUsd
           configuration.hookAddress.toLowerCase() !== market.hookAddress) {
         throw new Error("ABC Pons v4 market identity mismatch");
       }
-      if (!ADDRESS.test(market.tokenAddress) || !ADDRESS.test(market.quoteAssetAddress) || !HEX32.test(market.poolId)) {
+      if (!ADDRESS.test(participantWallet) || !ADDRESS.test(market.centralWallet) ||
+          !ADDRESS.test(market.tokenAddress) || !ADDRESS.test(market.quoteAssetAddress) || !HEX32.test(market.poolId)) {
         throw new Error("Invalid trusted ABC market constants");
       }
       const snapshot = await readAbcPoolSnapshot(rpc);
