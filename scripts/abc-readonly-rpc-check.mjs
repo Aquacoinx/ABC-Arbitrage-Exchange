@@ -81,8 +81,8 @@ for (const [name, code] of Object.entries({managerCode,stateViewCode,quoterCode,
 }
 if (typeof slot0 !== "string" || !/^0x[0-9a-f]{256}$/i.test(slot0)) throw new Error("Invalid StateView slot0 response");
 if (typeof liquidity !== "string" || !/^0x[0-9a-f]{64}$/i.test(liquidity)) throw new Error("Invalid StateView liquidity response");
-const hookConfigProbe = { length: typeof hookConfigRaw === "string" ? hookConfigRaw.length : -1, prefix: String(hookConfigRaw).slice(0, 258) };
-const factoryFeePolicyProbe = { length: typeof factoryFeePolicyRaw === "string" ? factoryFeePolicyRaw.length : -1, prefix: String(factoryFeePolicyRaw).slice(0, 258) };
+const hookConfigProbe = { length: typeof hookConfigRaw === "string" ? hookConfigRaw.length : -1, words: typeof hookConfigRaw === "string" && /^0x[0-9a-f]+$/i.test(hookConfigRaw) ? Array.from({length:(hookConfigRaw.length-2)/64},(_,i)=>parseWord(hookConfigRaw,i).toString()) : [] };
+const factoryFeePolicyProbe = { length: typeof factoryFeePolicyRaw === "string" ? factoryFeePolicyRaw.length : -1, words: typeof factoryFeePolicyRaw === "string" && /^0x[0-9a-f]+$/i.test(factoryFeePolicyRaw) ? Array.from({length:(factoryFeePolicyRaw.length-2)/64},(_,i)=>parseWord(factoryFeePolicyRaw,i).toString()) : [] };
 let hookConfig = null;
 if (typeof hookConfigRaw === "string" && /^0x[0-9a-f]{768}$/i.test(hookConfigRaw)) hookConfig = {
   memecoin: "0x" + hookConfigRaw.slice(2 + 24, 2 + 64),
