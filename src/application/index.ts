@@ -31,3 +31,14 @@ export {
   releaseExpiredQuoteReservations,
   type ExpiredQuoteBatchResult,
 } from "./quote-expiry-worker.js";
+
+export {
+  createParticipantQuoteHandler,
+  createQuoteIdempotencyKey,
+  type QuoteApiDependencies,
+  type QuoteApiPolicy,
+  type QuoteIssuer,
+  type QuoteMarketConfiguration,
+  type TrustedCycleQuoteEvidence,
+  type TrustedCycleQuoteProvider,
+} from "./participant-quote-api.js";
