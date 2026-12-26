@@ -1,33 +1,47 @@
-# ABC backend status
+# ABC backend and launch-control status
 
-## Implemented in the isolated build branch
+## Verified integration-candidate capabilities
 
-- Integer-only USDG and ABC atomic amount handling; no assumed token decimals.
-- 300 bps creator-fee calculation for eligible ABC market trades.
-- Creator-fee treasury receipt accounting, explicit reserve allocations, committed buyback reservations and release.
-- Net USDG return and basis-point calculations after execution costs, with quote expiry.
-- FIFO queue position, waiting-period enforcement, throughput-based wait estimates and queue summaries.
-- Persistent queue lifecycle: idempotent enqueue, one active entry per trader, FIFO transition into WAITING, timed promotion to ANALYSIS, and safe pre-quote cancellation.
-- Bounded, idempotent quote-expiry worker: releases expired USDG reservations, reconciles treasury balances/ledger, and returns the queue entry to ANALYSIS in one transaction.
-- Read-only treasury reconciliation across verified fee receipts, ledger account totals, active/consumed reservations and quote/reservation states; discrepancies are reported, never auto-repaired.
-- Rolling 24-hour per-wallet USDG cap: the pure domain model validates the configurable atomic-unit limit, and a persistent PostgreSQL transaction protocol locks the trader row under READ COMMITTED isolation, checks quote history, inserts the quote and reserves treasury funds atomically.
-- Persistent quote accounting counts unexpired ISSUED quotes and all ACCEPTED/SETTLED quotes; expired, cancelled and expired-status quotes no longer consume the rolling allowance.
-- PonsFamily market evidence gates for configured token/pool identity, freshness, quote expiry, minimum output, depth and price impact.
-- Provider-independent, read-only Pons market boundary: requires explicit chain, protocol version, pool type, ABC token, pool, USDG quote asset and both token decimals; verifies returned identity and exact requested USDG size before accepting market evidence. Missing configuration/provider/evidence fails closed.
-- Treasury-backed quote issuance: refuses unfunded requests and reserves USDG before issuing an expiring quote.
-- Market statistics from supplied observations: price movement, liquidity, executable depth and volume.
-- Completed-cycle performance: average net return, positive-cycle rate and settlement time.
-- Settlement evidence validation and duplicate-trade guard.
+The integration candidate is ABC-only and targets Robinhood Chain (4663). It includes:
 
-## Not implemented yet
+- Server-side Supabase Auth token verification for participant registration, status, referrals, quote requests, and settlement verification.
+- Wallet identity taken from the verified Supabase Web3 identity; caller-supplied trader IDs and wallet addresses are not trusted.
+- Participant-scoped database lookups and private/no-store API responses.
+- Private PostgreSQL ledger tables for traders, queue entries, quotes, quote reservations, treasury, creator-fee receipts, settlements, settlement intents, and referrals.
+- RLS on all private ledger tables, explicit deny policies for anon and authenticated, and no browser-role schema usage or table grants.
+- Quote issuance is fail-closed unless the bounded policy is explicitly enabled and trusted market evidence plus sufficient verified treasury reserve are available.
+- Read-only Pons v4 market verification, including chain/token/pool/hook identity, state and quote simulation pinned to one block.
+- Settlement verification of participant purchase, ABC transfer, and already-broadcast treasury payout receipts. The API verifies evidence and records accounting; it does not sign or broadcast.
+- Creator-fee scanning against finalized Pons hook events, idempotent receipt recording, and separate verification of an already-finalized fee-escrow claim transfer.
+- Creator-fee split and allocation: 3.00% total eligible trade fee, 2.70% project share, 0.30% PonsFamily share; 80% of project receipts to buyback reserve and 20% to operations.
+- CI checks for TypeScript, unit tests, isolated PostgreSQL schema/concurrency tests, and read-only chain verification.
 
-- Concrete PonsFamily/Robinhood RPC reader and protocol-specific ABI/quote simulation. Official provider-generation and USDG-pool details remain unverified; no factory, router, ABI, pool type or quote asset has been guessed.
-- HTTP/API route, authentication and deployment wiring for quote issuance. The application-level `issuePersistentQuote` service performs the persistent PostgreSQL transaction but is not exposed through an HTTP route.
-- Wallet authentication, trader registration, queue API and admin authorization.
-- Authoritative on-chain creator-fee receipt ingestion.
-- Idempotent settlement ledger and finalized on-chain settlement verification.
-- Independent end-to-end integration tests against provider fixtures.
+## Security and administrative controls
 
-The persistent wallet-cap SQL uses a required positive USDG atomic-unit limit supplied by its caller; the CI race test uses a synthetic 100-unit limit only. The production $100-equivalent value must be populated from verified USDG token metadata/configuration before use; no token decimals are assumed or guessed. Token address, pool address, decimals and launch-dependent identifiers remain unset until ABC is deployed. Market statistics require actual PonsFamily observations; no synthetic volume or price is treated as live evidence.
+- Participant sessions are validated server-side against Supabase Auth. A participant's trader record is resolved by authenticated user ID and linked wallet; browser-supplied ownership identifiers are ignored.
+- All 14 existing private ledger tables have RLS and explicit browser-role deny policies. The live Supabase project reports no anon or authenticated schema usage and no table grants in abc_private.
+- The creator-fee cron bearer secret is compared in constant time and is authorized for scanning only. It cannot request treasury status or claim recording.
+- Treasury status and claim-recording requests require the exact authenticated central-treasury wallet identity. Claim recording verifies an already-finalized transaction; it does not submit a claim transaction.
+- The security candidate adds an append-only abc_private.admin_audit_events table and records requested/succeeded/failed/denied privileged actions without logging bearer secrets. The new migration and its PostgreSQL tests are candidate changes only until reviewed, merged, and separately approved for production database application.
+- The current Supabase Security Advisor warning is Leaked Password Protection Disabled. Supabase identifies this as a paid-plan feature; no paid upgrade has been requested or made.
 
-The quote-expiry worker is implemented as a callable bounded batch but no external scheduler is configured. The schema and transaction tests remain isolated on the build branch; no migration has been applied to Supabase. The application service requires an injected PostgreSQL pool and is not exposed through an HTTP route or connected to a deployed runtime. All functionality is pre-launch and simulation/read-only. No signing, broadcasting, transfers, payouts, buybacks or production deployment are enabled.
+## Current release posture
+
+- The production site remains on its previously approved production deployment. The newer integration candidate and this security/audit work are not merged or deployed.
+- The quote policy remains disabled in production. No live quote issuance, trading, signing, broadcasting, swaps, approvals, transfers, participant payouts, or automated fee claims are enabled.
+- The latest read-only CI observation reported 26.255820 USDG claimable in the Pons fee escrow and 0.500173 USDG in the central wallet; it detected no finalized fee-claim transfer to the treasury. These are observation-block values, not a current live balance guarantee. Escrow claimable funds are not treasury cash.
+- The current live ledger had no finalized creator-fee claim receipts, settlement intents, finalized participant settlements, or referral rewards at the time of the last database snapshot.
+
+## Remaining launch gates
+
+1. Review and merge the integration/security candidate only after CI passes and code review is complete.
+2. Apply the append-only audit migration to production only with separate explicit database-change approval; verify the audit table, role grants, RLS, and immutability after application.
+3. Publish no participant terms from the current draft. Obtain written legal/compliance approval for the terms, privacy notice, fee wording, eligibility restrictions, referral programme, and jurisdictional obligations.
+4. Implement approved terms-version acceptance and evidence retention before allowing enrollment or offer acceptance.
+5. Re-run current-block read-only token, pool, hook, fee, treasury-wallet, and central-wallet USDG checks; reconcile actual treasury cash against finalized claim receipts and the ledger.
+6. Complete an end-to-end read-only/dry-run rehearsal and independent review of auth isolation, queue lifecycle, quote reservations, settlement proofs, audit events, recovery, and failure handling.
+7. Obtain separate explicit approval before any production deployment, enabling live execution, signing, broadcasting, swaps, transfers, or payouts.
+
+## Safety boundary
+
+A green build, a successful read-only quote simulation, fee-escrow claimable balance, or a queued participant does not authorize launch or prove that the treasury can pay participants. All live financial actions remain disabled until the relevant technical, treasury, legal, and approval gates are satisfied.
