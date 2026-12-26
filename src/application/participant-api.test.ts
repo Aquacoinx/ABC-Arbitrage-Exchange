@@ -102,8 +102,8 @@ test("participant status exposes only the active quote's estimated net profit", 
     expiresAt: expiresAt.toISOString(),
   });
   assert.deepEqual(body.estimatedProfit, {
-    amountUsdGAtomic: "2500000", currency: "USDG", amountUnit: "atomic",
-    returnBps: "250", expiresAt: expiresAt.toISOString(), label: "ESTIMATE",
+    amountUsdGAtomic: "200000", currency: "USDG", amountUnit: "atomic",
+    returnBps: "200", expiresAt: expiresAt.toISOString(), label: "ESTIMATE",
   });
   assert.equal("treasury" in body, false);
 });
