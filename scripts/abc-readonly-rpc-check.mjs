@@ -100,6 +100,7 @@ if (hookConfig.memecoin.toLowerCase() !== market.token.toLowerCase() ||
     hookConfig.creator.toLowerCase() !== market.central.toLowerCase() ||
     /^0x0{40}$/i.test(hookConfig.protocolRecipient)) {
   throw new Error("Pons hook launch configuration does not match ABC/USDG treasury identity");
+}
 const sqrtPriceX96 = parseWord(slot0, 0);
 const tickWord = parseWord(slot0, 1);
 const tick = tickWord >= (1n<<255n) ? tickWord-(1n<<256n) : tickWord;
