@@ -31,7 +31,8 @@ interface ParticipantQueueRow {
   queue_entry_id: string;
   queue_status: QueueStatus; queue_position: number; queued_ahead_count: number;
   waiting_started_at: Date | null; waiting_period_ms: string; throughput_per_hour: string | null;
-  quote_id: string | null; quote_purchase_cost_usdg_atomic: string | null; quote_buyback_amount_usdg_atomic: string | null;
+  quote_id: string | null; quote_status: string | null; settlement_intent_status: string | null;
+  quote_purchase_cost_usdg_atomic: string | null; quote_buyback_amount_usdg_atomic: string | null;
   quote_abc_quantity_atomic: string | null; quote_analysis_evidence: Record<string, unknown> | null;
   quote_net_return_usdg_atomic: string | null; quote_net_return_bps: number | null; quote_expires_at: Date | null;
 }
@@ -63,7 +64,8 @@ export function createParticipantStatusHandler(pool: SqlPool, verifyAccessToken:
         "q.waiting_started_at,q.waiting_period_ms::text, " +
         "(SELECT count(*)::numeric / 24 FROM abc_private.queue_entries done " +
         " WHERE done.status='COMPLETED' AND done.completed_at >= clock_timestamp()-interval '24 hours') AS throughput_per_hour, " +
-        "active_quote.id::text AS quote_id, " +
+        "active_quote.id::text AS quote_id, active_quote.status AS quote_status, " +
+        "settlement_intent.status AS settlement_intent_status, " +
         "active_quote.purchase_cost_usdg_atomic::text AS quote_purchase_cost_usdg_atomic, " +
         "active_quote.buyback_amount_usdg_atomic::text AS quote_buyback_amount_usdg_atomic, " +
         "active_quote.abc_quantity_atomic::text AS quote_abc_quantity_atomic, " +
@@ -75,8 +77,10 @@ export function createParticipantStatusHandler(pool: SqlPool, verifyAccessToken:
         "LEFT JOIN LATERAL (SELECT quote.id, quote.purchase_cost_usdg_atomic, quote.buyback_amount_usdg_atomic, " +
         " quote.abc_quantity_atomic, quote.analysis_evidence, quote.net_return_usdg_atomic, quote.net_return_bps, quote.expires_at " +
         " FROM abc_private.quotes quote WHERE quote.queue_entry_id=q.id AND quote.trader_id=t.id " +
-        " AND quote.status='ISSUED' AND quote.expires_at > clock_timestamp() " +
+        " AND ((quote.status='ISSUED' AND quote.expires_at > clock_timestamp()) OR quote.status='ACCEPTED') " +
         " ORDER BY quote.issued_at DESC LIMIT 1) active_quote ON true " +
+        "LEFT JOIN LATERAL (SELECT intent.status FROM abc_private.settlement_intents intent " +
+        " WHERE intent.quote_id=active_quote.id LIMIT 1) settlement_intent ON true " +
         "WHERE t.auth_user_id=$1 AND t.status='ACTIVE' " +
         "AND q.status IN ('QUEUED','WAITING','ANALYSIS','QUOTED') " +
         "ORDER BY q.enqueued_at DESC,q.id DESC LIMIT 1",
@@ -113,6 +117,8 @@ export function createParticipantStatusHandler(pool: SqlPool, verifyAccessToken:
           waitingTimeRemainingMs: wait.waitingTimeRemainingMs },
         activeQuote: hasActiveQuote ? {
           id: row.quote_id!,
+          status: row.quote_status,
+          settlementIntentStatus: row.settlement_intent_status,
           purchaseCostUsdGAtomic: row.quote_purchase_cost_usdg_atomic,
           buybackAmountUsdGAtomic: row.quote_buyback_amount_usdg_atomic,
           abcQuantityAtomic: row.quote_abc_quantity_atomic,
