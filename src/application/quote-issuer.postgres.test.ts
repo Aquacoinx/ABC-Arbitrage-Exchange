@@ -110,6 +110,12 @@ test("persistent quote issuer reserves wallet allowance, treasury and ledger in 
     "UPDATE abc_private.quotes SET issued_at = issued_at - interval '16 minutes', expires_at = expires_at - interval '16 minutes' WHERE id = $1",
     [first.id],
   );
+  const expiryProbe = await pool.query<{ stale: boolean }>(
+    `SELECT expires_at <= clock_timestamp() - interval '10 minutes' AS stale
+       FROM abc_private.quotes WHERE id = $1`,
+    [first.id],
+  );
+  assert.equal(expiryProbe.rows[0]?.stale, true, "test quote must be beyond the ten-minute finality grace");
   await assert.rejects(
     issuePersistentQuote(pool, {
       id: first.id, wallet, queueEntryId: queueOne.rows[0]!.id,
