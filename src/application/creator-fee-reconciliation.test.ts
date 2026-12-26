@@ -104,9 +104,10 @@ test("scans finalized Pons hook events and records the 2.70% project fee without
   assert.equal(result.insertedCreatorFeesUsdGAtomic, "2700000");
   assert.equal(result.scannedToBlock, "32");
   assert.equal(f.state.lastScanned, "32");
-  assert.equal(f.state.insertedFee?.[3], market.centralWallet);
-  assert.equal(f.state.insertedFee?.[4], "100000000");
-  assert.equal(f.state.insertedFee?.[5], "2700000");
+  assert.equal(f.state.insertedFee?.[2], market.centralWallet);
+  assert.equal(f.state.insertedFee?.[3], "100000000");
+  assert.equal(f.state.insertedFee?.[4], "2700000");
+  assert.equal(f.state.insertedFee?.[5], "17");
 });
 
 test("records only finalized fee-escrow USDG claims and allocates exactly 80/20", async () => {
