@@ -107,7 +107,7 @@ export function createParticipantStatusHandler(pool: SqlPool, verifyAccessToken:
         "active_quote.net_return_bps AS quote_net_return_bps, " +
         "active_quote.expires_at AS quote_expires_at " +
         "FROM abc_private.traders t JOIN abc_private.queue_entries q ON q.trader_id=t.id " +
-        "LEFT JOIN LATERAL (SELECT quote.id, quote.purchase_cost_usdg_atomic, quote.buyback_amount_usdg_atomic, " +
+        "LEFT JOIN LATERAL (SELECT quote.id, quote.status, quote.purchase_cost_usdg_atomic, quote.buyback_amount_usdg_atomic, " +
         " quote.abc_quantity_atomic, quote.analysis_evidence, quote.net_return_usdg_atomic, quote.net_return_bps, quote.expires_at " +
         " FROM abc_private.quotes quote WHERE quote.queue_entry_id=q.id AND quote.trader_id=t.id " +
         " AND ((quote.status='ISSUED' AND quote.expires_at + interval '10 minutes' > clock_timestamp()) OR quote.status='ACCEPTED') " +
