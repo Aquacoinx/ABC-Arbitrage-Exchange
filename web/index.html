@@ -144,6 +144,22 @@
      <div class="quote-metric"><span>Net participant return</span><strong id="quote-return">—</strong></div>
     </div>
     <div class="quote-note" id="quote-expiry"></div>
+    <div id="settlement-buy-form" hidden>
+     <p class="quote-note">After buying ABC on the Pons open market, transfer exactly the quoted ABC amount to the central wallet. Submit both finalized transaction hashes here. This page will only verify receipts; it will not trade or transfer.</p>
+     <div class="quote-form-row">
+      <div class="field"><label for="participant-buy-tx">Pons ABC purchase transaction hash</label><input id="participant-buy-tx" type="text" maxlength="66" placeholder="0x…" autocomplete="off"></div>
+      <div class="field"><label for="participant-transfer-tx">ABC transfer to treasury transaction hash</label><input id="participant-transfer-tx" type="text" maxlength="66" placeholder="0x…" autocomplete="off"></div>
+      <button class="btn btn-main" id="verify-participant-legs" type="button">Verify participant legs →</button>
+     </div>
+    </div>
+    <div id="settlement-payout-form" hidden>
+     <p class="quote-note">Participant purchase and ABC transfer are verified. The central treasury must now send the quoted USDG payout manually. Submit the finalized payout transaction hash after it is sent.</p>
+     <div class="quote-form-row">
+      <div class="field"><label for="treasury-payout-tx">Central treasury USDG payout transaction hash</label><input id="treasury-payout-tx" type="text" maxlength="66" placeholder="0x…" autocomplete="off"></div>
+      <button class="btn btn-main" id="verify-treasury-payout" type="button">Verify treasury payout →</button>
+     </div>
+    </div>
+    <div class="quote-note" id="settlement-status" role="status" aria-live="polite"></div>
    </div>
   </article>
   <article class="dash-card"><div class="eyebrow">Account security</div><h3>Wallet verified</h3><p id="dash-address">Your wallet session is active.</p><div class="privacy">Your session is private. Treasury reserves, internal operating balances and other participants' information are never displayed here.</div></article>
@@ -234,6 +250,7 @@ let queueStatusKnown = false;
 let activeQueueEntryId = "";
 let activeQueueStatus = "";
 let quoteBusy = false;
+let lastQuoteView = null;
 
 function setStatus(message, state = "info") {
   status.textContent = message;
@@ -560,7 +577,14 @@ function formatAbc(atomic) {
 }
 function renderActiveQuote(quote) {
   const panel = $("quote-result");
-  if (!quote) { panel.hidden = true; return; }
+  if (!quote) {
+    panel.hidden = true; lastQuoteView = null;
+    $("settlement-buy-form").hidden = true;
+    $("settlement-payout-form").hidden = true;
+    $("settlement-status").textContent = "";
+    return;
+  }
+  lastQuoteView = quote;
   panel.hidden = false;
   $("quote-abc").textContent = formatAbc(quote.abcQuantityAtomic || quote.quote?.abcQuantityAtomic);
   $("quote-market-sell").textContent = usdG(quote.marketSellValueUsdGAtomic || quote.quote?.marketSellValueUsdGAtomic || quote.minimumMarketSellValueUsdGAtomic || "0") + " USDG";
@@ -569,7 +593,20 @@ function renderActiveQuote(quote) {
   const netReturnAtomic = quote.netReturnUsdGAtomic ?? quote.quote?.netReturnUsdG ?? "0";
   $("quote-return").textContent = usdG(netReturnAtomic) + " USDG (" + (returnBps / 100).toFixed(2) + "%)";
   const expiry = quote.expiresAt || quote.quote?.expiresAt;
-  $("quote-expiry").textContent = expiry ? "Quote expires: " + new Date(expiry).toLocaleString() + ". This is a quote only; no transaction or payout has been sent." : "Quote terms are displayed for review only.";
+  const status = quote.status || quote.quote?.status || "ISSUED";
+  const intentStatus = quote.settlementIntentStatus || "";
+  $("quote-expiry").textContent = status === "SETTLED"
+    ? "Cycle settlement is verified and finalized. No further action is required."
+    : expiry ? "Quote expires: " + new Date(expiry).toLocaleString() + ". This is a quote only; no transaction or payout has been sent." : "Quote terms are displayed for review only.";
+  $("settlement-buy-form").hidden = status !== "ISSUED";
+  $("settlement-payout-form").hidden = status !== "ACCEPTED" || intentStatus !== "AWAITING_TREASURY_PAYOUT";
+  if (status === "ACCEPTED" && intentStatus === "AWAITING_TREASURY_PAYOUT") {
+    $("settlement-status").textContent = "Participant legs verified. Awaiting the manual USDG payout from the central treasury.";
+  } else if (status === "SETTLED") {
+    $("settlement-status").textContent = "Settlement verified. Referral reward eligibility has been evaluated from realized return after actual execution costs.";
+  } else {
+    $("settlement-status").textContent = "";
+  }
 }
 function parseUsdGInput(value) {
   const text = String(value || "").trim();
@@ -619,6 +656,66 @@ async function requestParticipantQuote() {
   }
 }
 $("request-quote").addEventListener("click", requestParticipantQuote);
+
+
+async function submitSettlement(payload, stage) {
+  const { data, error } = await supabase.auth.getSession();
+  if (error || !data.session?.access_token) throw new Error("Sign in again before submitting settlement evidence.");
+  const response = await fetch("/api/participant/settlement", {
+    method: "POST",
+    headers: {
+      authorization: "Bearer " + data.session.access_token,
+      "content-type": "application/json",
+      "idempotency-key": crypto.randomUUID()
+    },
+    body: JSON.stringify(payload),
+    cache: "no-store"
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.detail || body.error || "Settlement verification failed.");
+  if (stage === "participant") {
+    renderActiveQuote({ ...lastQuoteView, status: "ACCEPTED", settlementIntentStatus: body.status });
+    $("settlement-status").textContent = "Participant purchase and treasury transfer verified. The central wallet must now send the quoted USDG payout manually.";
+  } else {
+    renderActiveQuote({
+      ...lastQuoteView,
+      status: "SETTLED",
+      settlementIntentStatus: "SETTLED",
+      netReturnUsdGAtomic: body.realizedReturnUsdGAtomic,
+      netReturnBps: body.realizedReturnBps
+    });
+    $("settlement-status").textContent = "Final settlement verified. Realized return: " + usdG(body.realizedReturnUsdGAtomic) + " USDG (" + (Number(body.realizedReturnBps) / 100).toFixed(2) + "%). Referral reward accrual: " + (body.referralReward?.accrued ? usdG(body.referralReward.rewardUsdGAtomic) + " USDG" : "not eligible or no referral attached") + ".";
+  }
+  return body;
+}
+$("verify-participant-legs").addEventListener("click", async () => {
+  if (!lastQuoteView?.id) { $("settlement-status").textContent = "Quote ID is unavailable; refresh the quote status."; return; }
+  const buyTx = $("participant-buy-tx").value.trim(), transferTx = $("participant-transfer-tx").value.trim();
+  if (!/^0x[0-9a-fA-F]{64}$/.test(buyTx) || !/^0x[0-9a-fA-F]{64}$/.test(transferTx)) {
+    $("settlement-status").textContent = "Enter both valid 0x transaction hashes."; return;
+  }
+  const button = $("verify-participant-legs"); button.disabled = true;
+  $("settlement-status").textContent = "Verifying finalized Pons swap, hook fee, ABC receipt and treasury transfer…";
+  try {
+    await submitSettlement({ quoteId: lastQuoteView.id, participantBuyTxHash: buyTx, participantTransferTxHash: transferTx }, "participant");
+  } catch (error) {
+    $("settlement-status").textContent = error instanceof Error ? error.message : "Settlement verification failed.";
+  } finally { button.disabled = false; }
+});
+$("verify-treasury-payout").addEventListener("click", async () => {
+  if (!lastQuoteView?.id) { $("settlement-status").textContent = "Quote ID is unavailable; refresh the quote status."; return; }
+  const payoutTx = $("treasury-payout-tx").value.trim();
+  if (!/^0x[0-9a-fA-F]{64}$/.test(payoutTx)) {
+    $("settlement-status").textContent = "Enter a valid 0x treasury payout transaction hash."; return;
+  }
+  const button = $("verify-treasury-payout"); button.disabled = true;
+  $("settlement-status").textContent = "Verifying finalized USDG transfer from the central treasury…";
+  try {
+    await submitSettlement({ quoteId: lastQuoteView.id, treasuryPayoutTxHash: payoutTx }, "payout");
+  } catch (error) {
+    $("settlement-status").textContent = error instanceof Error ? error.message : "Payout verification failed.";
+  } finally { button.disabled = false; }
+});
 
 function referralFeedback(message, state = "info") {
   const node = $("referral-feedback"); node.textContent = message; node.dataset.state = state;
