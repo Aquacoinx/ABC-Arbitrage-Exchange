@@ -22,6 +22,8 @@ export interface TrustedCycleQuoteEvidence {
   poolType: string;
   tokenAddress: string;
   poolAddress: string;
+  poolId: string;
+  hookAddress: string;
   quoteAssetAddress: string;
   tokenDecimals: number;
   quoteAssetDecimals: number;
