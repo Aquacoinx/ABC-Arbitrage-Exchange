@@ -35,6 +35,26 @@ const evidence: TrustedCycleQuoteEvidence = {
   observedAtMs: 9_500,
   expiresAtMs: 20_000,
   poolIdentityVerified: true,
+  hookFeeConfiguration: {
+    creatorTaxBps: 200,
+    protocolFeeShareBps: 3000,
+    hookFeeBps: 100,
+    creatorFeeBps: 270,
+    protocolFeeBps: 30,
+    buybackBurnBps: 5000,
+    maxInternalPriceImpactBps: 300,
+    buybackEnabled: false,
+    buybackVestingSeconds: 157680000n,
+  },
+  executionCostEvidence: {
+    gasUnits: "313079",
+    gasPriceWei: "20004000",
+    ethUsdAnswer: "157650558944",
+    ethUsdUpdatedAt: "1798283477",
+    usdgUsdAnswer: "99999000",
+    usdgUsdUpdatedAt: "1798214778",
+    safetyMultiplier: "2",
+  },
 };
 
 const policy = {
@@ -195,6 +215,8 @@ test("rejects provider evidence with wrong identity, stale timestamps, or unsafe
     { ...evidence, minimumAbcOutputAtomic: 1_001n },
     { ...evidence, minimumUsdGReturnAtomic: 111n },
     { ...evidence, inputUsdGAtomic: 99n },
+    { ...evidence, hookFeeConfiguration: { ...evidence.hookFeeConfiguration!, creatorFeeBps: 260 } },
+    { ...evidence, executionCostEvidence: undefined },
   ]) {
     const { value, calls } = dependencies({
       provider: { readCycleEvidence: async () => altered },
