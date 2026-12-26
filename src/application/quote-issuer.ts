@@ -101,6 +101,65 @@ export async function issuePersistentQuote(
     );
     if (!treasuryResult.rows[0]) throw new Error("ABC treasury state is not initialized");
 
+    // Keep an expired quote's reserve locked for a 10-minute finality-submission
+    // grace period. The settlement verifier still requires both participant
+    // transactions to have occurred before the quote's original expires_at.
+    const staleReservations = await client.query<{ quote_id: string; amount_usdg_atomic: string }>(
+      `WITH eligible AS (
+         SELECT q.id, qr.amount_usdg_atomic
+           FROM abc_private.quotes q
+           JOIN abc_private.quote_reservations qr ON qr.quote_id = q.id
+          WHERE q.status = 'ISSUED' AND qr.status = 'ACTIVE'
+            AND q.expires_at <= clock_timestamp() - interval '10 minutes'
+          FOR UPDATE OF q, qr
+       ),
+       expired AS (
+         UPDATE abc_private.quotes q
+            SET status = 'EXPIRED'
+           FROM eligible e
+          WHERE q.id = e.id
+          RETURNING q.id
+       ),
+       released AS (
+         UPDATE abc_private.quote_reservations qr
+            SET status = 'RELEASED', resolved_at = clock_timestamp()
+           FROM eligible e
+           JOIN expired x ON x.id = e.id
+          WHERE qr.quote_id = e.id
+          RETURNING qr.quote_id, e.amount_usdg_atomic
+       )
+       SELECT quote_id, amount_usdg_atomic::text FROM released`,
+    );
+    if (staleReservations.rows.length > 0) {
+      const releaseTotal = staleReservations.rows.reduce((sum, row) => sum + BigInt(row.amount_usdg_atomic), 0n);
+      const treasuryRelease = await client.query(
+        `UPDATE abc_private.treasury_state
+            SET buyback_available_usdg = buyback_available_usdg + $1,
+                buyback_committed_usdg = buyback_committed_usdg - $1,
+                updated_at = clock_timestamp()
+          WHERE singleton = true AND buyback_committed_usdg >= $1
+          RETURNING singleton`,
+        [releaseTotal.toString()],
+      );
+      if (treasuryRelease.rowCount !== 1) throw new Error("Expired quote reserve release exceeded committed treasury funds");
+      for (const row of staleReservations.rows) {
+        const journalId = randomUUID();
+        const amount = BigInt(row.amount_usdg_atomic);
+        await client.query(
+          `INSERT INTO abc_private.treasury_ledger
+             (journal_id,account,delta_usdg_atomic,event_type,reference_id,idempotency_key)
+           VALUES
+             ($1,'BUYBACK_COMMITTED',$2,'BUYBACK_RELEASE',$3,$4),
+             ($1,'BUYBACK_AVAILABLE',$5,'BUYBACK_RELEASE',$3,$6)`,
+          [
+            journalId, (-amount).toString(), row.quote_id,
+            `expiry:${row.quote_id}:BUYBACK_COMMITTED`,
+            amount.toString(), `expiry:${row.quote_id}:BUYBACK_AVAILABLE`,
+          ],
+        );
+      }
+    }
+
     // Idempotent retry after a lost commit response: return the already-issued
     // quote only when its identity, queue, amounts and active reserve all match.
     const existingResult = await client.query<QuoteRow & {
@@ -119,7 +178,7 @@ export async function issuePersistentQuote(
               q.status AS quote_status, qr.status AS reservation_status,
               q.analysis_evidence = $4::jsonb AS evidence_matches,
               q.expires_at = q.issued_at + ($3::bigint * interval '1 millisecond') AS ttl_matches,
-              q.expires_at > clock_timestamp() AS is_unexpired
+              q.expires_at + interval '10 minutes' > clock_timestamp() AS is_unexpired
          FROM abc_private.quotes q
          JOIN abc_private.quote_reservations qr ON qr.quote_id = q.id
         WHERE q.id = $1 AND q.trader_id = $2
