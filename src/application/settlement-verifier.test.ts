@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { ABC_PONS_V4_MARKET as market } from "./abc-pons-v4-market.js";
-import { createSettlementVerifier, type RpcTransport } from "./settlement-verifier.js";
+import { createSettlementVerifier } from "./settlement-verifier.js";
+import type { RpcTransport } from "./pons-v4-readonly-provider.js";
 
 const TRANSFER = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
 const SWAP = "0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f";
