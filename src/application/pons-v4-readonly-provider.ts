@@ -127,12 +127,14 @@ export function createPonsV4ReadOnlyProvider(rpc: RpcTransport, executionCostUsd
       const sellMinimum = await rpc("eth_call", [{ to: market.quoterAddress, data: encodeV4Quote(true, minAbc) }, "latest"]);
       if (typeof sellMinimum !== "string" || !/^0x[0-9a-f]{128}$/i.test(sellMinimum)) throw new Error("Invalid minimum-output sell simulation");
       const minUsdG = parseWord(sellMinimum, 0) * (10_000n - market.slippageBps) / 10_000n;
-      const spotUsdGPerAbcNumerator = snapshot.sqrtPriceX96 * snapshot.sqrtPriceX96 * (10n ** BigInt(snapshot.quoteDecimals));
-      const spotUsdGPerAbcDenominator = (1n << 192n) * (10n ** BigInt(snapshot.tokenDecimals));
-      const spotAbc = inputUsdGAtomic * spotUsdGPerAbcDenominator / spotUsdGPerAbcNumerator;
+      // Pool sqrt price is currency1 raw units per currency0 raw unit.
+      // Both calculations stay in atomic units, so decimal scaling cancels.
+      const sqrtPriceSquared = snapshot.sqrtPriceX96 * snapshot.sqrtPriceX96;
+      const q192 = 1n << 192n;
+      const spotAbc = inputUsdGAtomic * q192 / sqrtPriceSquared;
       const buyDifference = spotAbc > expectedAbc ? spotAbc - expectedAbc : expectedAbc - spotAbc;
       const buyImpact = buyDifference * 10_000n / (spotAbc > 0n ? spotAbc : 1n);
-      const spotSell = expectedAbc * spotUsdGPerAbcNumerator / spotUsdGPerAbcDenominator;
+      const spotSell = expectedAbc * sqrtPriceSquared / q192;
       const sellDifference = spotSell > expectedUsdG ? spotSell - expectedUsdG : expectedUsdG - spotSell;
       const sellImpact = sellDifference * 10_000n / (spotSell > 0n ? spotSell : 1n);
       const impact = buyImpact > sellImpact ? buyImpact : sellImpact;
