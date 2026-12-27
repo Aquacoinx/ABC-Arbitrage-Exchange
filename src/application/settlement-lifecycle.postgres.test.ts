@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { issuePersistentQuote } from "./quote-issuer.js";
-import { createParticipantSettlementHandler } from "./settlement-api.js";
+import { createParticipantSettlementHandler, createTreasurySettlementOperatorHandler } from "./settlement-api.js";
+import { ABC_PONS_V4_MARKET } from "./abc-pons-v4-market.js";
 import { createSettlementVerifier } from "./settlement-verifier.js";
 import { readTreasuryReconciliation } from "./treasury-audit.js";
 import { releaseExpiredQuoteReservations } from "./quote-expiry-worker.js";
@@ -19,6 +20,7 @@ const pool = new Pool({
 const wallet = "0x00000000000000000000000000000000000000ab";
 const referrerWallet = "0x00000000000000000000000000000000000000ac";
 const authUserId = "00000000-0000-4000-8000-000000000401";
+const operatorUserId = "00000000-0000-4000-8000-000000000402";
 const policy = {
   maxRolling24hUsdGAtomic: 100_000_000n,
   minimumNetReturnBps: 200n,
@@ -78,6 +80,23 @@ const handler = createParticipantSettlementHandler({
   verifyAccessToken: async (token) => token === "abc-test-session" ? { id: authUserId } : null,
   verifier,
 });
+const operatorHandler = createTreasurySettlementOperatorHandler({
+  pool,
+  verifier,
+  verifyIdentity: async token => token === "central-operator-session"
+    ? { id: operatorUserId, walletAddress: ABC_PONS_V4_MARKET.centralWallet }
+    : token === "abc-test-session" ? { id: authUserId, walletAddress: wallet } : null,
+});
+function operatorRequest(method: "GET" | "POST", body?: Record<string, string>, token = "central-operator-session") {
+  return new Request("https://abc.test/api/treasury/settlements", {
+    method,
+    headers: {
+      authorization: "Bearer " + token,
+      ...(body ? { "content-type": "application/json" } : {}),
+    },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+}
 
 function request(body: Record<string, string>) {
   return new Request("https://abc.test/api/participant/settlement", {
@@ -160,6 +179,10 @@ test("participant quote-to-settlement, retry safety, referral accrual and treasu
     [wallet, authUserId, referrer.rows[0]!.id],
   );
   const traderId = trader.rows[0]!.id;
+  const operatorTrader = await pool.query(
+    "INSERT INTO abc_private.traders(wallet_address,auth_user_id) VALUES ($1,$2)",
+    [ABC_PONS_V4_MARKET.centralWallet, operatorUserId],
+  );
 
   // First settlement: profitable after actual execution costs, so 10% is accrued once.
   const queue1 = await createAnalysisQueue(traderId, "settlement-e2e-queue-1");
@@ -205,7 +228,19 @@ test("participant quote-to-settlement, retry safety, referral accrual and treasu
   const transfer2 = "0x" + "6".repeat(64);
   actualCostsForNextSettlement = 42_000n;
   assert.equal((await settlementRequest(quote2Id, buy2, transfer2)).status, 200);
-  assert.equal((await payoutRequest(quote2Id, failedPayoutHash)).status, 503);
+  const participantCannotViewOperatorQueue = await operatorHandler(operatorRequest("GET", undefined, "abc-test-session"));
+  assert.equal(participantCannotViewOperatorQueue.status, 401);
+  const pendingOperatorQueue = await operatorHandler(operatorRequest("GET"));
+  assert.equal(pendingOperatorQueue.status, 200);
+  const pendingBody = await pendingOperatorQueue.json() as {
+    pending: Array<{ quoteId: string; participantWallet: string; buybackAmountUsdGAtomic: string; participantTransferTxHash: string }>;
+  };
+  assert.equal(pendingBody.pending.length, 1);
+  assert.equal(pendingBody.pending[0]!.quoteId, quote2Id);
+  assert.equal(pendingBody.pending[0]!.participantWallet, wallet);
+  assert.equal(pendingBody.pending[0]!.buybackAmountUsdGAtomic, "1030000");
+  assert.equal(pendingBody.pending[0]!.participantTransferTxHash, transfer2);
+  assert.equal((await operatorHandler(operatorRequest("POST", { quoteId: quote2Id, payoutTxHash: failedPayoutHash }))).status, 503);
   const held = await pool.query<{ quote_status: string; reservation_status: string; committed: string }>(
     `SELECT q.status AS quote_status,qr.status AS reservation_status,
             ts.buyback_committed_usdg::text AS committed
@@ -221,13 +256,17 @@ test("participant quote-to-settlement, retry safety, referral accrual and treasu
 
   // Actual realized return is negative after unexpectedly high execution costs:
   // settlement is honoured, but no referral reward is accrued.
-  const settled2 = await payoutRequest(quote2Id, "0x" + "7".repeat(64));
+  const operatorPayoutHash = "0x" + "7".repeat(64);
+  const settled2 = await operatorHandler(operatorRequest("POST", { quoteId: quote2Id, payoutTxHash: operatorPayoutHash }));
   assert.equal(settled2.status, 200);
   const settledBody2 = await settled2.json() as {
     realizedReturnUsdGAtomic: string; referralReward: { accrued: boolean };
   };
   assert.equal(settledBody2.realizedReturnUsdGAtomic, "-12000");
   assert.equal(settledBody2.referralReward.accrued, false);
+  assert.equal((await operatorHandler(operatorRequest("GET")).then(r => r.json() as Promise<{pending: unknown[]}>)).pending.length, 0);
+  assert.equal((await operatorHandler(operatorRequest("POST", { quoteId: quote2Id, payoutTxHash: operatorPayoutHash }))).status, 200);
+  assert.equal((await operatorHandler(operatorRequest("POST", { quoteId: quote2Id, payoutTxHash: "0x" + "9".repeat(64) }))).status, 409);
 
   // Third quote: a failed participant buy creates no intent. After expiry plus
   // finality grace, its unused reserve is safely released.
