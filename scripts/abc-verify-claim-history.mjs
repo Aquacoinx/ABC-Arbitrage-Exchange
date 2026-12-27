@@ -4,13 +4,9 @@
  * receipt. Never aggregate token transfers by block: unrelated transfers in
  * the same block cannot satisfy this check.
  *
- * Required environment:
- *   ABC_RPC_URL
- *   ABC_CLAIM_TX_HASH
- *   ABC_FEE_ESCROW_ADDRESS
- *   ABC_USDG_TOKEN_ADDRESS
- *   ABC_CENTRAL_WALLET_ADDRESS
- * Optional:
+ * Optional environment overrides:
+ *   ABC_RPC_URL, ABC_CLAIM_TX_HASH, ABC_FEE_ESCROW_ADDRESS,
+ *   ABC_USDG_TOKEN_ADDRESS, ABC_CENTRAL_WALLET_ADDRESS,
  *   ABC_EXPECTED_CLAIM_USDG_ATOMIC
  */
 const rpcEndpoints = process.env.ABC_RPC_URL
@@ -36,7 +32,7 @@ if (!hashPattern.test(txHash)) throw new Error("ABC_CLAIM_TX_HASH is invalid");
 for (const [name, value] of [["ABC_FEE_ESCROW_ADDRESS", escrow], ["ABC_USDG_TOKEN_ADDRESS", token], ["ABC_CENTRAL_WALLET_ADDRESS", treasury]]) {
   if (!addressPattern.test(value)) throw new Error(name + " is invalid");
 }
-if (!/^\\d+$/.test(expectedAmount)) throw new Error("ABC_EXPECTED_CLAIM_USDG_ATOMIC must be an integer");
+if (!/^\d+$/.test(expectedAmount)) throw new Error("ABC_EXPECTED_CLAIM_USDG_ATOMIC must be an integer");
 
 let rpcId = 0;
 async function rpc(method, params) {
