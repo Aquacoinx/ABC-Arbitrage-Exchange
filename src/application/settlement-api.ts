@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { AccessTokenVerifier } from "./participant-api.js";
 import type { SqlPool } from "./quote-issuer.js";
 import { accrueReferralReward } from "./referral-accounting.js";
+import { ABC_PONS_V4_MARKET } from "./abc-pons-v4-market.js";
 import type { createSettlementVerifier } from "./settlement-verifier.js";
 
 type SettlementVerifier = ReturnType<typeof createSettlementVerifier>;
@@ -412,6 +413,180 @@ export function createParticipantSettlementHandler(dependencies: SettlementApiDe
       const message = error instanceof Error ? error.message : "SETTLEMENT_VERIFICATION_FAILED";
       const conflict = /QUOTE_|SETTLEMENT_|not finalized|outside the issued quote|outside the quote window|exactly the quoted|not sent by|did not receive|not prove|outside the quoted/i.test(message);
       return json(conflict ? 409 : 503, { error: "SETTLEMENT_VERIFICATION_FAILED", detail: message });
+    }
+  };
+}
+
+
+interface TreasuryOperatorIdentity {
+  id: string;
+  walletAddress: string;
+}
+interface TreasuryOperatorDependencies {
+  pool: SqlPool;
+  verifier: SettlementVerifier | null;
+  verifyIdentity: (accessToken: string) => Promise<TreasuryOperatorIdentity | null>;
+}
+interface PendingOperatorSettlementRow {
+  quote_id: string;
+  participant_wallet: string;
+  purchase_cost_usdg_atomic: string;
+  buyback_amount_usdg_atomic: string;
+  abc_quantity_usdg_atomic: string;
+  participant_buy_tx_hash: string;
+  participant_transfer_tx_hash: string;
+  participant_transfer_block_number: string;
+  actual_abc_transferred_atomic: string;
+  issued_at: Date;
+}
+async function getOperatorQuote(pool: SqlPool, quoteId: string): Promise<OwnedQuoteRow | null> {
+  const client = await pool.connect();
+  try {
+    const result = await client.query<OwnedQuoteRow>(
+      `SELECT t.id AS trader_id, t.wallet_address,
+              q.id AS quote_id, q.queue_entry_id, q.status AS quote_status,
+              q.purchase_cost_usdg_atomic::text, q.buyback_amount_usdg_atomic::text,
+              q.abc_quantity_atomic::text, q.issued_at, q.expires_at,
+              qr.status AS reservation_status
+         FROM abc_private.traders t
+         JOIN abc_private.quotes q ON q.trader_id = t.id
+         JOIN abc_private.quote_reservations qr ON qr.quote_id = q.id
+        WHERE q.id = $1`,
+      [quoteId],
+    );
+    return result.rows[0] ?? null;
+  } finally { client.release(); }
+}
+
+export function createTreasurySettlementOperatorHandler(dependencies: TreasuryOperatorDependencies) {
+  return async (request: Request): Promise<Response> => {
+    if (request.method !== "GET" && request.method !== "POST") {
+      return json(405, { error: "METHOD_NOT_ALLOWED" });
+    }
+    const authorization = request.headers.get("authorization") ?? "";
+    const token = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
+    if (!token) return json(401, { error: "AUTHENTICATION_REQUIRED" });
+
+    let identity: TreasuryOperatorIdentity | null = null;
+    try { identity = await dependencies.verifyIdentity(token); }
+    catch { return json(401, { error: "AUTHENTICATION_REQUIRED" }); }
+    if (!identity || identity.walletAddress.toLowerCase() !== ABC_PONS_V4_MARKET.centralWallet.toLowerCase()) {
+      return json(401, { error: "TREASURY_OPERATOR_REQUIRED" });
+    }
+    const operator = await dependencies.pool.query<{ allowed: number }>(
+      `SELECT 1 AS allowed FROM abc_private.traders
+        WHERE auth_user_id = $1 AND lower(wallet_address) = $2 AND status = 'ACTIVE'`,
+      [identity.id, ABC_PONS_V4_MARKET.centralWallet.toLowerCase()],
+    );
+    if (!operator.rows[0]) return json(401, { error: "TREASURY_OPERATOR_REQUIRED" });
+
+    if (request.method === "GET") {
+      try {
+        const pending = await dependencies.pool.query<PendingOperatorSettlementRow>(
+          `SELECT q.id AS quote_id, t.wallet_address AS participant_wallet,
+                  q.purchase_cost_usdg_atomic::text, q.buyback_amount_usdg_atomic::text,
+                  q.abc_quantity_atomic::text,
+                  si.participant_buy_tx_hash, si.participant_transfer_tx_hash,
+                  si.participant_transfer_block_number::text,
+                  si.actual_abc_transferred_atomic::text, q.issued_at
+             FROM abc_private.settlement_intents si
+             JOIN abc_private.quotes q ON q.id = si.quote_id
+             JOIN abc_private.traders t ON t.id = q.trader_id
+             JOIN abc_private.quote_reservations qr ON qr.quote_id = q.id
+            WHERE si.status = 'AWAITING_TREASURY_PAYOUT'
+              AND q.status = 'ACCEPTED'
+              AND qr.status = 'ACTIVE'
+            ORDER BY q.issued_at ASC
+            LIMIT 100`,
+        );
+        return json(200, {
+          pending: pending.rows.map((row) => ({
+            quoteId: row.quote_id,
+            participantWallet: row.participant_wallet,
+            purchaseCostUsdGAtomic: row.purchase_cost_usdg_atomic,
+            buybackAmountUsdGAtomic: row.buyback_amount_usdg_atomic,
+            abcQuantityAtomic: row.abc_quantity_usdg_atomic,
+            actualAbcTransferredAtomic: row.actual_abc_transferred_atomic,
+            participantBuyTxHash: row.participant_buy_tx_hash,
+            participantTransferTxHash: row.participant_transfer_tx_hash,
+            participantTransferBlockNumber: row.participant_transfer_block_number,
+            quoteIssuedAt: row.issued_at.toISOString(),
+          })),
+        });
+      } catch {
+        return json(503, { error: "TREASURY_SETTLEMENT_QUEUE_UNAVAILABLE" });
+      }
+    }
+
+    if (!dependencies.verifier) return json(503, { error: "SETTLEMENT_VERIFIER_UNAVAILABLE" });
+    const body = await request.json().catch(() => null) as { quoteId?: unknown; payoutTxHash?: unknown } | null;
+    if (!body || typeof body.quoteId !== "string" || !UUID.test(body.quoteId) ||
+        typeof body.payoutTxHash !== "string" || !TX_HASH.test(body.payoutTxHash)) {
+      return json(400, { error: "INVALID_PAYOUT_VERIFICATION_REQUEST" });
+    }
+    try {
+      const quote = await getOperatorQuote(dependencies.pool, body.quoteId);
+      if (!quote) return json(404, { error: "QUOTE_NOT_FOUND" });
+      const intent = await getIntent(dependencies.pool, body.quoteId);
+      if (!intent || intent.trader_id !== quote.trader_id ||
+          intent.participant_wallet.toLowerCase() !== quote.wallet_address.toLowerCase()) {
+        return json(409, { error: "SETTLEMENT_INTENT_NOT_FOUND" });
+      }
+
+      if (quote.quote_status === "SETTLED") {
+        const saved = await dependencies.pool.query<SettlementRow>(
+          `SELECT id, transaction_hash, realized_return_usdg_atomic::text, realized_return_bps
+             FROM abc_private.settlements WHERE settlement_intent_id = $1`,
+          [intent.id],
+        );
+        const settlement = saved.rows[0];
+        if (!settlement || settlement.transaction_hash.toLowerCase() !== body.payoutTxHash.toLowerCase()) {
+          return json(409, { error: "QUOTE_ALREADY_SETTLED_WITH_DIFFERENT_PAYOUT" });
+        }
+        const referralReward = await accrueReferralReward(dependencies.pool, settlement.id)
+          .catch(() => ({ accrued: false, rewardUsdGAtomic: 0n }));
+        return json(200, {
+          status: "SETTLED",
+          settlementId: settlement.id,
+          realizedReturnUsdGAtomic: settlement.realized_return_usdg_atomic,
+          realizedReturnBps: settlement.realized_return_bps,
+          referralReward: {
+            accrued: referralReward.accrued,
+            rewardUsdGAtomic: referralReward.rewardUsdGAtomic.toString(),
+          },
+        });
+      }
+
+      if (quote.quote_status !== "ACCEPTED" || quote.reservation_status !== "ACTIVE" ||
+          intent.status !== "AWAITING_TREASURY_PAYOUT") {
+        return json(409, { error: "SETTLEMENT_NOT_READY_FOR_TREASURY_PAYOUT" });
+      }
+      const payout = await dependencies.verifier.verifyTreasuryPayout({
+        participantWallet: quote.wallet_address,
+        minimumBlockNumber: BigInt(intent.participant_transfer_block_number),
+        participantTransferTxHash: intent.participant_transfer_tx_hash,
+        buybackAmountUsdGAtomic: BigInt(quote.buyback_amount_usdg_atomic),
+        payoutTxHash: body.payoutTxHash,
+      });
+      const finalized = await finalizeSettlement(dependencies.pool, quote, intent, payout);
+      const referralReward = await accrueReferralReward(dependencies.pool, finalized.settlementId)
+        .catch(() => ({ accrued: false, rewardUsdGAtomic: 0n }));
+      return json(200, {
+        status: "SETTLED",
+        settlementId: finalized.settlementId,
+        realizedReturnUsdGAtomic: finalized.realizedReturnUsdGAtomic.toString(),
+        realizedReturnBps: finalized.realizedReturnBps,
+        referralReward: {
+          accrued: referralReward.accrued,
+          rewardUsdGAtomic: referralReward.rewardUsdGAtomic.toString(),
+        },
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      const conflict = /not finalized|wrong chain|wrong recipient|central-to-participant|exactly one|not found|not ready|already settled|mismatch|must transfer/i.test(message);
+      return json(conflict ? 409 : 503, {
+        error: conflict ? "PAYOUT_VERIFICATION_REJECTED" : "SETTLEMENT_VERIFICATION_UNAVAILABLE",
+      });
     }
   };
 }
