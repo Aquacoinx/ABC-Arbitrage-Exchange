@@ -234,9 +234,9 @@ export async function scanFinalizedCreatorFeeEvents(
   } finally { client.release(); }
 }
 
-async function readFeeEscrowClaimable(rpc: RpcTransport, blockNumber: bigint): Promise<bigint> {
+async function readFeeEscrowClaimable(rpc: RpcTransport, blockTag: bigint | "latest"): Promise<bigint> {
   const data = CLAIMABLE_SELECTOR + addressWord(market.centralWallet) + addressWord(market.quoteAssetAddress);
-  const result = await rpc("eth_call", [{ to: market.feeEscrowAddress, data }, hex(blockNumber)]);
+  const result = await rpc("eth_call", [{ to: market.feeEscrowAddress, data }, typeof blockTag === "bigint" ? hex(blockTag) : blockTag]);
   if (typeof result !== "string" || !/^0x[0-9a-f]{64}$/i.test(result)) throw new Error("Fee escrow claimable getter returned invalid data");
   return BigInt(result);
 }
@@ -582,10 +582,20 @@ export function createCreatorFeeReconciliationHandler(dependencies: {
         }
         const result = await runAudited("CREATOR_FEE_STATUS", async () => {
           const finalizedBlock = await readFinalizedBlockNumber(dependencies.rpc!);
-          const [claimable, client] = await Promise.all([
-            readFeeEscrowClaimable(dependencies.rpc!, finalizedBlock),
-            dependencies.pool.connect(),
-          ]);
+          let claimableBlockTag: "FINALIZED" | "LATEST_FALLBACK" = "FINALIZED";
+          let claimable: bigint;
+          try {
+            claimable = await readFeeEscrowClaimable(dependencies.rpc!, finalizedBlock);
+          } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            if (!/historical state.*not available|missing trie node|state unavailable/i.test(message)) throw error;
+            // Some RPC backends can serve the current state but do not retain
+            // the finalized block's historical state. Report the fallback tag
+            // explicitly instead of failing the entire treasury status panel.
+            claimable = await readFeeEscrowClaimable(dependencies.rpc!, "latest");
+            claimableBlockTag = "LATEST_FALLBACK";
+          }
+          const client = await dependencies.pool.connect();
           try {
             const [treasury, accrued, claimed] = await Promise.all([
               client.query<{ creator_fees_received_usdg: string; buyback_available_usdg: string; buyback_committed_usdg: string; buyback_spent_usdg: string; operations_retained_usdg: string }>(
@@ -602,6 +612,7 @@ export function createCreatorFeeReconciliationHandler(dependencies: {
             return {
               status: "TREASURY_STATUS",
               finalizedBlockNumber: finalizedBlock.toString(),
+              feeEscrowClaimableBlockTag: claimableBlockTag,
               feeEscrowClaimableUsdGAtomic: claimable.toString(),
               creatorFeeAccruedUsdGAtomic: accruedAmount.toString(),
               creatorFeeClaimedUsdGAtomic: claimedAmount.toString(),
@@ -610,6 +621,7 @@ export function createCreatorFeeReconciliationHandler(dependencies: {
             };
           } finally { client.release(); }
         }, (value) => ({ finalizedBlockNumber: value.finalizedBlockNumber,
+          feeEscrowClaimableBlockTag: value.feeEscrowClaimableBlockTag,
           feeEscrowClaimableUsdGAtomic: value.feeEscrowClaimableUsdGAtomic,
           creatorFeeAccruedUsdGAtomic: value.creatorFeeAccruedUsdGAtomic,
           creatorFeeClaimedUsdGAtomic: value.creatorFeeClaimedUsdGAtomic }));
