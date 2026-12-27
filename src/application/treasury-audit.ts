@@ -13,6 +13,8 @@ interface AuditRow {
   ledger_operations_retained: string;
   accrued_fee_total: string;
   claimed_fee_total: string;
+  operations_payouts_reserved: string;
+  operations_payouts_paid: string;
   active_reservation_total: string;
   consumed_reservation_total: string;
   expired_active_reservations: string;
@@ -31,6 +33,8 @@ export interface TreasuryReconciliation {
   buybackCommittedUsdG: bigint;
   buybackSpentUsdG: bigint;
   operationsRetainedUsdG: bigint;
+  operationsPayoutsReservedUsdG: bigint;
+  operationsPayoutsPaidUsdG: bigint;
   ledger: {
     creatorFeesReceivedUsdG: bigint;
     buybackAvailableUsdG: bigint;
@@ -87,6 +91,8 @@ export async function readTreasuryReconciliation(pool: SqlPool): Promise<Treasur
          COALESCE((SELECT sum(delta_usdg_atomic) FROM abc_private.treasury_ledger WHERE account = 'OPERATIONS_RETAINED'), 0)::text AS ledger_operations_retained,
          COALESCE((SELECT sum(amount_usdg_atomic) FROM abc_private.creator_fee_receipts WHERE finalized = true), 0)::text AS accrued_fee_total,
          COALESCE((SELECT sum(amount_usdg_atomic) FROM abc_private.creator_fee_claim_receipts WHERE finalized = true), 0)::text AS claimed_fee_total,
+         COALESCE((SELECT sum(amount_usdg_atomic) FROM abc_private.referral_withdrawals WHERE status = 'RESERVED_FOR_MANUAL_PAYOUT'), 0)::text AS operations_payouts_reserved,
+         COALESCE((SELECT sum(amount_usdg_atomic) FROM abc_private.referral_withdrawals WHERE status = 'PAID'), 0)::text AS operations_payouts_paid,
          COALESCE((SELECT sum(amount_usdg_atomic) FROM abc_private.quote_reservations WHERE status = 'ACTIVE'), 0)::text AS active_reservation_total,
          COALESCE((SELECT sum(amount_usdg_atomic) FROM abc_private.quote_reservations WHERE status = 'CONSUMED'), 0)::text AS consumed_reservation_total,
          (SELECT count(*) FROM abc_private.quote_reservations qr
@@ -125,7 +131,18 @@ export async function readTreasuryReconciliation(pool: SqlPool): Promise<Treasur
           + (SELECT count(*) FROM abc_private.treasury_ledger tl
                WHERE tl.idempotency_key LIKE 'referral-operations-reserve:%'
                  AND NOT EXISTS (SELECT 1 FROM abc_private.referral_withdrawals w
-                                  WHERE tl.idempotency_key = 'referral-operations-reserve:' || w.id::text)))::text
+                                  WHERE tl.idempotency_key = 'referral-operations-reserve:' || w.id::text))
+          + (SELECT count(*) FROM abc_private.referral_withdrawals w
+               WHERE w.status IN ('RESERVED_FOR_MANUAL_PAYOUT', 'PAID')
+                 AND NOT EXISTS (SELECT 1 FROM abc_private.referral_ledger rl
+                                  WHERE rl.withdrawal_id = w.id
+                                    AND rl.event_type = 'WITHDRAWAL_RESERVATION'
+                                    AND rl.delta_usdg_atomic = -w.amount_usdg_atomic
+                                    AND rl.idempotency_key = 'referral-withdrawal-reserve:' || w.id::text))
+          + (SELECT count(*) FROM abc_private.referral_ledger rl
+               WHERE rl.event_type = 'WITHDRAWAL_RESERVATION'
+                 AND NOT EXISTS (SELECT 1 FROM abc_private.referral_withdrawals w
+                                  WHERE w.id = rl.withdrawal_id)))::text
            AS referral_withdrawal_ledger_mismatches
        FROM abc_private.treasury_state t
        WHERE t.singleton = true`,
@@ -143,6 +160,8 @@ export async function readTreasuryReconciliation(pool: SqlPool): Promise<Treasur
     const buybackCommittedUsdG = amount(row.buyback_committed_usdg);
     const buybackSpentUsdG = amount(row.buyback_spent_usdg);
     const operationsRetainedUsdG = amount(row.operations_retained_usdg);
+    const operationsPayoutsReservedUsdG = amount(row.operations_payouts_reserved);
+    const operationsPayoutsPaidUsdG = amount(row.operations_payouts_paid);
     const ledger = {
       creatorFeesReceivedUsdG: amount(row.ledger_creator_fees),
       buybackAvailableUsdG: amount(row.ledger_buyback_available),
@@ -162,7 +181,8 @@ export async function readTreasuryReconciliation(pool: SqlPool): Promise<Treasur
       creatorFeesMatchClaimReceipts: creatorFeesReceivedUsdG === creatorFeeClaimedUsdG,
       accruedFeesCoverClaims: unclaimedCreatorFeesUsdG >= 0n,
       inflowsMatchTreasuryBuckets: creatorFeesReceivedUsdG ===
-        buybackAvailableUsdG + buybackCommittedUsdG + buybackSpentUsdG + operationsRetainedUsdG,
+        buybackAvailableUsdG + buybackCommittedUsdG + buybackSpentUsdG + operationsRetainedUsdG
+        + operationsPayoutsReservedUsdG + operationsPayoutsPaidUsdG,
       availableMatchesLedger: buybackAvailableUsdG === ledger.buybackAvailableUsdG,
       committedMatchesLedger: buybackCommittedUsdG === ledger.buybackCommittedUsdG,
       committedMatchesActiveReservations: buybackCommittedUsdG === activeReservationTotalUsdG,
@@ -178,6 +198,7 @@ export async function readTreasuryReconciliation(pool: SqlPool): Promise<Treasur
     return {
       creatorFeesReceivedUsdG, creatorFeeAccruedUsdG, creatorFeeClaimedUsdG, unclaimedCreatorFeesUsdG,
       buybackAvailableUsdG, buybackCommittedUsdG, buybackSpentUsdG, operationsRetainedUsdG,
+      operationsPayoutsReservedUsdG, operationsPayoutsPaidUsdG,
       ledger, activeReservationTotalUsdG, consumedReservationTotalUsdG,
       expiredActiveReservations, quoteReservationStateMismatches,
       settlementRecordMismatches, referralRewardLedgerMismatches, referralWithdrawalLedgerMismatches,

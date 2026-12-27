@@ -5,6 +5,7 @@ import { issuePersistentQuote } from "./quote-issuer.js";
 import { advanceQueueEntryToAnalysis, cancelQueueEntry, enqueueQueueEntry, startNextQueueEntry } from "./queue-service.js";
 import { readTreasuryReconciliation } from "./treasury-audit.js";
 import { releaseExpiredQuoteReservation, releaseExpiredQuoteReservations } from "./quote-expiry-worker.js";
+import { createTreasuryMaintenanceHandler } from "./treasury-maintenance-api.js";
 
 const pool = new Pool({
   host: process.env.PGHOST ?? "localhost",
@@ -364,13 +365,15 @@ test("expiry worker releases expired USDG reservations once and reopens the queu
 });
 
 test("read-only treasury audit reconciles verified fee receipts, ledger and balances", async () => {
-  await pool.query(`TRUNCATE abc_private.settlements, abc_private.treasury_ledger,
-    abc_private.creator_fee_claim_receipts, abc_private.quote_reservations, abc_private.quotes,
+  await pool.query(`TRUNCATE abc_private.settlements, abc_private.settlement_intents,
+    abc_private.referral_withdrawals, abc_private.referral_ledger, abc_private.referral_rewards,
+    abc_private.treasury_ledger, abc_private.creator_fee_claim_receipts,
+    abc_private.quote_reservations, abc_private.quotes,
     abc_private.creator_fee_receipts, abc_private.queue_entries,
     abc_private.traders RESTART IDENTITY CASCADE`);
   await pool.query(`UPDATE abc_private.treasury_state
-    SET creator_fees_received_usdg = 270, buyback_available_usdg = 216,
-        buyback_committed_usdg = 0, buyback_spent_usdg = 0, operations_retained_usdg = 54
+    SET creator_fees_received_usdg = 270000000, buyback_available_usdg = 216000000,
+        buyback_committed_usdg = 0, buyback_spent_usdg = 0, operations_retained_usdg = 44000000
     WHERE singleton = true`);
 
   const receipt = await pool.query<{ id: string }>(
@@ -379,7 +382,7 @@ test("read-only treasury audit reconciles verified fee receipts, ledger and bala
         total_fee_bps, pons_protocol_fee_bps, gross_trade_usdg_atomic, amount_usdg_atomic, eligible_abc_trade,
         finalized, block_number)
      VALUES ('4663', '0xabc-treasury-audit-fixture', 0, '0x7d2fdbd9d99287c866f97fa161469ce828f52dfa',
-             270, 300, 30, 10000, 270, true, true, 12345)
+             270, 300, 30, 10000000000, 270000000, true, true, 12345)
      RETURNING id`,
   );
   await pool.query(
@@ -388,12 +391,12 @@ test("read-only treasury audit reconciles verified fee receipts, ledger and bala
         total_fee_bps, pons_protocol_fee_bps, gross_trade_usdg_atomic, amount_usdg_atomic, eligible_abc_trade,
         finalized, block_number)
      VALUES ('4663', '0xabc-treasury-audit-fixture-2', 1, '0x7d2fdbd9d99287c866f97fa161469ce828f52dfa',
-             270, 300, 30, 1111, 30, true, true, 12346)`,
+             270, 300, 30, 1111111111, 30000000, true, true, 12346)`,
   );
   await pool.query(
     `INSERT INTO abc_private.creator_fee_claim_receipts
        (chain_id, transaction_hash, log_index, recipient_wallet, amount_usdg_atomic, block_number, finalized)
-     VALUES ('4663', '0x${"a".repeat(64)}', 2, '0x7d2fdbd9d99287c866f97fa161469ce828f52dfa', 270, 12347, true)`,
+     VALUES ('4663', '0x${"a".repeat(64)}', 2, '0x7d2fdbd9d99287c866f97fa161469ce828f52dfa', 270000000, 12347, true)`,
   );
   await pool.query(
     `WITH journal AS (SELECT gen_random_uuid() AS id)
@@ -402,27 +405,64 @@ test("read-only treasury audit reconciles verified fee receipts, ledger and bala
      SELECT journal.id, entry.account, entry.delta, 'CREATOR_FEE_RECEIPT', $1, entry.key
        FROM journal
        CROSS JOIN (VALUES
-         ('CREATOR_FEES_RECEIVED'::text, 270::numeric, 'audit-receipt:creator-fees'),
-         ('BUYBACK_AVAILABLE'::text, 216::numeric, 'audit-receipt:buyback-available'),
-         ('OPERATIONS_RETAINED'::text, 54::numeric, 'audit-receipt:operations-retained')
+         ('CREATOR_FEES_RECEIVED'::text, 270000000::numeric, 'audit-receipt:creator-fees'),
+         ('BUYBACK_AVAILABLE'::text, 216000000::numeric, 'audit-receipt:buyback-available'),
+         ('OPERATIONS_RETAINED'::text, 54000000::numeric, 'audit-receipt:operations-retained')
        ) AS entry(account, delta, key)`,
     [receipt.rows[0]!.id],
   );
 
+  const referrer = await pool.query<{ id: string }>(
+    "INSERT INTO abc_private.traders(wallet_address) VALUES ($1) RETURNING id",
+    ["0x00000000000000000000000000000000000000ad"],
+  );
+  const withdrawal = await pool.query<{ id: string }>(
+    `INSERT INTO abc_private.referral_withdrawals
+       (referrer_trader_id,amount_usdg_atomic,status,idempotency_key,reserved_at)
+     VALUES ($1,10000000,'RESERVED_FOR_MANUAL_PAYOUT','audit-withdrawal',clock_timestamp())
+     RETURNING id`,
+    [referrer.rows[0]!.id],
+  );
+  const withdrawalId = withdrawal.rows[0]!.id;
+  await pool.query(
+    `INSERT INTO abc_private.referral_ledger
+       (referrer_trader_id,event_type,delta_usdg_atomic,withdrawal_id,idempotency_key)
+     VALUES ($1,'WITHDRAWAL_RESERVATION',-10000000,$2,$3)`,
+    [referrer.rows[0]!.id, withdrawalId, "referral-withdrawal-reserve:" + withdrawalId],
+  );
+  await pool.query(
+    `INSERT INTO abc_private.treasury_ledger
+       (journal_id,account,delta_usdg_atomic,event_type,reference_id,idempotency_key)
+     VALUES ($1,'OPERATIONS_RETAINED',-10000000,'RESERVE_ALLOCATION',$1,$2)`,
+    [withdrawalId, "referral-operations-reserve:" + withdrawalId],
+  );
+
   const valid = await readTreasuryReconciliation(pool);
   assert.equal(valid.reconciled, true);
-  assert.equal(valid.creatorFeesReceivedUsdG, 270n);
-  assert.equal(valid.creatorFeeAccruedUsdG, 300n);
-  assert.equal(valid.creatorFeeClaimedUsdG, 270n);
-  assert.equal(valid.unclaimedCreatorFeesUsdG, 30n,
+  assert.equal(valid.creatorFeesReceivedUsdG, 270000000n);
+  assert.equal(valid.creatorFeeAccruedUsdG, 300000000n);
+  assert.equal(valid.creatorFeeClaimedUsdG, 270000000n);
+  assert.equal(valid.unclaimedCreatorFeesUsdG, 30000000n,
     "accrued but unclaimed fees are not treated as cash received");
-  assert.equal(valid.buybackAvailableUsdG, 216n);
-  assert.equal(valid.operationsRetainedUsdG, 54n);
+  assert.equal(valid.buybackAvailableUsdG, 216000000n);
+  assert.equal(valid.operationsRetainedUsdG, 44000000n);
+  assert.equal(valid.operationsPayoutsReservedUsdG, 10000000n);
+  assert.equal(valid.operationsPayoutsPaidUsdG, 0n);
   assert.equal(valid.checks.operationsRetainedMatchesLedger, true);
   assert.equal(valid.checks.creatorFeesMatchClaimReceipts, true);
   assert.equal(valid.checks.accruedFeesCoverClaims, true);
   assert.equal(valid.checks.inflowsMatchTreasuryBuckets, true);
   assert.equal(valid.checks.availableMatchesLedger, true);
+  assert.equal(valid.referralWithdrawalLedgerMismatches, 0);
+
+  const maintenance = createTreasuryMaintenanceHandler(pool, "audit-cron-secret");
+  const unauthorized = await maintenance(new Request("https://abc.test/api/cron/treasury-maintenance"));
+  assert.equal(unauthorized.status, 401);
+  const authorized = await maintenance(new Request("https://abc.test/api/cron/treasury-maintenance", {
+    headers: { authorization: "Bearer audit-cron-secret" },
+  }));
+  assert.equal(authorized.status, 200);
+  assert.equal((await authorized.json() as { status: string }).status, "RECONCILED");
 
   await pool.query(
     "UPDATE abc_private.treasury_state SET buyback_available_usdg = buyback_available_usdg + 1 WHERE singleton = true",
