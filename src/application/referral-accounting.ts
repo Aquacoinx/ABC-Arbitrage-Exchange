@@ -176,6 +176,12 @@ export async function requestReferralWithdrawal(
          VALUES ($1,'WITHDRAWAL_RESERVATION',$2,$3,$4)`,
         [referrerTraderId, (-amount).toString(), withdrawalId, "referral-withdrawal-reserve:" + withdrawalId],
       );
+      await client.query(
+        `INSERT INTO abc_private.treasury_ledger
+           (journal_id,account,delta_usdg_atomic,event_type,reference_id,idempotency_key)
+         VALUES ($1,'OPERATIONS_RETAINED',$2,'RESERVE_ALLOCATION',$1,$3)`,
+        [withdrawalId, (-amount).toString(), "referral-operations-reserve:" + withdrawalId],
+      );
     }
     await client.query("COMMIT"); open = false;
     return { withdrawalId, amountUsdGAtomic: amount, status };
@@ -230,6 +236,12 @@ export async function reservePendingReferralWithdrawal(
          (referrer_trader_id,event_type,delta_usdg_atomic,withdrawal_id,idempotency_key)
        VALUES ($1,'WITHDRAWAL_RESERVATION',$2,$3,$4)`,
       [row.referrer_trader_id, (-amount).toString(), withdrawalId, "referral-withdrawal-reserve:" + withdrawalId],
+    );
+    await client.query(
+      `INSERT INTO abc_private.treasury_ledger
+         (journal_id,account,delta_usdg_atomic,event_type,reference_id,idempotency_key)
+       VALUES ($1,'OPERATIONS_RETAINED',$2,'RESERVE_ALLOCATION',$1,$3)`,
+      [withdrawalId, (-amount).toString(), "referral-operations-reserve:" + withdrawalId],
     );
     await client.query("COMMIT"); open = false; return "RESERVED_FOR_MANUAL_PAYOUT";
   } catch (error) {
