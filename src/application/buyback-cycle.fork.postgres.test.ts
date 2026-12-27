@@ -42,6 +42,14 @@ const rpc: RpcTransport = async (method, params) => {
 test("pinned Robinhood mainnet fork: live quote, net-profit and treasury reserve gates run without broadcasting", {
   skip: !forkUrl,
 }, async () => {
+  // The fork is pinned to a real mainnet state snapshot. Mine one empty
+  // local block at wall-clock time so the provider's freshness/expiry checks
+  // test the quote lifecycle rather than the age of the historical fork block.
+  const latestForkBlock = await rpc("eth_getBlockByNumber", ["latest", false]) as { timestamp: string };
+  const latestForkTimestamp = Number(BigInt(latestForkBlock.timestamp));
+  const localQuoteTimestamp = Math.max(Math.floor(Date.now() / 1000), latestForkTimestamp + 1);
+  await rpc("evm_setNextBlockTimestamp", [localQuoteTimestamp]);
+  await rpc("evm_mine", []);
   const provider = createPonsV4ReadOnlyProvider(rpc);
   const configuration = {
     chainId: market.chainId,
