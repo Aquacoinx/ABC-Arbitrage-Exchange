@@ -143,7 +143,7 @@ test("cron scanner requires the configured bearer secret and accepts its exact t
     method: "GET", headers: { authorization: "Bearer cron-secret", "x-request-id": "audit-scan-1" },
   }));
   assert.equal(accepted.status, 200);
-  const body = await accepted.json() as { status: string; insertedReceipts: number };
+  const body = await accepted.json() as { status: string; discoveredClaims: number; reconciledClaims: unknown[] };
   assert.equal(body.status, "SCANNED_AND_CLAIMS_RECONCILED");
   assert.equal(body.discoveredClaims, 1);
   assert.equal(body.reconciledClaims.length, 1);
