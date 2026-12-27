@@ -6,6 +6,7 @@ import {
   confirmReferralPayout,
   requestReferralWithdrawal,
   reservePendingReferralWithdrawal,
+  retryUnaccruedReferralRewards,
 } from "./referral-accounting.js";
 
 const pool = new Pool({
@@ -99,13 +100,20 @@ test("referral accrual is idempotent and withdrawals wait for operations funds a
   const finalReward = await accrueReferralReward(pool, finalCycle);
   assert.equal(finalReward.rewardUsdGAtomic, 500000n);
 
+  // A finalized profitable settlement whose inline accrual failed is recovered
+  // by the scheduled worker without a participant retry.
+  await createSettlement("104000000", "0x" + "b".repeat(64));
+  const retried = await retryUnaccruedReferralRewards(pool, 100);
+  assert.equal(retried.accrued, 1);
+  assert.equal(retried.failed, 0);
+
   const belowMinimum = await pool.query<{ balance: string }>(
     "SELECT sum(delta_usdg_atomic)::text AS balance FROM abc_private.referral_ledger WHERE referrer_trader_id=$1",
     [referrer.rows[0]!.id],
   );
-  assert.equal(BigInt(belowMinimum.rows[0]!.balance), 10300000n);
+  assert.equal(BigInt(belowMinimum.rows[0]!.balance), 10700000n);
   const request = await requestReferralWithdrawal(pool, referrer.rows[0]!.id, "referral-test-withdrawal");
-  assert.equal(request.amountUsdGAtomic, 10300000n);
+  assert.equal(request.amountUsdGAtomic, 10700000n);
   assert.equal(request.status, "PENDING_FUNDS");
 
   await pool.query("UPDATE abc_private.treasury_state SET operations_retained_usdg=20000000 WHERE singleton=true");
@@ -113,8 +121,18 @@ test("referral accrual is idempotent and withdrawals wait for operations funds a
   const ops = await pool.query<{ amount: string; buyback: string }>(
     "SELECT operations_retained_usdg::text AS amount,buyback_available_usdg::text AS buyback FROM abc_private.treasury_state WHERE singleton=true",
   );
-  assert.equal(BigInt(ops.rows[0]!.amount), 9700000n);
+  assert.equal(BigInt(ops.rows[0]!.amount), 9300000n);
   assert.equal(BigInt(ops.rows[0]!.buyback), 1000000000n); // referral never touches buyback reserves.
+  const treasuryDebit = await pool.query<{ delta: string; event_type: string; account: string }>(
+    `SELECT delta_usdg_atomic::text AS delta,event_type,account
+       FROM abc_private.treasury_ledger
+      WHERE idempotency_key=$1`,
+    ["referral-operations-reserve:" + request.withdrawalId],
+  );
+  assert.equal(treasuryDebit.rows.length, 1);
+  assert.equal(BigInt(treasuryDebit.rows[0]!.delta), -10700000n);
+  assert.equal(treasuryDebit.rows[0]!.account, "OPERATIONS_RETAINED");
+  assert.equal(treasuryDebit.rows[0]!.event_type, "RESERVE_ALLOCATION");
 
   await confirmReferralPayout(pool, request.withdrawalId, "0x" + "c".repeat(64), true);
   await assert.rejects(
