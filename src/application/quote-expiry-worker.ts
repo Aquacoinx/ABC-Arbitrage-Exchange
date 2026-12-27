@@ -123,7 +123,7 @@ export async function releaseExpiredQuoteReservations(
          FROM abc_private.quotes q
          JOIN abc_private.quote_reservations qr ON qr.quote_id = q.id
         WHERE q.status = 'ISSUED' AND qr.status = 'ACTIVE'
-          AND q.expires_at <= clock_timestamp()
+          AND q.expires_at <= clock_timestamp() - interval '10 minutes'
         ORDER BY q.expires_at, q.id
         LIMIT $1`,
       [batchSize],
