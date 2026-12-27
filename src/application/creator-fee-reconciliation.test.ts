@@ -48,6 +48,8 @@ function fixtures(options: { wrongCurrency?: boolean } = {}) {
             state.auditEvents.push(values); rowCount = 1;
           } else if (sql.includes("SELECT last_scanned_block")) {
             rows = [{ last_scanned_block: state.lastScanned }]; rowCount = 1;
+          } else if (sql.includes("max(block_number)") && sql.includes("creator_fee_claim_receipts")) {
+            rows = [{ block_number: null }]; rowCount = 1;
           } else if (sql.startsWith("INSERT INTO abc_private.creator_fee_receipts")) {
             state.insertedFee = values; rows = [{ id: "00000000-0000-4000-8000-000000000001" }]; rowCount = 1;
           } else if (sql.startsWith("UPDATE abc_private.creator_fee_scan_state")) {
@@ -87,7 +89,10 @@ function fixtures(options: { wrongCurrency?: boolean } = {}) {
       if (hash === FEE_TX) return feeReceipt;
       if (hash === CLAIM_TX) return claimReceipt;
     }
-    if (method === "eth_getLogs") return [feeLog];
+    if (method === "eth_getLogs") {
+      const filter = params[0] as { topics?: string[] };
+      return filter.topics?.[0] === TRANSFER ? [claimLog] : [feeLog];
+    }
     if (method === "eth_call") {
       const blockTag = params[1] as string;
       if (blockTag === "0x11") return "0x" + word(2_700_000n);
@@ -139,8 +144,9 @@ test("cron scanner requires the configured bearer secret and accepts its exact t
   }));
   assert.equal(accepted.status, 200);
   const body = await accepted.json() as { status: string; insertedReceipts: number };
-  assert.equal(body.status, "SCANNED");
-  assert.equal(body.insertedReceipts, 1);
+  assert.equal(body.status, "SCANNED_AND_CLAIMS_RECONCILED");
+  assert.equal(body.discoveredClaims, 1);
+  assert.equal(body.reconciledClaims.length, 1);
   assert.deepEqual(f.state.auditEvents.map((event) => [event[0], event[1], event[3]]), [
     ["CREATOR_FEE_SCAN", "CRON", "REQUESTED"],
     ["CREATOR_FEE_SCAN", "CRON", "SUCCEEDED"],
