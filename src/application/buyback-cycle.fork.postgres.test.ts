@@ -17,12 +17,16 @@ const pool = new Pool({
 const forkUrl = process.env.ABC_FORK_RPC_URL ?? "";
 const participant = "0x00000000000000000000000000000000000000ab";
 let rpcId = 0;
+let broadcastCalls = 0;
 const broadcastMethods = new Set([
   "eth_sendTransaction", "eth_sendRawTransaction", "personal_sendTransaction",
   "wallet_sendTransaction", "eth_signTransaction",
 ]);
 const rpc: RpcTransport = async (method, params) => {
-  if (broadcastMethods.has(method)) throw new Error("Broadcast methods are forbidden in the mainnet-fork test");
+  if (broadcastMethods.has(method)) {
+    broadcastCalls++;
+    throw new Error("Broadcast methods are forbidden in the mainnet-fork test");
+  }
   const response = await fetch(forkUrl, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -87,7 +91,7 @@ test("pinned Robinhood mainnet fork: live quote, net-profit and treasury reserve
     "hook fees, slippage and execution costs must be included before the net-return gate");
 
   await pool.query(`TRUNCATE abc_private.settlements, abc_private.treasury_ledger,
-    abc_private.quote_reservations, abc_private.quotes,
+    abc_private.creator_fee_claim_receipts, abc_private.quote_reservations, abc_private.quotes,
     abc_private.creator_fee_receipts, abc_private.queue_entries,
     abc_private.traders RESTART IDENTITY CASCADE`);
   const trader = await pool.query<{ id: string }>(
@@ -175,7 +179,7 @@ test("pinned Robinhood mainnet fork: live quote, net-profit and treasury reserve
   assert.deepEqual(committed.rows[0], {
     available: "0", committed: buybackAmount.toString(), active_reservations: "1",
   });
-  assert.equal([...broadcastMethods].length, 5);
+  assert.equal(broadcastCalls, 0, "the quote and reserve lifecycle must never broadcast a swap or transfer");
 });
 
 test.after(async () => {

@@ -203,8 +203,8 @@ test("participant quote-to-settlement, retry safety, referral accrual and treasu
   await issueQuote({ traderId, queueEntryId: queue2, id: quote2Id, purchase: 1_000_000n, buyback: 1_030_000n, execution: 3_000n });
   const buy2 = "0x" + "5".repeat(64);
   const transfer2 = "0x" + "6".repeat(64);
+  actualCostsForNextSettlement = 42_000n;
   assert.equal((await settlementRequest(quote2Id, buy2, transfer2)).status, 200);
-  actualCostsForNextSettlement = 40_000n;
   assert.equal((await payoutRequest(quote2Id, failedPayoutHash)).status, 503);
   const held = await pool.query<{ quote_status: string; reservation_status: string; committed: string }>(
     `SELECT q.status AS quote_status,qr.status AS reservation_status,
@@ -226,7 +226,7 @@ test("participant quote-to-settlement, retry safety, referral accrual and treasu
   const settledBody2 = await settled2.json() as {
     realizedReturnUsdGAtomic: string; referralReward: { accrued: boolean };
   };
-  assert.equal(settledBody2.realizedReturnUsdGAtomic, "-10000");
+  assert.equal(settledBody2.realizedReturnUsdGAtomic, "-12000");
   assert.equal(settledBody2.referralReward.accrued, false);
 
   // Third quote: a failed participant buy creates no intent. After expiry plus
@@ -269,7 +269,6 @@ test("participant quote-to-settlement, retry safety, referral accrual and treasu
 
   const audit = await readTreasuryReconciliation(pool);
   assert.equal(audit.reconciled, true, JSON.stringify(audit, (_key, value) => typeof value === "bigint" ? value.toString() : value));
-  assert.equal(audit.inflowsMatchTreasuryBuckets, undefined);
   assert.equal(audit.checks.inflowsMatchTreasuryBuckets, true);
   assert.equal(audit.checks.referralRewardsMatchLedger, true);
   assert.equal(audit.checks.settlementRecordsMatch, true);

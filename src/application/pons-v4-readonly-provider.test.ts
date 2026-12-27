@@ -38,6 +38,7 @@ test("encodes exact-input v4 quotes against the configured sorted pool key and h
 
 function fixture(overrides: Record<string, unknown> = {}) {
   const calls: { method: string; params: unknown[] }[] = [];
+  const quoteOutputBps = BigInt(String(overrides.quoteOutputBps ?? "9700"));
   const rpc: RpcTransport = async (method, params) => {
     calls.push({ method, params });
     if (method === "eth_chainId") return "0x1237";
@@ -58,7 +59,7 @@ function fixture(overrides: Record<string, unknown> = {}) {
       if (to === market.hookAddress && arg.data.startsWith("0xad091230")) return hookConfig;
       if (to === market.quoterAddress) {
         const amount = BigInt("0x" + arg.data.slice(74 + 6 * 64, 74 + 7 * 64));
-        return "0x" + word(amount) + word(100_000n);
+        return "0x" + word(amount * quoteOutputBps / 10_000n) + word(100_000n);
       }
       if (to === market.quoteAssetAddress && arg.data.startsWith("0x70a08231")) return "0x" + word(100_000_000n);
       if (to === market.ethUsdFeedAddress.toLowerCase() && arg.data === "0x7284e416") return abiString("ETH / USD");
@@ -86,8 +87,12 @@ test("reads live decimals, pool state, Pons fee policy, caller-specific quotes a
     tokenDecimals: 18,
     quoteAssetDecimals: 6,
   }, 1_000_000n, "0x00000000000000000000000000000000000000ab");
-  assert.equal(evidence.expectedAbcOutputAtomic, 1_000_000n);
-  assert.equal(evidence.expectedUsdGReturnAtomic, 1_000_000n);
+  assert.equal(evidence.expectedAbcOutputAtomic, 970_000n);
+  assert.equal(evidence.expectedUsdGReturnAtomic, 940_900n);
+  assert.equal(evidence.minimumAbcOutputAtomic, 960_300n);
+  assert.equal(evidence.minimumUsdGReturnAtomic, 922_176n);
+  assert.equal(evidence.priceImpactBps, 0n,
+    "the configured 300 bps hook fee is excluded from the separate price-impact measurement");
   assert.equal(evidence.availableDepthUsdGAtomic, 2_000_000n);
   assert.equal(evidence.treasuryBalanceUsdGAtomic, 100_000_000n);
   assert.equal(evidence.executionCostsUsdGAtomic, 16_395n);
@@ -124,4 +129,22 @@ test("rejects wrong chain, mismatched decimals and changed Pons fee configuratio
     return rpc(method, params);
   };
   await assert.rejects(readAbcPoolSnapshot(changedFee), /approved ABC 270\/30 bps split/);
+});
+
+test("measures residual price impact after removing the hook fee, not the fee itself", async () => {
+  const { rpc } = fixture({ quoteOutputBps: "9603" });
+  const provider = createPonsV4ReadOnlyProvider(rpc);
+  const evidence = await provider.readCycleEvidence({
+    chainId: 4663,
+    protocolVersion: "UNISWAP_V4_PONS_HOOK",
+    poolType: "UNISWAP_V4_SINGLETON",
+    tokenAddress: market.tokenAddress,
+    poolAddress: market.poolManagerAddress,
+    poolId: market.poolId,
+    hookAddress: market.hookAddress,
+    quoteAssetAddress: market.quoteAssetAddress,
+    tokenDecimals: 18,
+    quoteAssetDecimals: 6,
+  }, 1_000_000n, "0x00000000000000000000000000000000000000ab");
+  assert.equal(evidence.priceImpactBps, 100n);
 });

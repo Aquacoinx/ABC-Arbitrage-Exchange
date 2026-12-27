@@ -258,16 +258,24 @@ export function createPonsV4ReadOnlyProvider(rpc: RpcTransport): TrustedCycleQuo
       const sqrtPriceSquared = snapshot.sqrtPriceX96 * snapshot.sqrtPriceX96;
       const q192 = 1n << 192n;
       const probeOutputAbc = parseWord(probe, 0);
-      const spotProbeAbc = probeAmount * q192 / sqrtPriceSquared;
+      // The Quoter output already includes the reviewed 270/30 bps hook fee.
+      // Normalize spot inputs by that fee before measuring price impact so the
+      // 3% fee is not incorrectly counted again as slippage.
+      const totalHookFeeBps = BigInt(snapshot.hookFeeConfiguration.creatorFeeBps + snapshot.hookFeeConfiguration.protocolFeeBps);
+      if (totalHookFeeBps < 0n || totalHookFeeBps >= 10_000n) throw new Error("Invalid live hook fee for price-impact normalization");
+      const netProbeInput = probeAmount * (10_000n - totalHookFeeBps) / 10_000n;
+      const spotProbeAbc = netProbeInput * q192 / sqrtPriceSquared;
       const probeDifference = spotProbeAbc > probeOutputAbc ? spotProbeAbc - probeOutputAbc : probeOutputAbc - spotProbeAbc;
       const probeImpactBps = probeDifference * 10_000n / (spotProbeAbc > 0n ? spotProbeAbc : 1n);
       if (probeImpactBps > BigInt(market.expectedMaxInternalPriceImpactBps)) {
         throw new Error("2x executable depth exceeds the reviewed price-impact limit");
       }
-      const spotAbc = inputUsdGAtomic * q192 / sqrtPriceSquared;
+      const netBuyInput = inputUsdGAtomic * (10_000n - totalHookFeeBps) / 10_000n;
+      const spotAbc = netBuyInput * q192 / sqrtPriceSquared;
       const buyDifference = spotAbc > expectedAbc ? spotAbc - expectedAbc : expectedAbc - spotAbc;
       const buyImpact = buyDifference * 10_000n / (spotAbc > 0n ? spotAbc : 1n);
-      const spotSell = expectedAbc * sqrtPriceSquared / q192;
+      const spotSellGross = expectedAbc * sqrtPriceSquared / q192;
+      const spotSell = spotSellGross * (10_000n - totalHookFeeBps) / 10_000n;
       const sellDifference = spotSell > expectedUsdG ? spotSell - expectedUsdG : expectedUsdG - spotSell;
       const sellImpact = sellDifference * 10_000n / (spotSell > 0n ? spotSell : 1n);
       const impact = buyImpact > sellImpact ? buyImpact : sellImpact;
