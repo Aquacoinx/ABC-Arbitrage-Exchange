@@ -56,7 +56,7 @@ jobs:
           MAINNET_RPC="https://rpc.mainnet.chain.robinhood.com"
           FORK_BLOCK="$(cast block-number --rpc-url "$MAINNET_RPC")"
           echo "ABC_FORK_BLOCK_NUMBER=$FORK_BLOCK" >> "$GITHUB_ENV"
-          anvil --fork-url "$MAINNET_RPC" --fork-block-number "$FORK_BLOCK" --chain-id 4663 --block-time 1 --host 127.0.0.1 --port 8545 --silent > /tmp/abc-anvil.log 2>&1 &
+          anvil --fork-url "$MAINNET_RPC" --fork-block-number "$FORK_BLOCK" --chain-id 4663 --host 127.0.0.1 --port 8545 --silent > /tmp/abc-anvil.log 2>&1 &
           for attempt in $(seq 1 60); do
             if cast chain-id --rpc-url http://127.0.0.1:8545 >/dev/null 2>&1; then break; fi
             sleep 1

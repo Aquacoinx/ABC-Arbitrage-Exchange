@@ -47,7 +47,12 @@ test("pinned Robinhood mainnet fork: live quote, net-profit and treasury reserve
   // test the quote lifecycle rather than the age of the historical fork block.
   const latestForkBlock = await rpc("eth_getBlockByNumber", ["latest", false]) as { timestamp: string };
   const latestForkTimestamp = Number(BigInt(latestForkBlock.timestamp));
-  const localQuoteTimestamp = Math.max(Math.floor(Date.now() / 1000), latestForkTimestamp + 1);
+  let localQuoteTimestamp = Math.floor(Date.now() / 1000);
+  if (localQuoteTimestamp <= latestForkTimestamp) {
+    await new Promise(resolve => setTimeout(resolve, (latestForkTimestamp + 1 - localQuoteTimestamp) * 1000 + 25));
+    localQuoteTimestamp = Math.floor(Date.now() / 1000);
+  }
+  assert.ok(localQuoteTimestamp > latestForkTimestamp);
   await rpc("evm_setNextBlockTimestamp", [localQuoteTimestamp]);
   await rpc("evm_mine", []);
   const provider = createPonsV4ReadOnlyProvider(rpc);
