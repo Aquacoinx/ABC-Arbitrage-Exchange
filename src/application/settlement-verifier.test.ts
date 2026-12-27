@@ -30,6 +30,7 @@ const round = (answer: bigint, timestamp: bigint) => "0x" + [
 function fixture(overrides: {
   finalized?: number; buyTimestamp?: bigint; transferTo?: string; payoutFrom?: string;
   transferBlock?: number; payoutBlock?: number; buyIndex?: number; transferIndex?: number; payoutIndex?: number;
+  chainId?: string;
 } = {}) {
   const buyHash = "0x" + "11".repeat(32), transferHash = "0x" + "22".repeat(32), payoutHash = "0x" + "33".repeat(32);
   const buyTimestamp = overrides.buyTimestamp ?? baseTime + 5n;
@@ -64,6 +65,7 @@ function fixture(overrides: {
     ["0x12", { number: "0x12", timestamp: "0x" + payoutTimestamp.toString(16) }],
   ]);
   const rpc: RpcTransport = async (method, params) => {
+    if (method === "eth_chainId") return overrides.chainId ?? "0x1237";
     if (method === "eth_getBlockByNumber") {
       const tag = params[0] as string;
       if (tag === "finalized") {
@@ -182,4 +184,17 @@ test("rejects non-final transactions, wrong ABC recipient and wrong payout sende
     participantTransferTxHash: wrongPayer.transferHash,
     buybackAmountUsdGAtomic: 102n, payoutTxHash: wrongPayer.payoutHash,
   }), /central treasury wallet/);
+});
+
+test("rejects settlement receipts served by a different EVM chain", async () => {
+  const wrongChain = fixture({ chainId: "0x1" });
+  await assert.rejects(createSettlementVerifier(wrongChain.rpc).verifyParticipantLegs({
+    participantWallet: participant,
+    quoteIssuedAtMs: Number(baseTime) * 1000,
+    quoteExpiresAtMs: Number(baseTime + 20n) * 1000,
+    quotePurchaseCostUsdGAtomic: 100n,
+    quoteAbcQuantityAtomic: 100n,
+    buyTxHash: wrongChain.buyHash,
+    transferTxHash: wrongChain.transferHash,
+  }), /wrong chain.*Robinhood Chain 4663/i);
 });

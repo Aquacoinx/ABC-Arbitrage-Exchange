@@ -143,6 +143,8 @@ export function createSettlementVerifier(rpc: RpcTransport) {
     return BigInt(block.number);
   }
   async function readFinalReceipt(txHash: string): Promise<{ receipt: TxReceipt; block: RpcBlock; transaction: unknown; gasWei: bigint; gasUsdG: bigint }> {
+    const chainId = BigInt(String(await rpc("eth_chainId", [])));
+    if (chainId !== BigInt(market.chainId)) throw new Error("Settlement RPC is connected to the wrong chain; Robinhood Chain 4663 is required");
     if (!validTxHash(txHash)) throw new Error("A valid transaction hash is required");
     const receipt = asReceipt(await rpc("eth_getTransactionReceipt", [txHash]), txHash);
     const blockNumber = BigInt(receipt.blockNumber);

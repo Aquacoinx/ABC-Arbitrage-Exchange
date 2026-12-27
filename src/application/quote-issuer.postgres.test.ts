@@ -325,12 +325,19 @@ test("expiry worker releases expired USDG reservations once and reopens the queu
         buyback_amount_usdg_atomic, abc_quantity_atomic, execution_costs_usdg_atomic,
         net_return_usdg_atomic, net_return_bps, issued_at, expires_at, analysis_evidence)
      VALUES ($1, $2, $3, 'ISSUED', 40, 50, 100, 0, 10, 2500,
-             clock_timestamp() - interval '10 minutes',
+             clock_timestamp() - interval '20 minutes',
              clock_timestamp() - interval '5 minutes', '{"source":"expiry-worker-ci"}'::jsonb)`,
     [quoteId, queue.rows[0]!.id, traderId],
   );
   await pool.query(
     "INSERT INTO abc_private.quote_reservations(quote_id, amount_usdg_atomic) VALUES ($1, 50)",
+    [quoteId],
+  );
+  const withinFinalityGrace = await releaseExpiredQuoteReservations(pool, 10);
+  assert.deepEqual(withinFinalityGrace, { scanned: 0, released: [] },
+    "an expired quote remains reserved during the ten-minute finality grace");
+  await pool.query(
+    "UPDATE abc_private.quotes SET expires_at = clock_timestamp() - interval '15 minutes' WHERE id = $1",
     [quoteId],
   );
   const batch = await releaseExpiredQuoteReservations(pool, 10);
@@ -358,7 +365,7 @@ test("expiry worker releases expired USDG reservations once and reopens the queu
 
 test("read-only treasury audit reconciles verified fee receipts, ledger and balances", async () => {
   await pool.query(`TRUNCATE abc_private.settlements, abc_private.treasury_ledger,
-    abc_private.quote_reservations, abc_private.quotes,
+    abc_private.creator_fee_claim_receipts, abc_private.quote_reservations, abc_private.quotes,
     abc_private.creator_fee_receipts, abc_private.queue_entries,
     abc_private.traders RESTART IDENTITY CASCADE`);
   await pool.query(`UPDATE abc_private.treasury_state
@@ -371,9 +378,22 @@ test("read-only treasury audit reconciles verified fee receipts, ledger and bala
        (chain_id, transaction_hash, log_index, recipient_wallet, fee_bps,
         total_fee_bps, pons_protocol_fee_bps, gross_trade_usdg_atomic, amount_usdg_atomic, eligible_abc_trade,
         finalized, block_number)
-     VALUES ('4663', '0xabc-treasury-audit-fixture', 0, '0xabcprojectwallet',
+     VALUES ('4663', '0xabc-treasury-audit-fixture', 0, '0x7d2fdbd9d99287c866f97fa161469ce828f52dfa',
              270, 300, 30, 10000, 270, true, true, 12345)
      RETURNING id`,
+  );
+  await pool.query(
+    `INSERT INTO abc_private.creator_fee_receipts
+       (chain_id, transaction_hash, log_index, recipient_wallet, fee_bps,
+        total_fee_bps, pons_protocol_fee_bps, gross_trade_usdg_atomic, amount_usdg_atomic, eligible_abc_trade,
+        finalized, block_number)
+     VALUES ('4663', '0xabc-treasury-audit-fixture-2', 1, '0x7d2fdbd9d99287c866f97fa161469ce828f52dfa',
+             270, 300, 30, 1111, 30, true, true, 12346)`,
+  );
+  await pool.query(
+    `INSERT INTO abc_private.creator_fee_claim_receipts
+       (chain_id, transaction_hash, log_index, recipient_wallet, amount_usdg_atomic, block_number, finalized)
+     VALUES ('4663', '0x${"a".repeat(64)}', 2, '0x7d2fdbd9d99287c866f97fa161469ce828f52dfa', 270, 12347, true)`,
   );
   await pool.query(
     `WITH journal AS (SELECT gen_random_uuid() AS id)
@@ -392,10 +412,16 @@ test("read-only treasury audit reconciles verified fee receipts, ledger and bala
   const valid = await readTreasuryReconciliation(pool);
   assert.equal(valid.reconciled, true);
   assert.equal(valid.creatorFeesReceivedUsdG, 270n);
+  assert.equal(valid.creatorFeeAccruedUsdG, 300n);
+  assert.equal(valid.creatorFeeClaimedUsdG, 270n);
+  assert.equal(valid.unclaimedCreatorFeesUsdG, 30n,
+    "accrued but unclaimed fees are not treated as cash received");
   assert.equal(valid.buybackAvailableUsdG, 216n);
   assert.equal(valid.operationsRetainedUsdG, 54n);
   assert.equal(valid.checks.operationsRetainedMatchesLedger, true);
-  assert.equal(valid.checks.creatorFeesMatchReceipts, true);
+  assert.equal(valid.checks.creatorFeesMatchClaimReceipts, true);
+  assert.equal(valid.checks.accruedFeesCoverClaims, true);
+  assert.equal(valid.checks.inflowsMatchTreasuryBuckets, true);
   assert.equal(valid.checks.availableMatchesLedger, true);
 
   await pool.query(

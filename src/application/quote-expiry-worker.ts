@@ -46,7 +46,7 @@ export async function releaseExpiredQuoteReservation(pool: SqlPool, quoteId: str
     const selected = await client.query<ExpiredQuoteRow>(
       `SELECT q.id, q.trader_id, q.queue_entry_id, q.status AS quote_status,
               qr.status AS reservation_status, qr.amount_usdg_atomic::text,
-              q.expires_at <= clock_timestamp() AS is_expired
+              q.expires_at <= clock_timestamp() - interval '10 minutes' AS is_expired
          FROM abc_private.quotes q
          JOIN abc_private.quote_reservations qr ON qr.quote_id = q.id
         WHERE q.id = $1 AND q.trader_id = $2
@@ -61,7 +61,7 @@ export async function releaseExpiredQuoteReservation(pool: SqlPool, quoteId: str
 
     const amount = BigInt(row.amount_usdg_atomic);
     const quote = await client.query(
-      "UPDATE abc_private.quotes SET status = 'EXPIRED' WHERE id = $1 AND status = 'ISSUED' AND expires_at <= clock_timestamp() RETURNING id",
+      "UPDATE abc_private.quotes SET status = 'EXPIRED' WHERE id = $1 AND status = 'ISSUED' AND expires_at <= clock_timestamp() - interval '10 minutes' RETURNING id",
       [quoteId],
     );
     const reservation = await client.query(

@@ -11,15 +11,22 @@ interface AuditRow {
   ledger_buyback_committed: string;
   ledger_buyback_spent: string;
   ledger_operations_retained: string;
-  receipt_total: string;
+  accrued_fee_total: string;
+  claimed_fee_total: string;
   active_reservation_total: string;
   consumed_reservation_total: string;
   expired_active_reservations: string;
   quote_reservation_state_mismatches: string;
+  settlement_record_mismatches: string;
+  referral_reward_ledger_mismatches: string;
+  referral_withdrawal_ledger_mismatches: string;
 }
 
 export interface TreasuryReconciliation {
   creatorFeesReceivedUsdG: bigint;
+  creatorFeeAccruedUsdG: bigint;
+  creatorFeeClaimedUsdG: bigint;
+  unclaimedCreatorFeesUsdG: bigint;
   buybackAvailableUsdG: bigint;
   buybackCommittedUsdG: bigint;
   buybackSpentUsdG: bigint;
@@ -31,14 +38,18 @@ export interface TreasuryReconciliation {
     buybackSpentUsdG: bigint;
     operationsRetainedUsdG: bigint;
   };
-  receiptTotalUsdG: bigint;
   activeReservationTotalUsdG: bigint;
   consumedReservationTotalUsdG: bigint;
   expiredActiveReservations: number;
   quoteReservationStateMismatches: number;
+  settlementRecordMismatches: number;
+  referralRewardLedgerMismatches: number;
+  referralWithdrawalLedgerMismatches: number;
   checks: {
     creatorFeesMatchLedger: boolean;
-    creatorFeesMatchReceipts: boolean;
+    creatorFeesMatchClaimReceipts: boolean;
+    accruedFeesCoverClaims: boolean;
+    inflowsMatchTreasuryBuckets: boolean;
     availableMatchesLedger: boolean;
     committedMatchesLedger: boolean;
     committedMatchesActiveReservations: boolean;
@@ -47,13 +58,17 @@ export interface TreasuryReconciliation {
     spentMatchesConsumedReservations: boolean;
     noExpiredActiveReservations: boolean;
     quoteReservationStatesMatch: boolean;
+    settlementRecordsMatch: boolean;
+    referralRewardsMatchLedger: boolean;
+    referralWithdrawalsMatchOperationsLedger: boolean;
   };
   reconciled: boolean;
 }
 
 /**
  * Read-only treasury audit. It never changes balances, reservations, quotes,
- * or ledger entries. A mismatch must be investigated; it is not auto-repaired.
+ * or ledger entries. Accrued creator fees are distinguished from claimed cash:
+ * only finalized fee-escrow claims count as treasury inflows.
  */
 export async function readTreasuryReconciliation(pool: SqlPool): Promise<TreasuryReconciliation> {
   const client = await pool.connect();
@@ -70,18 +85,48 @@ export async function readTreasuryReconciliation(pool: SqlPool): Promise<Treasur
          COALESCE((SELECT sum(delta_usdg_atomic) FROM abc_private.treasury_ledger WHERE account = 'BUYBACK_COMMITTED'), 0)::text AS ledger_buyback_committed,
          COALESCE((SELECT sum(delta_usdg_atomic) FROM abc_private.treasury_ledger WHERE account = 'BUYBACK_SPENT'), 0)::text AS ledger_buyback_spent,
          COALESCE((SELECT sum(delta_usdg_atomic) FROM abc_private.treasury_ledger WHERE account = 'OPERATIONS_RETAINED'), 0)::text AS ledger_operations_retained,
-         COALESCE((SELECT sum(amount_usdg_atomic) FROM abc_private.creator_fee_receipts), 0)::text AS receipt_total,
+         COALESCE((SELECT sum(amount_usdg_atomic) FROM abc_private.creator_fee_receipts WHERE finalized = true), 0)::text AS accrued_fee_total,
+         COALESCE((SELECT sum(amount_usdg_atomic) FROM abc_private.creator_fee_claim_receipts WHERE finalized = true), 0)::text AS claimed_fee_total,
          COALESCE((SELECT sum(amount_usdg_atomic) FROM abc_private.quote_reservations WHERE status = 'ACTIVE'), 0)::text AS active_reservation_total,
          COALESCE((SELECT sum(amount_usdg_atomic) FROM abc_private.quote_reservations WHERE status = 'CONSUMED'), 0)::text AS consumed_reservation_total,
          (SELECT count(*) FROM abc_private.quote_reservations qr
            JOIN abc_private.quotes q ON q.id = qr.quote_id
-          WHERE qr.status = 'ACTIVE' AND q.status = 'ISSUED' AND q.expires_at <= clock_timestamp())::text AS expired_active_reservations,
+          WHERE qr.status = 'ACTIVE' AND q.status = 'ISSUED'
+            AND q.expires_at <= clock_timestamp() - interval '10 minutes')::text AS expired_active_reservations,
          (SELECT count(*) FROM abc_private.quotes q
            LEFT JOIN abc_private.quote_reservations qr ON qr.quote_id = q.id
           WHERE qr.id IS NULL
              OR (q.status IN ('ISSUED', 'ACCEPTED') AND qr.status <> 'ACTIVE')
              OR (q.status IN ('EXPIRED', 'CANCELLED') AND qr.status = 'ACTIVE')
-             OR (q.status = 'SETTLED' AND qr.status <> 'CONSUMED'))::text AS quote_reservation_state_mismatches
+             OR (q.status = 'SETTLED' AND qr.status <> 'CONSUMED'))::text AS quote_reservation_state_mismatches,
+         ((SELECT count(*) FROM abc_private.settlement_intents si
+             LEFT JOIN abc_private.quotes q ON q.id = si.quote_id
+             WHERE q.id IS NULL
+                OR (si.status = 'SETTLED' AND NOT EXISTS
+                    (SELECT 1 FROM abc_private.settlements s WHERE s.settlement_intent_id = si.id))
+                OR (si.status = 'AWAITING_TREASURY_PAYOUT' AND q.status <> 'ACCEPTED'))
+          + (SELECT count(*) FROM abc_private.settlements s
+               LEFT JOIN abc_private.settlement_intents si ON si.id = s.settlement_intent_id
+              WHERE si.id IS NULL))::text AS settlement_record_mismatches,
+         ((SELECT count(*) FROM abc_private.referral_rewards rr
+             WHERE NOT EXISTS (SELECT 1 FROM abc_private.referral_ledger rl
+                                WHERE rl.reward_id = rr.id AND rl.event_type = 'REWARD_ACCRUAL'))
+          + (SELECT count(*) FROM abc_private.referral_ledger rl
+               WHERE rl.event_type = 'REWARD_ACCRUAL'
+                 AND NOT EXISTS (SELECT 1 FROM abc_private.referral_rewards rr WHERE rr.id = rl.reward_id)))::text
+           AS referral_reward_ledger_mismatches,
+         ((SELECT count(*) FROM abc_private.referral_withdrawals w
+             WHERE w.status IN ('RESERVED_FOR_MANUAL_PAYOUT', 'PAID')
+               AND NOT EXISTS (SELECT 1 FROM abc_private.treasury_ledger tl
+                                WHERE tl.idempotency_key = 'referral-operations-reserve:' || w.id::text
+                                  AND tl.account = 'OPERATIONS_RETAINED'
+                                  AND tl.event_type = 'RESERVE_ALLOCATION'
+                                  AND tl.delta_usdg_atomic = -w.amount_usdg_atomic))
+          + (SELECT count(*) FROM abc_private.treasury_ledger tl
+               WHERE tl.idempotency_key LIKE 'referral-operations-reserve:%'
+                 AND NOT EXISTS (SELECT 1 FROM abc_private.referral_withdrawals w
+                                  WHERE tl.idempotency_key = 'referral-operations-reserve:' || w.id::text)))::text
+           AS referral_withdrawal_ledger_mismatches
        FROM abc_private.treasury_state t
        WHERE t.singleton = true`,
     );
@@ -91,6 +136,9 @@ export async function readTreasuryReconciliation(pool: SqlPool): Promise<Treasur
     const amount = (value: string): bigint => BigInt(value);
     const count = (value: string): number => Number(value);
     const creatorFeesReceivedUsdG = amount(row.creator_fees_received_usdg);
+    const creatorFeeAccruedUsdG = amount(row.accrued_fee_total);
+    const creatorFeeClaimedUsdG = amount(row.claimed_fee_total);
+    const unclaimedCreatorFeesUsdG = creatorFeeAccruedUsdG - creatorFeeClaimedUsdG;
     const buybackAvailableUsdG = amount(row.buyback_available_usdg);
     const buybackCommittedUsdG = amount(row.buyback_committed_usdg);
     const buybackSpentUsdG = amount(row.buyback_spent_usdg);
@@ -102,14 +150,19 @@ export async function readTreasuryReconciliation(pool: SqlPool): Promise<Treasur
       buybackSpentUsdG: amount(row.ledger_buyback_spent),
       operationsRetainedUsdG: amount(row.ledger_operations_retained),
     };
-    const receiptTotalUsdG = amount(row.receipt_total);
     const activeReservationTotalUsdG = amount(row.active_reservation_total);
     const consumedReservationTotalUsdG = amount(row.consumed_reservation_total);
     const expiredActiveReservations = count(row.expired_active_reservations);
     const quoteReservationStateMismatches = count(row.quote_reservation_state_mismatches);
+    const settlementRecordMismatches = count(row.settlement_record_mismatches);
+    const referralRewardLedgerMismatches = count(row.referral_reward_ledger_mismatches);
+    const referralWithdrawalLedgerMismatches = count(row.referral_withdrawal_ledger_mismatches);
     const checks = {
       creatorFeesMatchLedger: creatorFeesReceivedUsdG === ledger.creatorFeesReceivedUsdG,
-      creatorFeesMatchReceipts: creatorFeesReceivedUsdG === receiptTotalUsdG,
+      creatorFeesMatchClaimReceipts: creatorFeesReceivedUsdG === creatorFeeClaimedUsdG,
+      accruedFeesCoverClaims: unclaimedCreatorFeesUsdG >= 0n,
+      inflowsMatchTreasuryBuckets: creatorFeesReceivedUsdG ===
+        buybackAvailableUsdG + buybackCommittedUsdG + buybackSpentUsdG + operationsRetainedUsdG,
       availableMatchesLedger: buybackAvailableUsdG === ledger.buybackAvailableUsdG,
       committedMatchesLedger: buybackCommittedUsdG === ledger.buybackCommittedUsdG,
       committedMatchesActiveReservations: buybackCommittedUsdG === activeReservationTotalUsdG,
@@ -118,12 +171,17 @@ export async function readTreasuryReconciliation(pool: SqlPool): Promise<Treasur
       spentMatchesConsumedReservations: buybackSpentUsdG === consumedReservationTotalUsdG,
       noExpiredActiveReservations: expiredActiveReservations === 0,
       quoteReservationStatesMatch: quoteReservationStateMismatches === 0,
+      settlementRecordsMatch: settlementRecordMismatches === 0,
+      referralRewardsMatchLedger: referralRewardLedgerMismatches === 0,
+      referralWithdrawalsMatchOperationsLedger: referralWithdrawalLedgerMismatches === 0,
     };
     return {
-      creatorFeesReceivedUsdG, buybackAvailableUsdG, buybackCommittedUsdG, buybackSpentUsdG, operationsRetainedUsdG,
-      ledger, receiptTotalUsdG, activeReservationTotalUsdG, consumedReservationTotalUsdG,
-      expiredActiveReservations, quoteReservationStateMismatches, checks,
-      reconciled: Object.values(checks).every(Boolean),
+      creatorFeesReceivedUsdG, creatorFeeAccruedUsdG, creatorFeeClaimedUsdG, unclaimedCreatorFeesUsdG,
+      buybackAvailableUsdG, buybackCommittedUsdG, buybackSpentUsdG, operationsRetainedUsdG,
+      ledger, activeReservationTotalUsdG, consumedReservationTotalUsdG,
+      expiredActiveReservations, quoteReservationStateMismatches,
+      settlementRecordMismatches, referralRewardLedgerMismatches, referralWithdrawalLedgerMismatches,
+      checks, reconciled: Object.values(checks).every(Boolean),
     };
   } finally {
     client.release();

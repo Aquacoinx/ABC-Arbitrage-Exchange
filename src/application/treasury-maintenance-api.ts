@@ -1,0 +1,46 @@
+import { timingSafeEqual } from "node:crypto";
+import type { SqlPool } from "./quote-issuer.js";
+import { releaseExpiredQuoteReservations } from "./quote-expiry-worker.js";
+import { readTreasuryReconciliation } from "./treasury-audit.js";
+
+function authorized(request: Request, secret: string | null): boolean {
+  if (!secret) return false;
+  const supplied = request.headers.get("authorization") ?? "";
+  const expected = "Bearer " + secret;
+  const a = Buffer.from(supplied);
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/** Scheduled, secret-protected maintenance. It only releases safely expired quotes and reads accounting. */
+export function createTreasuryMaintenanceHandler(pool: SqlPool, secret: string | null) {
+  return async (request: Request): Promise<Response> => {
+    if (request.method !== "GET" && request.method !== "POST") {
+      return new Response(JSON.stringify({ error: "METHOD_NOT_ALLOWED" }), {
+        status: 405, headers: { "content-type": "application/json", allow: "GET, POST", "cache-control": "no-store" },
+      });
+    }
+    if (!authorized(request, secret)) {
+      return new Response(JSON.stringify({ error: "UNAUTHORIZED" }), {
+        status: 401, headers: { "content-type": "application/json", "cache-control": "no-store" },
+      });
+    }
+    try {
+      const expiry = await releaseExpiredQuoteReservations(pool, 100);
+      const reconciliation = await readTreasuryReconciliation(pool);
+      const body = JSON.stringify({
+        status: reconciliation.reconciled ? "RECONCILED" : "RECONCILIATION_MISMATCH",
+        expiry,
+        reconciliation,
+      }, (_key, value) => typeof value === "bigint" ? value.toString() : value);
+      return new Response(body, {
+        status: reconciliation.reconciled ? 200 : 409,
+        headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+      });
+    } catch {
+      return new Response(JSON.stringify({ error: "TREASURY_MAINTENANCE_FAILED" }), {
+        status: 503, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+      });
+    }
+  };
+}
