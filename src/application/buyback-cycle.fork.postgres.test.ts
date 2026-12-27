@@ -59,7 +59,7 @@ test("pinned Robinhood mainnet fork: live quote, net-profit and treasury reserve
     tokenDecimals: market.expectedTokenDecimals,
     quoteAssetDecimals: market.expectedQuoteDecimals,
   };
-  const inputUsdGAtomic = 1_000_000n;
+  const inputUsdGAtomic = 100_000n; // 0.10 USDG keeps the fork rehearsal within the treasury wallet's observed cash.
   const evidence = await provider.readCycleEvidence(configuration, inputUsdGAtomic, participant);
 
   // The fork is a pinned historical state snapshot. Use its block timestamp as
