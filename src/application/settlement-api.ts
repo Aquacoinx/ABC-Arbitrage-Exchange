@@ -432,7 +432,7 @@ interface PendingOperatorSettlementRow {
   participant_wallet: string;
   purchase_cost_usdg_atomic: string;
   buyback_amount_usdg_atomic: string;
-  abc_quantity_usdg_atomic: string;
+  abc_quantity_atomic: string;
   participant_buy_tx_hash: string;
   participant_transfer_tx_hash: string;
   participant_transfer_block_number: string;
@@ -505,7 +505,7 @@ export function createTreasurySettlementOperatorHandler(dependencies: TreasuryOp
             participantWallet: row.participant_wallet,
             purchaseCostUsdGAtomic: row.purchase_cost_usdg_atomic,
             buybackAmountUsdGAtomic: row.buyback_amount_usdg_atomic,
-            abcQuantityAtomic: row.abc_quantity_usdg_atomic,
+            abcQuantityAtomic: row.abc_quantity_atomic,
             actualAbcTransferredAtomic: row.actual_abc_transferred_atomic,
             participantBuyTxHash: row.participant_buy_tx_hash,
             participantTransferTxHash: row.participant_transfer_tx_hash,

@@ -7,7 +7,7 @@ import { issuePersistentQuote } from "./quote-issuer.js";
 import { ABC_PONS_V4_MARKET } from "./abc-pons-v4-market.js";
 import { createPonsV4ReadOnlyProvider, createRobinhoodRpcTransport } from "./pons-v4-readonly-provider.js";
 import { createSettlementVerifier } from "./settlement-verifier.js";
-import { createParticipantSettlementHandler } from "./settlement-api.js";
+import { createParticipantSettlementHandler, createTreasurySettlementOperatorHandler } from "./settlement-api.js";
 import { createCreatorFeeReconciliationHandler } from "./creator-fee-reconciliation.js";
 import { createParticipantReferralHandler } from "./referral-api.js";
 import { createReferralAccrualRetryHandler } from "./referral-retry-api.js";
@@ -23,6 +23,7 @@ let status: ReturnType<typeof createParticipantStatusHandler> | undefined;
 let referrals: ReturnType<typeof createParticipantReferralHandler> | undefined;
 let quote: ReturnType<typeof createParticipantQuoteHandler> | undefined;
 let settlement: ReturnType<typeof createParticipantSettlementHandler> | undefined;
+let treasurySettlements: ReturnType<typeof createTreasurySettlementOperatorHandler> | undefined;
 let creatorFees: ReturnType<typeof createCreatorFeeReconciliationHandler> | undefined;
 let referralRetry: ReturnType<typeof createReferralAccrualRetryHandler> | undefined;
 let treasuryMaintenance: ReturnType<typeof createTreasuryMaintenanceHandler> | undefined;
@@ -136,6 +137,11 @@ function getHandlers() {
     verifyAccessToken: createSupabaseAccessTokenVerifier(supabaseUrl, anonKey),
     verifier: rpcTransport ? createSettlementVerifier(rpcTransport) : null,
   });
+  if (!treasurySettlements) treasurySettlements = createTreasurySettlementOperatorHandler({
+    pool,
+    verifier: rpcTransport ? createSettlementVerifier(rpcTransport) : null,
+    verifyIdentity: createSupabaseParticipantIdentityVerifier(supabaseUrl, anonKey),
+  });
   if (!creatorFees) creatorFees = createCreatorFeeReconciliationHandler({
     pool,
     rpc: rpcTransport,
@@ -148,7 +154,7 @@ function getHandlers() {
   if (!treasuryMaintenance) treasuryMaintenance = createTreasuryMaintenanceHandler(
     pool, process.env.CRON_SECRET ?? null,
   );
-  return { registration, status, referrals, quote, settlement, creatorFees, referralRetry, treasuryMaintenance };
+  return { registration, status, referrals, quote, settlement, treasurySettlements, creatorFees, referralRetry, treasuryMaintenance };
 }
 
 async function toRequest(incoming: IncomingMessage): Promise<Request | Response> {
@@ -187,7 +193,7 @@ async function toRequest(incoming: IncomingMessage): Promise<Request | Response>
 
 /** Vercel Node function adapter for the existing participant application handlers. */
 export async function handleVercelParticipantEndpoint(
-  endpoint: "register" | "status" | "referrals" | "quote" | "settlement" | "creator-fees" | "referral-retry" | "treasury-maintenance",
+  endpoint: "register" | "status" | "referrals" | "quote" | "settlement" | "treasury-settlements" | "creator-fees" | "referral-retry" | "treasury-maintenance",
   incoming: IncomingMessage,
   outgoing: ServerResponse,
 ): Promise<void> {
@@ -206,7 +212,9 @@ export async function handleVercelParticipantEndpoint(
               ? await handlers.quote(request)
               : endpoint === "settlement"
                 ? await handlers.settlement(request)
-                : endpoint === "creator-fees"
+                : endpoint === "treasury-settlements"
+                  ? await handlers.treasurySettlements(request)
+                  : endpoint === "creator-fees"
                   ? await handlers.creatorFees(request)
                   : endpoint === "referral-retry"
                     ? await handlers.referralRetry(request)
