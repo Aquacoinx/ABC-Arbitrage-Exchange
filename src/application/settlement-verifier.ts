@@ -193,9 +193,12 @@ export function createSettlementVerifier(rpc: RpcTransport) {
       let swapInputUsdG = 0n, swapOutputAbc = 0n;
       for (const log of swaps) {
         const amount0 = signedWord(log.data, 0), amount1 = signedWord(log.data, 1);
-        if (amount0 >= 0n || amount1 <= 0n) throw new Error("Pons swap was not in the USDG-to-ABC buy direction");
-        swapOutputAbc += -amount0;
-        swapInputUsdG += amount1;
+        // PoolManager Swap deltas are from the caller's perspective:
+        // buying ABC means ABC (currency0) is received (+) and USDG
+        // (currency1) is paid (-) for this configured token ordering.
+        if (amount0 <= 0n || amount1 >= 0n) throw new Error("Pons swap was not in the USDG-to-ABC buy direction");
+        swapOutputAbc += amount0;
+        swapInputUsdG += -amount1;
       }
       for (const log of hookFees) {
         const currency = "0x" + log.data.slice(2, 66).slice(24);
