@@ -17,7 +17,7 @@ const signed = (n: bigint) => word(n < 0n ? (1n << 256n) + n : n);
 const addrWord = (address: string) => address.slice(2).toLowerCase().padStart(64, "0");
 const addrTopic = (address: string) => "0x" + addrWord(address);
 
-function fixtures(options: { wrongCurrency?: boolean } = {}) {
+function fixtures(options: { wrongCurrency?: boolean; alreadyRecorded?: boolean } = {}) {
   const feeLog = {
     address: market.hookAddress, topics: [HOOK_FEE, market.poolId],
     data: "0x" + [addrWord(options.wrongCurrency ? market.tokenAddress : market.quoteAssetAddress), word(1_000_000n), word(2_000_000n)].join(""),
@@ -55,7 +55,7 @@ function fixtures(options: { wrongCurrency?: boolean } = {}) {
           } else if (sql.startsWith("UPDATE abc_private.creator_fee_scan_state")) {
             state.lastScanned = String(values[0]); rowCount = 1;
           } else if (sql.includes("FROM abc_private.creator_fee_claim_receipts") && sql.startsWith("SELECT id")) {
-            rows = []; rowCount = 0;
+            rows = options.alreadyRecorded ? [{ id: "00000000-0000-4000-8000-000000000002", amount_usdg_atomic: "2700000" }] : []; rowCount = options.alreadyRecorded ? 1 : 0;
           } else if (sql.includes("sum(amount_usdg_atomic)") && sql.includes("creator_fee_receipts WHERE block_number")) {
             rows = [{ amount: "0" }]; rowCount = 1;
           } else if (sql.includes("sum(amount_usdg_atomic)") && sql.includes("creator_fee_claim_receipts")) {
@@ -126,6 +126,22 @@ test("records only finalized fee-escrow USDG claims and allocates exactly 80/20"
   assert.equal(result.claimableBeforeUsdGAtomic, "2700000");
   assert.equal(result.claimableAfterUsdGAtomic, "0");
   assert.deepEqual(f.state.treasuryValues, ["2700000", "2160000", "540000"]);
+});
+
+test("idempotent claim replay returns the recorded receipt without historical eth_call state", async () => {
+  const f = fixtures({ alreadyRecorded: true });
+  const rpc: RpcTransport = async (method, params) => {
+    if (method === "eth_call") throw new Error("historical state is not available");
+    return f.rpc(method, params);
+  };
+  const result = await verifyAndRecordCreatorFeeClaim(f.pool, rpc, CLAIM_TX);
+  assert.equal(result.alreadyRecorded, true);
+  assert.equal(result.amountUsdGAtomic, "2700000");
+  assert.equal(result.buybackAllocationUsdGAtomic, "2160000");
+  assert.equal(result.operationsAllocationUsdGAtomic, "540000");
+  assert.equal(result.claimableBeforeUsdGAtomic, undefined);
+  assert.equal(result.claimableAfterUsdGAtomic, undefined);
+  assert.equal(f.state.treasuryValues, null, "an already-recorded claim must not credit treasury twice");
 });
 
 test("cron scanner requires the configured bearer secret and accepts its exact token", async () => {
