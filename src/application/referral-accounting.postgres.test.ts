@@ -104,6 +104,7 @@ test("referral accrual is idempotent and withdrawals wait for operations funds a
   // by the scheduled worker without a participant retry.
   await createSettlement("104000000", "0x" + "b".repeat(64));
   const retried = await retryUnaccruedReferralRewards(pool, 100);
+  assert.equal(retried.scanned, 1); // Unprofitable finalized cycles must not occupy retry slots.
   assert.equal(retried.accrued, 1);
   assert.equal(retried.failed, 0);
 
