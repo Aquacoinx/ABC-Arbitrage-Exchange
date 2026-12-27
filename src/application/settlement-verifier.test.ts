@@ -36,7 +36,7 @@ function fixture(overrides: {
   const transferTimestamp = baseTime + 6n, payoutTimestamp = baseTime + 10n;
   const swapLog = {
     address: market.poolManagerAddress, topics: [SWAP, market.poolId, topicAddress(router)],
-    data: "0x" + [signed(-110n), signed(95n), word(1n), word(1n), word(0n), word(0n)].join(""),
+    data: "0x" + [signed(110n), signed(-95n), word(1n), word(1n), word(0n), word(0n)].join(""),
     logIndex: "0x1",
   };
   const hookLog = {
