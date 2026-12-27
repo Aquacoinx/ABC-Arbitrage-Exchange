@@ -458,6 +458,12 @@ async function getOperatorQuote(pool: SqlPool, quoteId: string): Promise<OwnedQu
   } finally { client.release(); }
 }
 
+async function queryTreasuryOperator<T>(pool: SqlPool, sql: string, values: unknown[] = []) {
+  const client = await pool.connect();
+  try { return await client.query<T>(sql, values); }
+  finally { client.release(); }
+}
+
 export function createTreasurySettlementOperatorHandler(dependencies: TreasuryOperatorDependencies) {
   return async (request: Request): Promise<Response> => {
     if (request.method !== "GET" && request.method !== "POST") {
@@ -473,7 +479,7 @@ export function createTreasurySettlementOperatorHandler(dependencies: TreasuryOp
     if (!identity || identity.walletAddress.toLowerCase() !== ABC_PONS_V4_MARKET.centralWallet.toLowerCase()) {
       return json(401, { error: "TREASURY_OPERATOR_REQUIRED" });
     }
-    const operator = await dependencies.pool.query<{ allowed: number }>(
+    const operator = await queryTreasuryOperator<{ allowed: number }>(dependencies.pool,
       `SELECT 1 AS allowed FROM abc_private.traders
         WHERE auth_user_id = $1 AND lower(wallet_address) = $2 AND status = 'ACTIVE'`,
       [identity.id, ABC_PONS_V4_MARKET.centralWallet.toLowerCase()],
@@ -482,7 +488,7 @@ export function createTreasurySettlementOperatorHandler(dependencies: TreasuryOp
 
     if (request.method === "GET") {
       try {
-        const pending = await dependencies.pool.query<PendingOperatorSettlementRow>(
+        const pending = await queryTreasuryOperator<PendingOperatorSettlementRow>(dependencies.pool,
           `SELECT q.id AS quote_id, t.wallet_address AS participant_wallet,
                   q.purchase_cost_usdg_atomic::text, q.buyback_amount_usdg_atomic::text,
                   q.abc_quantity_atomic::text,
@@ -534,7 +540,7 @@ export function createTreasurySettlementOperatorHandler(dependencies: TreasuryOp
       }
 
       if (quote.quote_status === "SETTLED") {
-        const saved = await dependencies.pool.query<SettlementRow>(
+        const saved = await queryTreasuryOperator<SettlementRow>(dependencies.pool,
           `SELECT id, transaction_hash, realized_return_usdg_atomic::text, realized_return_bps
              FROM abc_private.settlements WHERE settlement_intent_id = $1`,
           [intent.id],
