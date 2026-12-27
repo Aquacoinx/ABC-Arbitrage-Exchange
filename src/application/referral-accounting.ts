@@ -273,6 +273,10 @@ export async function retryUnaccruedReferralRewards(
         WHERE s.finalized=true AND q.status='SETTLED'
           AND t.referred_by_trader_id IS NOT NULL
           AND t.referred_by_trader_id <> s.trader_id
+          AND s.project_paid_usdg_atomic >
+              COALESCE(s.actual_purchase_cost_usdg_atomic,q.purchase_cost_usdg_atomic)
+              + COALESCE(s.actual_execution_costs_usdg_atomic,q.execution_costs_usdg_atomic)
+              + 9
           AND NOT EXISTS (
             SELECT 1 FROM abc_private.referral_rewards rr WHERE rr.settlement_id=s.id
           )
