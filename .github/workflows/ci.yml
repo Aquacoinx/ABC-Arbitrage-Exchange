@@ -40,21 +40,6 @@ jobs:
         with:
           version: v1.11.0
           cache: false
-      - name: Start pinned Robinhood Chain mainnet fork
-        shell: bash
-        run: |
-          MAINNET_RPC="https://rpc.mainnet.chain.robinhood.com"
-          FORK_BLOCK="$(cast block-number --rpc-url "$MAINNET_RPC")"
-          echo "ABC_FORK_BLOCK_NUMBER=$FORK_BLOCK" >> "$GITHUB_ENV"
-          anvil --fork-url "$MAINNET_RPC" --fork-block-number "$FORK_BLOCK" --chain-id 4663 --host 127.0.0.1 --port 8545 --silent > /tmp/abc-anvil.log 2>&1 &
-          for attempt in $(seq 1 60); do
-            if cast chain-id --rpc-url http://127.0.0.1:8545 >/dev/null 2>&1; then break; fi
-            sleep 1
-          done
-          test "$(cast chain-id --rpc-url http://127.0.0.1:8545)" = "4663"
-          test "$(cast block-number --rpc-url http://127.0.0.1:8545)" = "$FORK_BLOCK"
-          echo "ABC_FORK_RPC_URL=http://127.0.0.1:8545" >> "$GITHUB_ENV"
-          echo "Robinhood Chain fork pinned to block $FORK_BLOCK"
       - run: npm install
       - name: Dependency vulnerability audit
         run: npm audit --audit-level=high
@@ -65,6 +50,22 @@ jobs:
       - run: npm run check
       - name: Install PostgreSQL client
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Start pinned Robinhood Chain mainnet fork for immediate quote verification
+        shell: bash
+        run: |
+          MAINNET_RPC="https://rpc.mainnet.chain.robinhood.com"
+          FORK_BLOCK="$(cast block-number --rpc-url "$MAINNET_RPC")"
+          echo "ABC_FORK_BLOCK_NUMBER=$FORK_BLOCK" >> "$GITHUB_ENV"
+          anvil --fork-url "$MAINNET_RPC" --fork-block-number "$FORK_BLOCK" --chain-id 4663 --block-time 1 --host 127.0.0.1 --port 8545 --silent > /tmp/abc-anvil.log 2>&1 &
+          for attempt in $(seq 1 60); do
+            if cast chain-id --rpc-url http://127.0.0.1:8545 >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          test "$(cast chain-id --rpc-url http://127.0.0.1:8545)" = "4663"
+          CURRENT_BLOCK="$(cast block-number --rpc-url http://127.0.0.1:8545)"
+          test "$CURRENT_BLOCK" -ge "$FORK_BLOCK"
+          echo "ABC_FORK_RPC_URL=http://127.0.0.1:8545" >> "$GITHUB_ENV"
+          echo "Robinhood Chain fork pinned to base block $FORK_BLOCK (local read-only simulation blocks follow)"
       - name: Test database schema and concurrency
         run: bash database/tests/run-postgres-tests.sh
       - name: Read-only ABC/USDG live market verification
