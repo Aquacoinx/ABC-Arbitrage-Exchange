@@ -203,6 +203,15 @@
    <button class="btn btn-main" id="treasury-record-claim" type="button">Verify and record fee claim →</button>
    <div class="okx-wallet-status" id="okx-treasury-wallet-status" role="status" aria-live="polite">Connect OKX Wallet and verify the central treasury address before any treasury action.</div>
    <div class="quote-note" id="treasury-admin-feedback" role="status" aria-live="polite"></div>
+   <div class="divider"></div>
+   <div class="eyebrow">Participant settlements</div>
+   <h3>Pending manual USDG payouts</h3>
+   <p class="quote-note">After a participant's ABC transfer is verified, send the exact USDG amount from the central wallet in OKX. Paste the finalized payout transaction hash here so ABC can verify and record the settlement. This page never signs or sends a transfer.</p>
+   <div class="quote-form-row">
+    <button class="btn btn-ghost" id="treasury-settlement-refresh" type="button">Refresh pending payouts</button>
+   </div>
+   <div id="treasury-settlement-list" class="stacked-list" aria-live="polite"></div>
+   <div class="quote-note" id="treasury-settlement-feedback" role="status" aria-live="polite"></div>
   </article>
   <article class="dash-card"><div class="eyebrow">Account security</div><h3>Wallet verified</h3><p id="dash-address">Your wallet session is active.</p><div class="privacy">Your session is private. Treasury reserves, internal operating balances and other participants' information are never displayed here.</div></article>
  <article class="dash-card referral-card" id="referral-panel">
@@ -662,7 +671,10 @@ const CENTRAL_TREASURY_WALLET = "0x7d2fdbd9d99287c866f97fa161469ce828f52dfa";
 function renderTreasuryAdminVisibility(address) {
   const isTreasury = String(address || "").toLowerCase() === CENTRAL_TREASURY_WALLET;
   $("treasury-admin-panel").hidden = !isTreasury;
-  if (isTreasury) void loadTreasuryAdminStatus();
+  if (isTreasury) {
+    void loadTreasuryAdminStatus();
+    void loadTreasuryPendingSettlements();
+  }
 }
 async function treasuryAdminRequest(payload) {
   const { data, error } = await supabase.auth.getSession();
@@ -677,6 +689,94 @@ async function treasuryAdminRequest(payload) {
   if (!response.ok) throw new Error(body.detail || body.error || "Treasury reconciliation failed.");
   return body;
 }
+async function treasurySettlementRequest(payload) {
+  const { data, error } = await supabase.auth.getSession();
+  if (error || !data.session?.access_token) throw new Error("Sign in with the central treasury wallet.");
+  const response = await fetch("/api/treasury/settlements", {
+    method: payload ? "POST" : "GET",
+    headers: {
+      authorization: "Bearer " + data.session.access_token,
+      ...(payload ? { "content-type": "application/json" } : {})
+    },
+    ...(payload ? { body: JSON.stringify(payload) } : {}),
+    cache: "no-store"
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.detail || body.error || "Pending settlement service unavailable.");
+  return body;
+}
+function renderTreasuryPendingSettlements(pending) {
+  const container = $("treasury-settlement-list");
+  container.replaceChildren();
+  if (!pending.length) {
+    const empty = document.createElement("p");
+    empty.className = "muted";
+    empty.textContent = "No participant payouts are awaiting treasury verification.";
+    container.append(empty);
+    return;
+  }
+  for (const item of pending) {
+    const card = document.createElement("article");
+    card.className = "quote-card";
+    const title = document.createElement("h4");
+    title.textContent = usdG(item.buybackAmountUsdGAtomic) + " USDG payout";
+    const wallet = document.createElement("p");
+    wallet.textContent = "Participant wallet: " + item.participantWallet;
+    const amount = document.createElement("p");
+    amount.textContent = "ABC received: " + formatAbc(item.actualAbcTransferredAtomic) + " ABC";
+    const transfer = document.createElement("p");
+    transfer.textContent = "Verified ABC transfer: " + item.participantTransferTxHash;
+    const quote = document.createElement("p");
+    quote.textContent = "Quote: " + item.quoteId;
+    const input = document.createElement("input");
+    input.type = "text";
+    input.inputMode = "text";
+    input.autocomplete = "off";
+    input.spellcheck = false;
+    input.placeholder = "Paste finalized USDG payout transaction hash";
+    input.setAttribute("aria-label", "USDG payout transaction hash for quote " + item.quoteId);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "btn btn-main";
+    button.textContent = "Verify and record payout";
+    button.addEventListener("click", async () => {
+      const payoutTxHash = input.value.trim();
+      if (!/^0x[0-9a-fA-F]{64}$/.test(payoutTxHash)) {
+        $("treasury-settlement-feedback").textContent = "Enter a valid 0x transaction hash.";
+        return;
+      }
+      button.disabled = true;
+      $("treasury-settlement-feedback").textContent = "Checking finalized USDG transfer, recipient, amount and transaction order…";
+      try {
+        const result = await treasurySettlementRequest({ quoteId: item.quoteId, payoutTxHash });
+        $("treasury-settlement-feedback").textContent =
+          "Settlement verified. Realized return: " + usdG(result.realizedReturnUsdGAtomic) +
+          " USDG. Referral reward accrued: " +
+          (result.referralReward?.accrued ? usdG(result.referralReward.rewardUsdGAtomic) + " USDG." : "No reward (not net profitable or already accrued).");
+        await loadTreasuryPendingSettlements();
+        await loadTreasuryAdminStatus();
+      } catch (error) {
+        $("treasury-settlement-feedback").textContent = error instanceof Error ? error.message : "Payout verification failed.";
+      } finally {
+        button.disabled = false;
+      }
+    });
+    card.append(title, wallet, amount, transfer, quote, input, button);
+    container.append(card);
+  }
+}
+async function loadTreasuryPendingSettlements() {
+  $("treasury-settlement-feedback").textContent = "Loading pending participant settlements…";
+  try {
+    const body = await treasurySettlementRequest();
+    renderTreasuryPendingSettlements(Array.isArray(body.pending) ? body.pending : []);
+    $("treasury-settlement-feedback").textContent = "Pending settlement list refreshed. Send payouts manually from the central OKX wallet.";
+  } catch (error) {
+    $("treasury-settlement-feedback").textContent = error instanceof Error ? error.message : "Pending settlement list unavailable.";
+  }
+}
+$("treasury-settlement-refresh").addEventListener("click", () => void loadTreasuryPendingSettlements());
+
 async function loadTreasuryAdminStatus() {
   $("treasury-admin-feedback").textContent = "Reading finalized treasury and fee-escrow balances…";
   try {
