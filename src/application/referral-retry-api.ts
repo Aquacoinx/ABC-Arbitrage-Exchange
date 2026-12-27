@@ -14,7 +14,7 @@ function authorized(request: Request, secret: string | null): boolean {
 /** Secret-protected scheduled retry; this only writes referral accounting rows. */
 export function createReferralAccrualRetryHandler(pool: SqlPool, secret: string | null) {
   return async (request: Request): Promise<Response> => {
-    if (request.method !== "POST") {
+    // Vercel Cron invokes scheduled functions with GET; POST remains available for controlled manual retries.\n    if (request.method !== "GET" && request.method !== "POST") {
       return new Response(JSON.stringify({ error: "METHOD_NOT_ALLOWED" }), {
         status: 405, headers: { "content-type": "application/json", allow: "POST", "cache-control": "no-store" },
       });
