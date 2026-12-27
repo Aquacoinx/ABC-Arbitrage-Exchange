@@ -45,6 +45,8 @@ jobs:
         run: npm audit --audit-level=high
       - name: Validate claim-history verifier script syntax
         run: node --check scripts/abc-verify-claim-history.mjs
+      - name: Validate inline web JavaScript syntax
+        run: node scripts/check-web-inline-js.mjs
       - name: Verify finalized creator-fee claim attribution (read-only)
         run: node scripts/abc-verify-claim-history.mjs
       - run: npm run check

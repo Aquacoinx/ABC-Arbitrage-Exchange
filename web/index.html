@@ -206,7 +206,7 @@
    <div class="divider"></div>
    <div class="eyebrow">Participant settlements</div>
    <h3>Pending manual USDG payouts</h3>
-   <p class="quote-note">After a participant's ABC transfer is verified, send the exact USDG amount from the central wallet in OKX. Paste the finalized payout transaction hash here so ABC can verify and record the settlement. This page never signs or sends a transfer.</p>
+   <p class="quote-note">After a participant's ABC transfer is verified, send the exact amount from the central wallet in OKX on Robinhood Chain (4663), using USDG contract 0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168. Paste the finalized payout transaction hash here so ABC can verify and record the settlement. This page never signs or sends a transfer.</p>
    <div class="quote-form-row">
     <button class="btn btn-ghost" id="treasury-settlement-refresh" type="button">Refresh pending payouts</button>
    </div>
@@ -232,7 +232,7 @@
  </div>
 </section>
 </main>
-<footer class="wrap footer"><span><strong>ABC</strong> · Participant portal</span><span>Robinhood Chain context · USDG settlement · Terms pending legal review · No live trading or payouts enabled</span><span>© ABC</span></footer>
+<footer class="wrap footer"><span><strong>ABC</strong> · Participant portal</span><span>Robinhood Chain · Manual USDG settlement · No automated signing or swaps · Terms pending legal review</span><span>© ABC</span></footer>
 <script>
 (function () {
   var started = Date.now();
@@ -723,7 +723,9 @@ function renderTreasuryPendingSettlements(pending) {
     const wallet = document.createElement("p");
     wallet.textContent = "Participant wallet: " + item.participantWallet;
     const amount = document.createElement("p");
-    amount.textContent = "ABC received: " + formatAbc(item.actualAbcTransferredAtomic) + " ABC";
+    amount.textContent = "USDG amount: " + usdG(item.buybackAmountUsdGAtomic) + " USDG (" + item.buybackAmountUsdGAtomic + " atomic units)";
+    const abcReceived = document.createElement("p");
+    abcReceived.textContent = "ABC received: " + formatAbc(item.actualAbcTransferredAtomic) + " ABC";
     const transfer = document.createElement("p");
     transfer.textContent = "Verified ABC transfer: " + item.participantTransferTxHash;
     const quote = document.createElement("p");
@@ -735,6 +737,35 @@ function renderTreasuryPendingSettlements(pending) {
     input.spellcheck = false;
     input.placeholder = "Paste finalized USDG payout transaction hash";
     input.setAttribute("aria-label", "USDG payout transaction hash for quote " + item.quoteId);
+    const copyActions = document.createElement("div");
+    copyActions.className = "quote-form-row";
+    const copyWallet = document.createElement("button");
+    copyWallet.type = "button";
+    copyWallet.className = "btn btn-ghost";
+    copyWallet.textContent = "Copy recipient wallet";
+    copyWallet.addEventListener("click", async () => {
+      try {
+        if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
+        await navigator.clipboard.writeText(item.participantWallet);
+        $("treasury-settlement-feedback").textContent = "Participant wallet copied.";
+      } catch {
+        $("treasury-settlement-feedback").textContent = "Select the participant wallet text and copy it manually.";
+      }
+    });
+    const copyAmount = document.createElement("button");
+    copyAmount.type = "button";
+    copyAmount.className = "btn btn-ghost";
+    copyAmount.textContent = "Copy USDG amount";
+    copyAmount.addEventListener("click", async () => {
+      try {
+        if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
+        await navigator.clipboard.writeText(usdG(item.buybackAmountUsdGAtomic));
+        $("treasury-settlement-feedback").textContent = "USDG amount copied.";
+      } catch {
+        $("treasury-settlement-feedback").textContent = "Select the USDG amount text and copy it manually.";
+      }
+    });
+    copyActions.append(copyWallet, copyAmount);
     const button = document.createElement("button");
     button.type = "button";
     button.className = "btn btn-main";
@@ -761,7 +792,7 @@ function renderTreasuryPendingSettlements(pending) {
         button.disabled = false;
       }
     });
-    card.append(title, wallet, amount, transfer, quote, input, button);
+    card.append(title, wallet, amount, abcReceived, transfer, quote, copyActions, input, button);
     container.append(card);
   }
 }
