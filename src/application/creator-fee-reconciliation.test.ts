@@ -216,6 +216,31 @@ test("central treasury wallet identity is required for treasury status and claim
   ]);
 });
 
+test("treasury status falls back to latest state when RPC has pruned finalized historical state", async () => {
+  const f = fixtures();
+  const rpc: RpcTransport = async (method, params) => {
+    if (method === "eth_call" && params[1] === "0x20") {
+      throw new Error("historical state 0x06467c1944d1251833efd7cc5522215ea95d7a01f15ee39616b4d5fb7cf2b200 is not available");
+    }
+    if (method === "eth_call" && params[1] === "latest") return "0x" + word(123_456n);
+    return f.rpc(method, params);
+  };
+  const handler = createCreatorFeeReconciliationHandler({
+    pool: f.pool, rpc, secret: "cron-secret",
+    verifyIdentity: async (token) => token === "central"
+      ? { id: "00000000-0000-4000-8000-000000000001", walletAddress: market.centralWallet }
+      : null,
+  });
+  const response = await handler(new Request("https://local.test/api/cron/creator-fees", {
+    method: "POST", headers: { authorization: "Bearer central", "content-type": "application/json" },
+    body: JSON.stringify({ action: "status" }),
+  }));
+  assert.equal(response.status, 200);
+  const body = await response.json() as { feeEscrowClaimableBlockTag: string; feeEscrowClaimableUsdGAtomic: string };
+  assert.equal(body.feeEscrowClaimableBlockTag, "LATEST_FALLBACK");
+  assert.equal(body.feeEscrowClaimableUsdGAtomic, "123456");
+});
+
 test("rejects hook fee events in the wrong quote asset", async () => {
   const f = fixtures({ wrongCurrency: true });
   await assert.rejects(scanFinalizedCreatorFeeEvents(f.pool, f.rpc), /currency is not USDG/);
