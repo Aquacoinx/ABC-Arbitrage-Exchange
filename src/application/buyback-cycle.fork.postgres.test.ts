@@ -6,6 +6,7 @@ import { createParticipantQuoteHandler, type QuoteMarketConfiguration } from "./
 import { createPonsV4ReadOnlyProvider, type RpcTransport } from "./pons-v4-readonly-provider.js";
 import { issuePersistentQuote } from "./quote-issuer.js";
 import { evaluateOpportunity } from "../domain/profitability.js";
+import { createParticipantSettlementHandler } from "./settlement-api.js";
 
 const pool = new Pool({
   host: process.env.PGHOST ?? "localhost",
@@ -109,9 +110,13 @@ test("pinned Robinhood mainnet fork: live quote, net-profit and treasury reserve
             operations_retained_usdg = 0
       WHERE singleton = true`,
   );
-  const trader = await pool.query<{ id: string }>(
+  const referrer = await pool.query<{ id: string }>(
     "INSERT INTO abc_private.traders(wallet_address,auth_user_id) VALUES ($1,$2) RETURNING id",
-    [participant, authUserId],
+    ["0x00000000000000000000000000000000000000cd", "00000000-0000-4000-8000-000000000303"],
+  );
+  const trader = await pool.query<{ id: string }>(
+    "INSERT INTO abc_private.traders(wallet_address,auth_user_id,referred_by_trader_id) VALUES ($1,$2,$3) RETURNING id",
+    [participant, authUserId, referrer.rows[0]!.id],
   );
   const queue = await pool.query<{ id: string }>(
     `INSERT INTO abc_private.queue_entries
@@ -207,7 +212,106 @@ test("pinned Robinhood mainnet fork: live quote, net-profit and treasury reserve
   assert.deepEqual(committed.rows[0], {
     available: "0", committed: buybackAmount.toString(), active_reservations: "1",
   });
-  assert.equal(broadcastCalls, 0, "quote and reserve lifecycle must never broadcast a swap or transfer");
+
+  // Complete the same quote through participant settlement and referral accrual.
+  // The quote evidence above is from the pinned Robinhood fork; transaction
+  // verification is stubbed so this test never broadcasts or fabricates chain state.
+  const issuedRow = await pool.query<{ issued_at: Date; expires_at: Date }>(
+    "SELECT issued_at,expires_at FROM abc_private.quotes WHERE id=$1", [issuedBody.quote.id],
+  );
+  const issuedAtMs = issuedRow.rows[0]!.issued_at.getTime();
+  const blockTimestamp = Math.floor(issuedAtMs / 1000) + 1;
+  const buyTxHash = "0x" + "1".repeat(64);
+  const transferTxHash = "0x" + "2".repeat(64);
+  const payoutTxHash = "0x" + "3".repeat(64);
+  const settlementHandler = createParticipantSettlementHandler({
+    pool,
+    verifyAccessToken: async token => token === "fork-test-session" ? { id: authUserId } : null,
+    verifier: {
+      async verifyParticipantLegs(input) {
+        assert.equal(input.participantWallet.toLowerCase(), participant);
+        return {
+          buyTxHash, buySwapLogIndex: 1, buyAbcLogIndex: 2, buyUsdGLogIndices: [3],
+          transferTxHash, transferLogIndex: 1,
+          actualPurchaseCostUsdGAtomic: input.quotePurchaseCostUsdGAtomic,
+          actualAbcAcquiredAtomic: input.quoteAbcQuantityAtomic,
+          actualAbcTransferredAtomic: input.quoteAbcQuantityAtomic,
+          buyGasCostWei: 1n, transferGasCostWei: 1n,
+          buyExecutionCostUsdGAtomic: 0n, transferExecutionCostUsdGAtomic: 0n,
+          buyBlockNumber: 147240787n, transferBlockNumber: 147240788n,
+          buyBlockTimestamp: blockTimestamp, transferBlockTimestamp: blockTimestamp + 1,
+        };
+      },
+      async verifyTreasuryPayout(input) {
+        assert.equal(input.participantWallet.toLowerCase(), participant);
+        assert.equal(input.buybackAmountUsdGAtomic, buybackAmount);
+        return {
+          payoutTxHash, payoutLogIndex: 1, payoutAmountUsdGAtomic: input.buybackAmountUsdGAtomic,
+          payoutGasCostWei: 1n, payoutExecutionCostUsdGAtomic: 0n,
+          payoutBlockNumber: 147240789n, payoutBlockTimestamp: blockTimestamp + 2,
+        };
+      },
+    },
+  });
+  const accept = await settlementHandler(new Request("https://abc.test/api/participant/settlement", {
+    method: "POST",
+    headers: { authorization: "Bearer fork-test-session", "content-type": "application/json" },
+    body: JSON.stringify({ quoteId: issuedBody.quote.id, participantBuyTxHash: buyTxHash, participantTransferTxHash: transferTxHash }),
+  }));
+  assert.equal(accept.status, 200);
+  assert.equal((await accept.json() as { status: string }).status, "AWAITING_TREASURY_PAYOUT");
+
+  const payout = await settlementHandler(new Request("https://abc.test/api/participant/settlement", {
+    method: "POST",
+    headers: { authorization: "Bearer fork-test-session", "content-type": "application/json" },
+    body: JSON.stringify({ quoteId: issuedBody.quote.id, treasuryPayoutTxHash: payoutTxHash }),
+  }));
+  assert.equal(payout.status, 200);
+  const settled = await payout.json() as {
+    status: string; settlementId: string; realizedReturnUsdGAtomic: string;
+    referralReward: { accrued: boolean; rewardUsdGAtomic: string };
+  };
+  assert.equal(settled.status, "SETTLED");
+  assert.ok(BigInt(settled.realizedReturnUsdGAtomic) > 0n);
+  assert.equal(settled.referralReward.accrued, true);
+  assert.equal(BigInt(settled.referralReward.rewardUsdGAtomic), BigInt(settled.realizedReturnUsdGAtomic) / 10n);
+
+  const finalState = await pool.query<{
+    quote_status: string; reservation_status: string; intent_status: string;
+    buyback_committed: string; buyback_spent: string; settlement_count: string;
+    referral_count: string; referral_ledger_balance: string;
+  }>(
+    "SELECT q.status AS quote_status, qr.status AS reservation_status, si.status AS intent_status, " +
+    "ts.buyback_committed_usdg::text AS buyback_committed, ts.buyback_spent_usdg::text AS buyback_spent, " +
+    "(SELECT count(*) FROM abc_private.settlements WHERE id=$2)::text AS settlement_count, " +
+    "(SELECT count(*) FROM abc_private.referral_rewards WHERE settlement_id=$2)::text AS referral_count, " +
+    "(SELECT COALESCE(sum(delta_usdg_atomic),0)::text FROM abc_private.referral_ledger " +
+    " WHERE reward_id IN (SELECT id FROM abc_private.referral_rewards WHERE settlement_id=$2)) AS referral_ledger_balance " +
+    "FROM abc_private.quotes q JOIN abc_private.quote_reservations qr ON qr.quote_id=q.id " +
+    "JOIN abc_private.settlement_intents si ON si.quote_id=q.id CROSS JOIN abc_private.treasury_state ts " +
+    "WHERE q.id=$1 AND ts.singleton=true",
+    [issuedBody.quote.id, settled.settlementId],
+  );
+  assert.deepEqual(finalState.rows[0], {
+    quote_status: "SETTLED", reservation_status: "CONSUMED", intent_status: "SETTLED",
+    buyback_committed: "0", buyback_spent: buybackAmount.toString(),
+    settlement_count: "1", referral_count: "1",
+    referral_ledger_balance: settled.referralReward.rewardUsdGAtomic,
+  });
+
+  const replay = await settlementHandler(new Request("https://abc.test/api/participant/settlement", {
+    method: "POST",
+    headers: { authorization: "Bearer fork-test-session", "content-type": "application/json" },
+    body: JSON.stringify({ quoteId: issuedBody.quote.id, treasuryPayoutTxHash: payoutTxHash }),
+  }));
+  assert.equal(replay.status, 200);
+  const counts = await pool.query<{ settlements: string; rewards: string }>(
+    "SELECT (SELECT count(*) FROM abc_private.settlements WHERE quote_id=$1)::text AS settlements, " +
+    "(SELECT count(*) FROM abc_private.referral_rewards WHERE settlement_id=$2)::text AS rewards",
+    [issuedBody.quote.id, settled.settlementId],
+  );
+  assert.deepEqual(counts.rows[0], { settlements: "1", rewards: "1" });
+  assert.equal(broadcastCalls, 0, "the full quote-to-settlement path must never broadcast a transaction");
 });
 
 test.after(async () => {
