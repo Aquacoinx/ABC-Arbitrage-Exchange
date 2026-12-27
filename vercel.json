@@ -9,6 +9,10 @@
     {
       "path": "/api/cron/creator-fees",
       "schedule": "0 0 * * *"
+    },
+    {
+      "path": "/api/cron/referral-accrual",
+      "schedule": "5 0 * * *"
     }
   ]
 }
