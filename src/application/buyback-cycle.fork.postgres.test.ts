@@ -312,6 +312,16 @@ test("pinned Robinhood mainnet fork: live quote, net-profit and treasury reserve
   );
   assert.deepEqual(counts.rows[0], { settlements: "1", rewards: "1" });
   assert.equal(broadcastCalls, 0, "the full quote-to-settlement path must never broadcast a transaction");
+  // Leave the shared isolated PostgreSQL database clean for the next test file.
+  await pool.query(`TRUNCATE abc_private.settlements, abc_private.settlement_intents,
+    abc_private.treasury_ledger, abc_private.creator_fee_claim_receipts,
+    abc_private.quote_reservations, abc_private.quotes,
+    abc_private.creator_fee_receipts, abc_private.queue_entries,
+    abc_private.traders RESTART IDENTITY CASCADE`);
+  await pool.query(`UPDATE abc_private.treasury_state
+      SET creator_fees_received_usdg=0, buyback_available_usdg=0,
+          buyback_committed_usdg=0, buyback_spent_usdg=0,
+          operations_retained_usdg=0 WHERE singleton=true`);
 });
 
 test.after(async () => {
