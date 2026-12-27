@@ -13,22 +13,22 @@
  * Optional:
  *   ABC_EXPECTED_CLAIM_USDG_ATOMIC
  */
-const required = [
-  "ABC_RPC_URL",
-  "ABC_CLAIM_TX_HASH",
-  "ABC_FEE_ESCROW_ADDRESS",
-  "ABC_USDG_TOKEN_ADDRESS",
-  "ABC_CENTRAL_WALLET_ADDRESS",
-];
-for (const key of required) {
-  if (!process.env[key]) throw new Error(`Missing required environment variable: ${key}`);
-}
-const rpcUrl = process.env.ABC_RPC_URL;
-const txHash = process.env.ABC_CLAIM_TX_HASH.toLowerCase();
-const escrow = process.env.ABC_FEE_ESCROW_ADDRESS.toLowerCase();
-const token = process.env.ABC_USDG_TOKEN_ADDRESS.toLowerCase();
-const treasury = process.env.ABC_CENTRAL_WALLET_ADDRESS.toLowerCase();
-const expectedAmount = process.env.ABC_EXPECTED_CLAIM_USDG_ATOMIC;
+const rpcEndpoints = process.env.ABC_RPC_URL
+  ? [process.env.ABC_RPC_URL]
+  : [
+      "https://rpc.mainnet.chain.robinhood.com",
+      "https://robinhood.drpc.org",
+      "https://triport.io/public/robinhood",
+    ];
+const txHash = (process.env.ABC_CLAIM_TX_HASH ??
+  "0xfc03914638521027b9c1d38a97696eeba317c44e1de48d4bd77a20d60c9200b8").toLowerCase();
+const escrow = (process.env.ABC_FEE_ESCROW_ADDRESS ??
+  "0xbb7cfc31ce0f041d8c63c6a21d8c1076e29ee95c").toLowerCase();
+const token = (process.env.ABC_USDG_TOKEN_ADDRESS ??
+  "0x5fc5360d0400a0fd4f2af552add042d716f1d168").toLowerCase();
+const treasury = (process.env.ABC_CENTRAL_WALLET_ADDRESS ??
+  "0x7d2fdbd9d99287c866f97fa161469ce828f52dfa").toLowerCase();
+const expectedAmount = process.env.ABC_EXPECTED_CLAIM_USDG_ATOMIC ?? "26255820";
 const hashPattern = /^0x[0-9a-f]{64}$/;
 const addressPattern = /^0x[0-9a-f]{40}$/;
 const transferTopic = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
@@ -36,20 +36,30 @@ if (!hashPattern.test(txHash)) throw new Error("ABC_CLAIM_TX_HASH is invalid");
 for (const [name, value] of [["ABC_FEE_ESCROW_ADDRESS", escrow], ["ABC_USDG_TOKEN_ADDRESS", token], ["ABC_CENTRAL_WALLET_ADDRESS", treasury]]) {
   if (!addressPattern.test(value)) throw new Error(name + " is invalid");
 }
-if (expectedAmount !== undefined && !/^\d+$/.test(expectedAmount)) throw new Error("ABC_EXPECTED_CLAIM_USDG_ATOMIC must be an integer");
+if (!/^\\d+$/.test(expectedAmount)) throw new Error("ABC_EXPECTED_CLAIM_USDG_ATOMIC must be an integer");
 
 let rpcId = 0;
 async function rpc(method, params) {
-  const response = await fetch(rpcUrl, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ jsonrpc: "2.0", id: ++rpcId, method, params }),
-    signal: AbortSignal.timeout(15_000),
-  });
-  if (!response.ok) throw new Error(`RPC HTTP ${response.status}`);
-  const payload = await response.json();
-  if (payload.error) throw new Error(`RPC ${method} failed: ${payload.error.message ?? "unknown error"}`);
-  return payload.result;
+  let last;
+  for (const url of rpcEndpoints) {
+    try {
+      const response = await fetch(url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: ++rpcId, method, params }),
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!response.ok) throw new Error("RPC HTTP " + response.status);
+      const payload = await response.json();
+      if (payload.error || payload.result === undefined) {
+        throw new Error(payload.error?.message ?? "RPC result missing");
+      }
+      return payload.result;
+    } catch (error) {
+      last = error;
+    }
+  }
+  throw new Error("All configured read-only Robinhood RPC endpoints failed for " + method + ": " + String(last));
 }
 function indexedAddress(topic) {
   if (typeof topic !== "string" || !/^0x[0-9a-f]{64}$/i.test(topic)) throw new Error("Malformed Transfer address topic");
@@ -96,7 +106,7 @@ if (matches.length !== 1) {
   throw new Error(`Selected claim receipt must contain exactly one escrow-to-treasury USDG transfer; found ${matches.length}`);
 }
 const amount = quantity(matches[0].data, "USDG transfer amount");
-if (amount <= 0n || (expectedAmount !== undefined && amount !== BigInt(expectedAmount))) {
+if (amount <= 0n || amount !== BigInt(expectedAmount)) {
   throw new Error("Selected claim receipt transfer amount is zero or does not match the expected amount");
 }
 const logIndex = quantity(matches[0].logIndex, "transfer log index");
