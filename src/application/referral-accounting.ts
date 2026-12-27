@@ -276,7 +276,7 @@ export async function retryUnaccruedReferralRewards(
           AND NOT EXISTS (
             SELECT 1 FROM abc_private.referral_rewards rr WHERE rr.settlement_id=s.id
           )
-        ORDER BY s.created_at ASC
+        ORDER BY s.id ASC
         LIMIT $1`,
       [limit],
     );
