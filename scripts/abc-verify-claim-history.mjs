@@ -36,7 +36,7 @@ if (!hashPattern.test(txHash)) throw new Error("ABC_CLAIM_TX_HASH is invalid");
 for (const [name, value] of [["ABC_FEE_ESCROW_ADDRESS", escrow], ["ABC_USDG_TOKEN_ADDRESS", token], ["ABC_CENTRAL_WALLET_ADDRESS", treasury]]) {
   if (!addressPattern.test(value)) throw new Error(name + " is invalid");
 }
-if (expectedAmount !== undefined && !/^\\d+$/.test(expectedAmount)) throw new Error("ABC_EXPECTED_CLAIM_USDG_ATOMIC must be an integer");
+if (expectedAmount !== undefined && !/^\d+$/.test(expectedAmount)) throw new Error("ABC_EXPECTED_CLAIM_USDG_ATOMIC must be an integer");
 
 let rpcId = 0;
 async function rpc(method, params) {
