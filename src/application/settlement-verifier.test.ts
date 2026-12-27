@@ -134,6 +134,32 @@ test("rejects same-block participant transfer or payout when transaction order i
   }), /before the participant transferred ABC/);
 });
 
+test("accepts a same-block payout only when its transaction index follows the participant transfer", async () => {
+  const later = fixture({ payoutBlock: 17, transferIndex: 1, payoutIndex: 2 });
+  const verifier = createSettlementVerifier(later.rpc);
+  const payout = await verifier.verifyTreasuryPayout({
+    participantWallet: participant, minimumBlockNumber: 17n,
+    participantTransferTxHash: later.transferHash,
+    buybackAmountUsdGAtomic: 102n, payoutTxHash: later.payoutHash,
+  });
+  assert.equal(payout.payoutBlockNumber, 17n);
+
+  const missingIndex = fixture({ payoutBlock: 17, transferIndex: 1, payoutIndex: 2 });
+  const rpcWithoutPayoutIndex: RpcTransport = async (method, params) => {
+    const result = await missingIndex.rpc(method, params);
+    if (method === "eth_getTransactionReceipt" && params[0] === missingIndex.payoutHash && result && typeof result === "object") {
+      const { transactionIndex: _ignored, ...receiptWithoutIndex } = result as Record<string, unknown>;
+      return receiptWithoutIndex;
+    }
+    return result;
+  };
+  await assert.rejects(createSettlementVerifier(rpcWithoutPayoutIndex).verifyTreasuryPayout({
+    participantWallet: participant, minimumBlockNumber: 17n,
+    participantTransferTxHash: missingIndex.transferHash,
+    buybackAmountUsdGAtomic: 102n, payoutTxHash: missingIndex.payoutHash,
+  }), /missing its transaction index/);
+});
+
 test("rejects non-final transactions, wrong ABC recipient and wrong payout sender", async () => {
   const notFinal = fixture({ finalized: 16 });
   await assert.rejects(createSettlementVerifier(notFinal.rpc).verifyParticipantLegs({
