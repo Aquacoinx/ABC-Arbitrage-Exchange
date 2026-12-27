@@ -250,6 +250,55 @@ export async function reservePendingReferralWithdrawal(
   } finally { client.release(); }
 }
 
+/**
+ * Retries referral accruals for finalized, settled profitable cycles. This
+ * makes accrual recovery independent of a participant resubmitting a request.
+ * The reward insert and referral-ledger entry remain idempotent per settlement.
+ */
+export async function retryUnaccruedReferralRewards(
+  pool: SqlPool,
+  limit = 100,
+): Promise<{ scanned: number; accrued: number; skipped: number; failed: number }> {
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) {
+    throw new Error("Referral retry batch limit must be between 1 and 500");
+  }
+  const client = await pool.connect();
+  let settlements: string[];
+  try {
+    const result = await client.query<{ id: string }>(
+      `SELECT s.id
+         FROM abc_private.settlements s
+         JOIN abc_private.quotes q ON q.id=s.quote_id AND q.trader_id=s.trader_id
+         JOIN abc_private.traders t ON t.id=s.trader_id
+        WHERE s.finalized=true AND q.status='SETTLED'
+          AND t.referred_by_trader_id IS NOT NULL
+          AND t.referred_by_trader_id <> s.trader_id
+          AND NOT EXISTS (
+            SELECT 1 FROM abc_private.referral_rewards rr WHERE rr.settlement_id=s.id
+          )
+        ORDER BY s.created_at ASC
+        LIMIT $1`,
+      [limit],
+    );
+    settlements = result.rows.map((row) => row.id);
+  } finally {
+    client.release();
+  }
+
+  let accrued = 0, skipped = 0, failed = 0;
+  for (const settlementId of settlements) {
+    try {
+      const result = await accrueReferralReward(pool, settlementId);
+      if (result.accrued) accrued++;
+      else skipped++;
+    } catch {
+      // Leave failed settlements eligible for the next scheduled retry.
+      failed++;
+    }
+  }
+  return { scanned: settlements.length, accrued, skipped, failed };
+}
+
 /** Marks a manually executed payout only after an external verifier confirms finality. */
 export async function confirmReferralPayout(
   pool: SqlPool, withdrawalId: string, transactionHash: string, finalized: boolean,
