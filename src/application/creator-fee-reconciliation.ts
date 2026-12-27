@@ -234,9 +234,9 @@ export async function scanFinalizedCreatorFeeEvents(
   } finally { client.release(); }
 }
 
-async function readFeeEscrowClaimable(rpc: RpcTransport, blockNumber: bigint): Promise<bigint> {
+async function readFeeEscrowClaimable(rpc: RpcTransport, blockTag: bigint | "latest"): Promise<bigint> {
   const data = CLAIMABLE_SELECTOR + addressWord(market.centralWallet) + addressWord(market.quoteAssetAddress);
-  const result = await rpc("eth_call", [{ to: market.feeEscrowAddress, data }, hex(blockNumber)]);
+  const result = await rpc("eth_call", [{ to: market.feeEscrowAddress, data }, typeof blockTag === "bigint" ? hex(blockTag) : blockTag]);
   if (typeof result !== "string" || !/^0x[0-9a-f]{64}$/i.test(result)) throw new Error("Fee escrow claimable getter returned invalid data");
   return BigInt(result);
 }
@@ -247,8 +247,9 @@ export interface CreatorFeeClaimResult {
   amountUsdGAtomic: string;
   buybackAllocationUsdGAtomic: string;
   operationsAllocationUsdGAtomic: string;
-  claimableBeforeUsdGAtomic: string;
-  claimableAfterUsdGAtomic: string;
+  claimableBeforeUsdGAtomic?: string;
+  claimableAfterUsdGAtomic?: string;
+  alreadyRecorded?: boolean;
 }
 
 export async function verifyAndRecordCreatorFeeClaim(
@@ -278,6 +279,33 @@ export async function verifyAndRecordCreatorFeeClaim(
   if (transfers.length !== 1) throw new Error("Fee claim receipt must contain exactly one USDG transfer from fee escrow to central wallet");
   const transferAmount = word(transfers[0]!.data, 0);
   if (transferAmount <= 0n) throw new Error("Fee claim USDG transfer amount is zero");
+  const logIndex = Number(BigInt(transfers[0]!.logIndex));
+  if (!Number.isSafeInteger(logIndex) || logIndex < 0) throw new Error("Invalid fee claim transfer log index");
+
+  // Idempotent replay must not require archive-state access. Validate the raw
+  // finalized receipt first, then return the already committed accounting row.
+  const existingClient = await pool.connect();
+  try {
+    const existing = await existingClient.query<{ id: string; amount_usdg_atomic: string }>(
+      `SELECT id,amount_usdg_atomic::text FROM abc_private.creator_fee_claim_receipts
+        WHERE chain_id=$1 AND transaction_hash=$2 AND log_index=$3`,
+      [CHAIN_ID, txHash, logIndex],
+    );
+    if (existing.rows[0]) {
+      if (BigInt(existing.rows[0].amount_usdg_atomic) !== transferAmount) {
+        throw new Error("Recorded fee claim amount differs from its finalized USDG transfer");
+      }
+      const amount = BigInt(existing.rows[0].amount_usdg_atomic);
+      const buyback = amount * 8_000n / 10_000n;
+      return {
+        claimReceiptId: existing.rows[0].id, transactionHash: txHash,
+        amountUsdGAtomic: amount.toString(),
+        buybackAllocationUsdGAtomic: buyback.toString(),
+        operationsAllocationUsdGAtomic: (amount - buyback).toString(),
+        alreadyRecorded: true,
+      };
+    }
+  } finally { existingClient.release(); }
 
   const scan = await scanFinalizedCreatorFeeEvents(pool, rpc, blockNumber);
   if (BigInt(scan.scannedToBlock) < blockNumber) throw new Error("Creator fee accrual scanner has not reached the claim block");
@@ -290,21 +318,6 @@ export async function verifyAndRecordCreatorFeeClaim(
   let open = false;
   try {
     await client.query("BEGIN ISOLATION LEVEL READ COMMITTED"); open = true;
-    const existing = await client.query<{ id: string; amount_usdg_atomic: string }>(
-      `SELECT id,amount_usdg_atomic::text FROM abc_private.creator_fee_claim_receipts
-        WHERE chain_id=$1 AND transaction_hash=$2 AND log_index=$3`,
-      [CHAIN_ID, txHash, Number(BigInt(transfers[0]!.logIndex))],
-    );
-    if (existing.rows[0]) {
-      await client.query("COMMIT"); open = false;
-      return {
-        claimReceiptId: existing.rows[0].id, transactionHash: txHash,
-        amountUsdGAtomic: existing.rows[0].amount_usdg_atomic,
-        buybackAllocationUsdGAtomic: (BigInt(existing.rows[0].amount_usdg_atomic) * 8_000n / 10_000n).toString(),
-        operationsAllocationUsdGAtomic: (BigInt(existing.rows[0].amount_usdg_atomic) - BigInt(existing.rows[0].amount_usdg_atomic) * 8_000n / 10_000n).toString(),
-        claimableBeforeUsdGAtomic: claimableBefore.toString(), claimableAfterUsdGAtomic: claimableAfter.toString(),
-      };
-    }
     const sameBlockAccrual = await client.query<{ amount: string }>(
       "SELECT COALESCE(sum(amount_usdg_atomic),0)::text AS amount FROM abc_private.creator_fee_receipts WHERE block_number=$1 AND finalized=true",
       [blockNumber.toString()],
@@ -320,8 +333,6 @@ export async function verifyAndRecordCreatorFeeClaim(
     );
     const unclaimedAmount = BigInt(unclaimed.rows[0]?.amount ?? "0");
     if (transferAmount > unclaimedAmount) throw new Error("Claimed USDG exceeds unclaimed finalized Pons creator-fee accrual");
-    const logIndex = Number(BigInt(transfers[0]!.logIndex));
-    if (!Number.isSafeInteger(logIndex) || logIndex < 0) throw new Error("Invalid fee claim transfer log index");
     const inserted = await client.query<{ id: string }>(
       `INSERT INTO abc_private.creator_fee_claim_receipts
          (chain_id,transaction_hash,log_index,recipient_wallet,amount_usdg_atomic,block_number,finalized)
@@ -571,10 +582,20 @@ export function createCreatorFeeReconciliationHandler(dependencies: {
         }
         const result = await runAudited("CREATOR_FEE_STATUS", async () => {
           const finalizedBlock = await readFinalizedBlockNumber(dependencies.rpc!);
-          const [claimable, client] = await Promise.all([
-            readFeeEscrowClaimable(dependencies.rpc!, finalizedBlock),
-            dependencies.pool.connect(),
-          ]);
+          let claimableBlockTag: "FINALIZED" | "LATEST_FALLBACK" = "FINALIZED";
+          let claimable: bigint;
+          try {
+            claimable = await readFeeEscrowClaimable(dependencies.rpc!, finalizedBlock);
+          } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            if (!/historical state.*not available|missing trie node|state unavailable/i.test(message)) throw error;
+            // Some RPC backends can serve the current state but do not retain
+            // the finalized block's historical state. Report the fallback tag
+            // explicitly instead of failing the entire treasury status panel.
+            claimable = await readFeeEscrowClaimable(dependencies.rpc!, "latest");
+            claimableBlockTag = "LATEST_FALLBACK";
+          }
+          const client = await dependencies.pool.connect();
           try {
             const [treasury, accrued, claimed] = await Promise.all([
               client.query<{ creator_fees_received_usdg: string; buyback_available_usdg: string; buyback_committed_usdg: string; buyback_spent_usdg: string; operations_retained_usdg: string }>(
@@ -591,6 +612,7 @@ export function createCreatorFeeReconciliationHandler(dependencies: {
             return {
               status: "TREASURY_STATUS",
               finalizedBlockNumber: finalizedBlock.toString(),
+              feeEscrowClaimableBlockTag: claimableBlockTag,
               feeEscrowClaimableUsdGAtomic: claimable.toString(),
               creatorFeeAccruedUsdGAtomic: accruedAmount.toString(),
               creatorFeeClaimedUsdGAtomic: claimedAmount.toString(),
@@ -599,6 +621,7 @@ export function createCreatorFeeReconciliationHandler(dependencies: {
             };
           } finally { client.release(); }
         }, (value) => ({ finalizedBlockNumber: value.finalizedBlockNumber,
+          feeEscrowClaimableBlockTag: value.feeEscrowClaimableBlockTag,
           feeEscrowClaimableUsdGAtomic: value.feeEscrowClaimableUsdGAtomic,
           creatorFeeAccruedUsdGAtomic: value.creatorFeeAccruedUsdGAtomic,
           creatorFeeClaimedUsdGAtomic: value.creatorFeeClaimedUsdGAtomic }));

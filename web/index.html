@@ -35,6 +35,7 @@
 
 
 .referral-card{grid-column:1/-1}.referral-code-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;border:1px solid #30485b;border-radius:11px;background:#0b1522;margin:14px 0}.referral-code-row strong{font:700 15px ui-monospace,monospace;letter-spacing:1px;color:var(--mint);overflow-wrap:anywhere}.referral-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:14px 0}.referral-stats>div{padding:12px;border:1px solid #263b50;border-radius:11px;background:#101f2e}.referral-stats span{display:block;color:var(--muted);font-size:10px}.referral-stats b{display:block;margin-top:5px;font:700 16px Manrope}@media(max-width:620px){.referral-stats{grid-template-columns:repeat(2,1fr)}}
+.okx-wallet-status{margin-top:10px;min-height:18px;color:#a8b7c9;font-size:11px}.okx-wallet-status[data-state=error]{color:var(--red)}.okx-wallet-status[data-state=success]{color:var(--mint)}
 .queue-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:15px}.queue-actions .btn{min-width:170px}.queue-details{margin-top:12px;padding:10px 12px;border:1px solid #30485b;border-radius:10px;background:#101f2e;color:#c8d8e8;font-size:11px;line-height:1.7}.queue-details[hidden]{display:none}.queue-feedback{margin-top:10px;min-height:18px}.queue-feedback[data-state=error]{color:var(--red)}.queue-feedback[data-state=success]{color:var(--mint)}#join-queue:disabled{opacity:.5;cursor:not-allowed;transform:none}
 </style>
 </head>
@@ -194,11 +195,13 @@
     <div class="quote-metric"><span>Operations retained (20%)</span><strong id="treasury-operations-retained">—</strong></div>
    </div>
    <div class="quote-form-row">
+    <button class="btn btn-ghost" id="verify-okx-treasury-wallet" type="button">Verify connected OKX treasury wallet</button>
     <button class="btn btn-ghost" id="treasury-refresh" type="button">Refresh treasury status</button>
     <button class="btn btn-ghost" id="treasury-scan" type="button">Scan finalized fee events</button>
    </div>
    <div class="field"><label for="creator-fee-claim-tx">Finalized fee escrow claim transaction hash</label><input id="creator-fee-claim-tx" type="text" maxlength="66" placeholder="0x…" autocomplete="off"></div>
    <button class="btn btn-main" id="treasury-record-claim" type="button">Verify and record fee claim →</button>
+   <div class="okx-wallet-status" id="okx-treasury-wallet-status" role="status" aria-live="polite">Connect OKX Wallet and verify the central treasury address before any treasury action.</div>
    <div class="quote-note" id="treasury-admin-feedback" role="status" aria-live="polite"></div>
   </article>
   <article class="dash-card"><div class="eyebrow">Account security</div><h3>Wallet verified</h3><p id="dash-address">Your wallet session is active.</p><div class="privacy">Your session is private. Treasury reserves, internal operating balances and other participants' information are never displayed here.</div></article>
@@ -282,6 +285,7 @@ let mode = "signup";
 let busy = false;
 let activeAddress = "";
 let activeProvider = null;
+let activeWalletInfo = null;
 let profileComplete = false;
 let queueBusy = false;
 let hasActiveQueue = false;
@@ -316,9 +320,20 @@ $("signin-tab").addEventListener("click", () => setMode("signin"));
 
 function addWallet(info, provider) {
   if (!provider || typeof provider.request !== "function") return;
-  const key = info.uuid || info.rdns || info.name || "injected-" + discovered.size;
+  const isOkx = Boolean(provider.isOKXWallet || provider.isOkxWallet ||
+    /okx|okex/i.test(String(info.name || "") + " " + String(info.rdns || "")));
+  const normalizedInfo = isOkx ? { ...info, name: "OKX Wallet", rdns: info.rdns || "com.okex.wallet" } : info;
+  const existing = [...discovered.entries()].find(([, entry]) => entry.provider === provider);
+  if (existing) {
+    if (isOkx && existing[1].info.name !== "OKX Wallet") {
+      discovered.set(existing[0], { info: normalizedInfo, provider });
+      renderWallets();
+    }
+    return;
+  }
+  const key = normalizedInfo.uuid || normalizedInfo.rdns || normalizedInfo.name || "injected-" + discovered.size;
   if (discovered.has(key)) return;
-  discovered.set(key, { info, provider });
+  discovered.set(key, { info: normalizedInfo, provider });
   renderWallets();
 }
 function renderWallets() {
@@ -360,6 +375,7 @@ function discoverWallets() {
     if (detail && detail.info && detail.provider) addWallet(detail.info, detail.provider);
   });
   window.dispatchEvent(new Event("eip6963:requestProvider"));
+  if (window.okxwallet) addWallet({ name: "OKX Wallet", rdns: "com.okex.wallet" }, window.okxwallet);
   const injected = window.ethereum;
   if (injected && Array.isArray(injected.providers)) {
     injected.providers.forEach((provider, index) => addWallet({ name: provider.isMetaMask ? "MetaMask" : "EVM wallet " + (index + 1), rdns: "injected-" + index }, provider));
@@ -386,6 +402,7 @@ async function authenticate(key) {
   if (!entry) return;
   busy = true;
   activeProvider = entry.provider;
+  activeWalletInfo = entry.info;
   renderWallets();
   setStatus("Check your wallet and approve the sign-in message. No transaction will be sent.");
   try {
@@ -406,6 +423,50 @@ async function authenticate(key) {
     renderWallets();
   }
 }
+const ABC_CENTRAL_WALLET = "0x7d2fdbd9d99287c866f97fa161469ce828f52dfa";
+const ABC_ROBINHOOD_CHAIN_ID = 4663;
+async function verifyOkxTreasuryWallet() {
+  const output = $("okx-treasury-wallet-status");
+  const button = $("verify-okx-treasury-wallet");
+  if (!activeProvider || !activeWalletInfo) {
+    output.textContent = "Connect OKX Wallet first.";
+    output.dataset.state = "error";
+    return;
+  }
+  const isOkx = Boolean(activeProvider.isOKXWallet || activeProvider.isOkxWallet ||
+    /okx|okex/i.test(String(activeWalletInfo.name || "") + " " + String(activeWalletInfo.rdns || "")));
+  if (!isOkx) {
+    output.textContent = "The active sign-in wallet is not identified as OKX Wallet. Sign in with OKX Wallet to continue.";
+    output.dataset.state = "error";
+    return;
+  }
+  button.disabled = true;
+  output.textContent = "Checking the connected OKX account and Robinhood Chain network…";
+  output.dataset.state = "info";
+  try {
+    const [accounts, chainId] = await Promise.all([
+      activeProvider.request({ method: "eth_accounts" }),
+      activeProvider.request({ method: "eth_chainId" })
+    ]);
+    const connected = Array.isArray(accounts) && typeof accounts[0] === "string" ? accounts[0] : "";
+    if (!/^0x[0-9a-f]{40}$/i.test(connected) ||
+        connected.toLowerCase() !== ABC_CENTRAL_WALLET.toLowerCase()) {
+      throw new Error("Connected OKX account does not match the configured central treasury wallet.");
+    }
+    const numericChainId = typeof chainId === "string" ? Number.parseInt(chainId, 16) : Number(chainId);
+    if (numericChainId !== ABC_ROBINHOOD_CHAIN_ID) {
+      throw new Error("OKX Wallet is connected to chain " + String(numericChainId) + "; switch to Robinhood Chain (4663) and retry.");
+    }
+    output.textContent = "Verified: OKX Wallet, central treasury address and Robinhood Chain (4663). No transaction was signed or sent.";
+    output.dataset.state = "success";
+  } catch (error) {
+    output.textContent = error instanceof Error ? error.message : "OKX treasury wallet verification failed.";
+    output.dataset.state = "error";
+  } finally {
+    button.disabled = false;
+  }
+}
+$("verify-okx-treasury-wallet").addEventListener("click", verifyOkxTreasuryWallet);
 function setQueueFeedback(message, state = "info") {
   const feedback = $("queue-feedback");
   feedback.textContent = message;
@@ -972,6 +1033,7 @@ $("signout").addEventListener("click", async () => {
   $("dashboard").style.display = "none";
   activeAddress = "";
   activeProvider = null;
+  activeWalletInfo = null;
   profileComplete = false;
   queueStatusKnown = false;
   hasActiveQueue = false;
