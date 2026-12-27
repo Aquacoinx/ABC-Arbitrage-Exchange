@@ -374,6 +374,122 @@ export async function verifyAndRecordCreatorFeeClaim(
   } finally { client.release(); }
 }
 
+
+const indexedAddressTopic = (address: string) => "0x" + addressWord(address);
+const TRANSFER_FROM_ESCROW_TO_TREASURY_TOPICS = [
+  TRANSFER_TOPIC,
+  indexedAddressTopic(market.feeEscrowAddress),
+  indexedAddressTopic(market.centralWallet),
+];
+
+/**
+ * Daily cron reconciliation for fee-escrow claims sent to the configured
+ * central wallet. It discovers only finalized USDG Transfer logs emitted by
+ * the configured USDG token, then reuses the full receipt/claimable/accrual
+ * verifier and atomic treasury journal writer above. It never submits txs.
+ */
+export async function reconcileFinalizedCentralWalletFeeClaims(
+  pool: SqlPool,
+  rpc: RpcTransport,
+): Promise<{
+  scannedToBlock: string;
+  claimSearchFromBlock: string;
+  finalizedBlockNumber: string;
+  discoveredClaims: number;
+  reconciledClaims: CreatorFeeClaimResult[];
+}> {
+  const scan = await scanFinalizedCreatorFeeEvents(pool, rpc);
+  const finalizedBlock = BigInt(scan.finalizedBlockNumber);
+  const launchReceipt = asReceipt(
+    await rpc("eth_getTransactionReceipt", [LAUNCH_TX_HASH]),
+    LAUNCH_TX_HASH,
+  );
+  const launchBlock = BigInt(launchReceipt.blockNumber);
+  const client = await pool.connect();
+  let fromBlock: bigint;
+  try {
+    const latest = await client.query<{ block_number: string | null }>(
+      "SELECT max(block_number)::text AS block_number FROM abc_private.creator_fee_claim_receipts WHERE chain_id=$1 AND recipient_wallet=$2 AND finalized=true",
+      [CHAIN_ID, market.centralWallet],
+    );
+    const lastClaimBlock = latest.rows[0]?.block_number;
+    // Re-read the last claimed block inclusively so another claim in the same
+    // block is not skipped. Receipt/log unique keys make this idempotent.
+    fromBlock = lastClaimBlock ? BigInt(lastClaimBlock) : launchBlock;
+  } finally {
+    client.release();
+  }
+  if (fromBlock > finalizedBlock) {
+    return {
+      scannedToBlock: scan.scannedToBlock,
+      claimSearchFromBlock: fromBlock.toString(),
+      finalizedBlockNumber: finalizedBlock.toString(),
+      discoveredClaims: 0,
+      reconciledClaims: [],
+    };
+  }
+  const candidateLogs: RpcLog[] = [];
+  for (let start = fromBlock; start <= finalizedBlock; start += BATCH_BLOCKS) {
+    const end = start + BATCH_BLOCKS - 1n < finalizedBlock ? start + BATCH_BLOCKS - 1n : finalizedBlock;
+    const result = await rpc("eth_getLogs", [{
+      address: market.quoteAssetAddress,
+      fromBlock: hex(start),
+      toBlock: hex(end),
+      topics: TRANSFER_FROM_ESCROW_TO_TREASURY_TOPICS,
+    }]);
+    if (!Array.isArray(result)) throw new Error("RPC returned an invalid fee-escrow transfer log collection");
+    for (const item of result as RpcLog[]) {
+      if (item.address.toLowerCase() !== market.quoteAssetAddress ||
+          item.topics[0]?.toLowerCase() !== TRANSFER_TOPIC ||
+          item.topics[1]?.toLowerCase() !== indexedAddressTopic(market.feeEscrowAddress) ||
+          item.topics[2]?.toLowerCase() !== indexedAddressTopic(market.centralWallet)) {
+        throw new Error("RPC returned a fee-claim log outside the exact USDG escrow-to-treasury filter");
+      }
+      if (BigInt(item.blockNumber) <= finalizedBlock) candidateLogs.push(item);
+    }
+  }
+  candidateLogs.sort((a, b) => {
+    const blockDifference = BigInt(a.blockNumber) - BigInt(b.blockNumber);
+    if (blockDifference !== 0n) return blockDifference < 0n ? -1 : 1;
+    const indexDifference = BigInt(a.logIndex) - BigInt(b.logIndex);
+    return indexDifference < 0n ? -1 : indexDifference > 0n ? 1 : 0;
+  });
+  // Historical eth_call is block-granular on this RPC. If multiple candidate
+  // claims share a block, the before/after claimable-balance delta cannot be
+  // attributed safely to each transaction, so fail closed rather than guess.
+  const claimsPerBlock = new Map<string, number>();
+  for (const log of candidateLogs) {
+    const block = BigInt(log.blockNumber).toString();
+    claimsPerBlock.set(block, (claimsPerBlock.get(block) ?? 0) + 1);
+  }
+  if ([...claimsPerBlock.values()].some((count) => count > 1)) {
+    throw new Error("Multiple escrow claims in one block require transaction-index historical state; automatic reconciliation paused safely");
+  }
+  const reconciledClaims: CreatorFeeClaimResult[] = [];
+  for (const log of candidateLogs) {
+    if (!/^0x[0-9a-f]{64}$/i.test(log.transactionHash) ||
+        !/^0x[0-9a-f]+$/i.test(log.data)) {
+      throw new Error("Malformed escrow-to-treasury USDG transfer log");
+    }
+    const amount = word(log.data, 0);
+    if (amount <= 0n) throw new Error("Escrow-to-treasury transfer has zero USDG amount");
+    // verifyAndRecordCreatorFeeClaim fetches the complete raw receipt and
+    // independently checks sender, destination, finalized status, exactly one
+    // matching Transfer, historical escrow claimable delta, accrued-fee cap,
+    // idempotency, and all three ledger writes in one DB transaction.
+    reconciledClaims.push(
+      await verifyAndRecordCreatorFeeClaim(pool, rpc, log.transactionHash),
+    );
+  }
+  return {
+    scannedToBlock: scan.scannedToBlock,
+    claimSearchFromBlock: fromBlock.toString(),
+    finalizedBlockNumber: finalizedBlock.toString(),
+    discoveredClaims: candidateLogs.length,
+    reconciledClaims,
+  };
+}
+
 export function createCreatorFeeReconciliationHandler(dependencies: {
   pool: SqlPool;
   rpc: RpcTransport | null;
@@ -432,10 +548,11 @@ export function createCreatorFeeReconciliationHandler(dependencies: {
           return json(401, { error: "CENTRAL_TREASURY_AUTH_REQUIRED" });
         }
         const result = await runAudited("CREATOR_FEE_SCAN",
-          () => scanFinalizedCreatorFeeEvents(dependencies.pool, dependencies.rpc!),
-          (value) => ({ scannedToBlock: value.scannedToBlock, insertedReceipts: value.insertedReceipts,
-            insertedCreatorFeesUsdGAtomic: value.insertedCreatorFeesUsdGAtomic }));
-        return json(200, { status: "SCANNED", ...result });
+          () => reconcileFinalizedCentralWalletFeeClaims(dependencies.pool, dependencies.rpc!),
+          (value) => ({ scannedToBlock: value.scannedToBlock,
+            discoveredClaims: value.discoveredClaims,
+            reconciledClaims: value.reconciledClaims.length }));
+        return json(200, { status: "SCANNED_AND_CLAIMS_RECONCILED", ...result });
       }
       if (body.action === "claim" && typeof body.transactionHash === "string") {
         if (!adminAuthorized) {
