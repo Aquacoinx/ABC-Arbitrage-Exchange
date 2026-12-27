@@ -548,10 +548,11 @@ export function createCreatorFeeReconciliationHandler(dependencies: {
           return json(401, { error: "CENTRAL_TREASURY_AUTH_REQUIRED" });
         }
         const result = await runAudited("CREATOR_FEE_SCAN",
-          () => scanFinalizedCreatorFeeEvents(dependencies.pool, dependencies.rpc!),
-          (value) => ({ scannedToBlock: value.scannedToBlock, insertedReceipts: value.insertedReceipts,
-            insertedCreatorFeesUsdGAtomic: value.insertedCreatorFeesUsdGAtomic }));
-        return json(200, { status: "SCANNED", ...result });
+          () => reconcileFinalizedCentralWalletFeeClaims(dependencies.pool, dependencies.rpc!),
+          (value) => ({ scannedToBlock: value.scannedToBlock,
+            discoveredClaims: value.discoveredClaims,
+            reconciledClaims: value.reconciledClaims.length }));
+        return json(200, { status: "SCANNED_AND_CLAIMS_RECONCILED", ...result });
       }
       if (body.action === "claim" && typeof body.transactionHash === "string") {
         if (!adminAuthorized) {
