@@ -179,7 +179,7 @@ test("participant quote-to-settlement, retry safety, referral accrual and treasu
     [wallet, authUserId, referrer.rows[0]!.id],
   );
   const traderId = trader.rows[0]!.id;
-  const operatorTrader = await pool.query(
+  await pool.query(
     "INSERT INTO abc_private.traders(wallet_address,auth_user_id) VALUES ($1,$2)",
     [ABC_PONS_V4_MARKET.centralWallet, operatorUserId],
   );
