@@ -30,7 +30,7 @@ const round = (answer: bigint, timestamp: bigint) => "0x" + [
 function fixture(overrides: {
   finalized?: number; buyTimestamp?: bigint; transferTo?: string; payoutFrom?: string;
   transferBlock?: number; payoutBlock?: number; buyIndex?: number; transferIndex?: number; payoutIndex?: number;
-  chainId?: string;
+  chainId?: string; transferToken?: string; payoutToken?: string; payoutAmount?: bigint;
 } = {}) {
   const buyHash = "0x" + "11".repeat(32), transferHash = "0x" + "22".repeat(32), payoutHash = "0x" + "33".repeat(32);
   const buyTimestamp = overrides.buyTimestamp ?? baseTime + 5n;
@@ -53,10 +53,10 @@ function fixture(overrides: {
   const transferBlock = overrides.transferBlock ?? 17;
   const payoutBlock = overrides.payoutBlock ?? 18;
   const transferReceipt = receipt(transferHash, participant, transferBlock, [
-    transfer(market.tokenAddress, participant, overrides.transferTo ?? market.centralWallet, 100n, 5),
+    transfer(overrides.transferToken ?? market.tokenAddress, participant, overrides.transferTo ?? market.centralWallet, 100n, 5),
   ], overrides.transferIndex ?? 1);
   const payoutReceipt = receipt(payoutHash, overrides.payoutFrom ?? market.centralWallet, payoutBlock, [
-    transfer(market.quoteAssetAddress, market.centralWallet, participant, 102n, 6),
+    transfer(overrides.payoutToken ?? market.quoteAssetAddress, market.centralWallet, participant, overrides.payoutAmount ?? 102n, 6),
   ], overrides.payoutIndex ?? 2);
   const receipts = new Map([[buyHash, buyReceipt], [transferHash, transferReceipt], [payoutHash, payoutReceipt]]);
   const blocks = new Map([
@@ -197,4 +197,29 @@ test("rejects settlement receipts served by a different EVM chain", async () => 
     buyTxHash: wrongChain.buyHash,
     transferTxHash: wrongChain.transferHash,
   }), /wrong chain.*Robinhood Chain 4663/i);
+});
+
+test("rejects synthetic receipts with the wrong token or payout amount", async () => {
+  // These are deliberately synthetic parser fixtures, not historical on-chain transactions.
+  const wrongTransferToken = fixture({ transferToken: market.quoteAssetAddress });
+  await assert.rejects(createSettlementVerifier(wrongTransferToken.rpc).verifyParticipantLegs({
+    participantWallet: participant, quoteIssuedAtMs: Number(baseTime) * 1000,
+    quoteExpiresAtMs: Number(baseTime + 20n) * 1000, quotePurchaseCostUsdGAtomic: 100n,
+    quoteAbcQuantityAtomic: 100n, buyTxHash: wrongTransferToken.buyHash,
+    transferTxHash: wrongTransferToken.transferHash,
+  }), /exactly the quoted ABC amount/);
+
+  const wrongPayoutToken = fixture({ payoutToken: market.tokenAddress });
+  await assert.rejects(createSettlementVerifier(wrongPayoutToken.rpc).verifyTreasuryPayout({
+    participantWallet: participant, minimumBlockNumber: 17n,
+    participantTransferTxHash: wrongPayoutToken.transferHash,
+    buybackAmountUsdGAtomic: 102n, payoutTxHash: wrongPayoutToken.payoutHash,
+  }), /exact central-to-participant USDG transfer/);
+
+  const wrongPayoutAmount = fixture({ payoutAmount: 101n });
+  await assert.rejects(createSettlementVerifier(wrongPayoutAmount.rpc).verifyTreasuryPayout({
+    participantWallet: participant, minimumBlockNumber: 17n,
+    participantTransferTxHash: wrongPayoutAmount.transferHash,
+    buybackAmountUsdGAtomic: 102n, payoutTxHash: wrongPayoutAmount.payoutHash,
+  }), /exact central-to-participant USDG transfer/);
 });
