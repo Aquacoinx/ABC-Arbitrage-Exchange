@@ -72,8 +72,15 @@ export function createOkxWalletExecutionAdapter(input: {
           throw new Error("OKX Wallet returned an invalid transaction hash");
         }
       } catch (error) {
-        const reason = error instanceof Error ? error.message : "Unknown OKX Wallet submission failure";
-        await input.journal.markFailed(request.idempotencyKey, reason);
+        // Only an explicit EIP-1193 user rejection proves that no transaction
+        // was submitted. Provider/network errors can happen after broadcast;
+        // keep the reservation locked for receipt reconciliation in that case.
+        const code = error && typeof error === "object" && "code" in error
+          ? (error as { code?: unknown }).code : undefined;
+        if (code === 4001) {
+          const reason = error instanceof Error ? error.message : "Wallet request rejected by user";
+          await input.journal.markFailed(request.idempotencyKey, reason);
+        }
         throw error;
       }
 
