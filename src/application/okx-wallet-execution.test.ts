@@ -45,10 +45,24 @@ test("OKX adapter refuses wrong chain before reservation and wallet prompt",asyn
  await assert.rejects(adapter.submit(request),/not connected to Robinhood Chain/);
  assert.equal(sent,0);
 });
+test("OKX adapter leaves reservation reserved if hash persistence fails after wallet broadcast",async()=>{
+ let failed=0, submitted=0;
+ const j:ExecutionJournal={
+  async reserve(){return "RESERVED";},
+  async markSubmitted(){submitted++;throw Error("database unavailable");},
+  async markFailed(){failed++;}
+ };
+ const adapter=createOkxWalletExecutionAdapter({
+  provider:{async request({method}){if(method==="eth_chainId")return "0x1237";if(method==="eth_accounts")return [treasury];if(method==="eth_sendTransaction")return "0x"+"a".repeat(64);throw Error("unexpected");}},
+  getPolicy:async()=>policy,journal:j,treasuryAddress:treasury,now:()=>1000000
+ });
+ await assert.rejects(adapter.submit(request),/database unavailable/);
+ assert.equal(submitted,1);assert.equal(failed,0);
+});
 test("receipt verifier accepts only matching finalized successful transaction",async()=>{
  const hash="0x"+"a".repeat(64), blockHash="0x"+"b".repeat(64);
  const receipt={transactionHash:hash,transactionIndex:"0x0",blockNumber:"0x64",blockHash,status:"0x1",from:treasury,to:target,cumulativeGasUsed:"0x5208",gasUsed:"0x5208",effectiveGasPrice:"0x3b9aca00"};
- const tx={hash,from:treasury,to:target,input:request.data,value:"0x0",nonce:"0x7",chainId:"0x1237"};
+ const tx={hash,from:treasury,to:target,input:request.data,value:"0x0",nonce:"0x7",chainId:"0x1237",gas:"0x3d090",maxFeePerGas:"0x3b9aca00"};
  const block={number:"0x64",hash:blockHash,timestamp:"0x6553f100"};
  const rpc:RpcTransport=async(method,params)=>{if(method==="eth_chainId")return "0x1237";if(method==="eth_getTransactionReceipt")return receipt;if(method==="eth_getTransactionByHash")return tx;if(method==="eth_getBlockByNumber")return params[0]==="finalized"?{number:"0x70",hash:"0x"+"c".repeat(64),timestamp:"0x6553f200"}:block;throw Error("unexpected RPC "+method);};
  const verified=await createExecutionReceiptVerifier(rpc,treasury).verify({transactionHash:hash,request});

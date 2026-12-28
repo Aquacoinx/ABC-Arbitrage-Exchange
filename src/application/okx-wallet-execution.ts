@@ -55,15 +55,14 @@ export function createOkxWalletExecutionAdapter(input: {
       const reservation = await input.journal.reserve(request.idempotencyKey, requestHash);
       if (reservation === "ALREADY_SUBMITTED") return { status: "ALREADY_SUBMITTED" };
       if (reservation === "CONFLICT") throw new Error("Execution idempotency key was reused or is awaiting reconciliation");
+
+      let result: unknown;
       try {
-        const result = await input.provider.request({
+        result = await input.provider.request({
           method: "eth_sendTransaction",
           params: [{
-            from: treasury,
-            to: request.to,
-            data: request.data,
-            value: "0x0",
-            chainId: CHAIN_ID_HEX,
+            from: treasury, to: request.to, data: request.data,
+            value: "0x0", chainId: CHAIN_ID_HEX,
             nonce: "0x" + request.nonce.toString(16),
             gas: "0x" + request.gasLimit.toString(16),
             maxFeePerGas: "0x" + request.maxFeePerGasWei.toString(16),
@@ -72,13 +71,17 @@ export function createOkxWalletExecutionAdapter(input: {
         if (typeof result !== "string" || !TX_HASH.test(result)) {
           throw new Error("OKX Wallet returned an invalid transaction hash");
         }
-        await input.journal.markSubmitted(request.idempotencyKey, result);
-        return { status: "SUBMITTED", transactionHash: result };
       } catch (error) {
         const reason = error instanceof Error ? error.message : "Unknown OKX Wallet submission failure";
         await input.journal.markFailed(request.idempotencyKey, reason);
         throw error;
       }
+
+      // Do not mark this reservation FAILED if persistence fails after the
+      // wallet has broadcast: the chain outcome is now ambiguous and requires
+      // receipt reconciliation before any retry.
+      await input.journal.markSubmitted(request.idempotencyKey, result);
+      return { status: "SUBMITTED", transactionHash: result };
     },
   };
 }
