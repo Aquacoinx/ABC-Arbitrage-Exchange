@@ -208,8 +208,9 @@ export function createParticipantQuoteHandler(dependencies: QuoteApiDependencies
       return json(503, { error: "QUOTE_RETURN_POLICY_OUTSIDE_APPROVED_2_TO_5_PERCENT_RANGE" });
     }
     if (typeof dependencies.policy.quote.maxRolling24hUsdGAtomic !== "bigint" ||
-        dependencies.policy.quote.maxRolling24hUsdGAtomic <= 0n) {
-      return json(503, { error: "VERIFIED_USDG_LIMIT_NOT_CONFIGURED" });
+        dependencies.policy.quote.maxRolling24hUsdGAtomic <= 0n ||
+        dependencies.policy.quote.maxRolling24hUsdGAtomic > 100_000_000n) {
+      return json(503, { error: "VERIFIED_USDG_LIMIT_OUTSIDE_APPROVED_100_USDG_CAP" });
     }
     // Reject an individually oversized request before invoking the external
     // provider. The quote issuer still enforces the rolling aggregate under
