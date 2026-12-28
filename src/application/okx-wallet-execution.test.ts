@@ -117,7 +117,16 @@ test("receipt verifier rejects transaction evidence that differs from the reserv
  const payoutRequest:ExecutionRequest={...request,to:usdg,data:"0xa9059cbb"+target.slice(2).padStart(64,"0")+amount.toString(16).padStart(64,"0"),amountUsdGAtomic:amount};
  const topicAddress=(address:string)=>"0x"+address.slice(2).toLowerCase().padStart(64,"0");
  const transferTopic="0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
- const receipt={transactionHash:hash,transactionIndex:"0x0",blockNumber:"0x64",blockHash,status:"0x1",from:treasury,to:usdg,cumulativeGasUsed:"0x5208",gasUsed:"0x5208",effectiveGasPrice:"0x3b9aca00",logs:[{address:usdg,topics:[transferTopic,topicAddress(treasury),topicAddress(target)],data:"0x"+amount.toString(16).padStart(64,"0")}]};
+  const receipt = {
+    transactionHash: hash, transactionIndex: "0x0", blockNumber: "0x64", blockHash,
+    status: "0x1", from: treasury, to: usdg, cumulativeGasUsed: "0x5208",
+    gasUsed: "0x5208", effectiveGasPrice: "0x3b9aca00",
+    logs: [{
+      address: usdg,
+      topics: [transferTopic, topicAddress(treasury), topicAddress(target)],
+      data: "0x" + amount.toString(16).padStart(64, "0"),
+    }],
+  };
  const baseTx={hash,from:treasury,to:usdg,input:payoutRequest.data,value:"0x0",nonce:"0x7",chainId:"0x1237",gas:"0x3d090",maxFeePerGas:"0x3b9aca00"};
  const block={number:"0x64",hash:blockHash,timestamp:"0x6553f100"};
  const cases: Array<[string,Record<string,unknown>]>=[
