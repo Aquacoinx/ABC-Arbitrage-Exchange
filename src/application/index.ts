@@ -51,3 +51,5 @@ export { createOkxWalletExecutionAdapter, getInjectedOkxWalletProvider, type Okx
 export { createExecutionReceiptVerifier, type VerifiedExecutionReceipt } from "./execution-receipt-verifier.js";
 
 export { createHttpExecutionJournal, type ExecutionJournalFetch } from "./http-execution-journal.js";
+
+export { createBrowserOkxWalletExecutionAdapter } from "./browser-okx-execution.js";
