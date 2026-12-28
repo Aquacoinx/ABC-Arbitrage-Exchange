@@ -896,8 +896,10 @@ function renderTreasuryPendingSettlements(pending) {
       try {
         await sendTreasuryPayoutWithOkx(item, okxButton, input);
       } catch (error) {
-        $("treasury-settlement-feedback").textContent = error instanceof Error
-          ? error.message : "OKX treasury payout failed closed.";
+        const message = error instanceof Error ? error.message : "OKX treasury payout failed closed.";
+        $("treasury-settlement-feedback").textContent = message === "ABC_EXECUTION_DISABLED"
+          ? "OKX payout execution is disabled in production. No transaction was sent."
+          : message;
       } finally {
         okxButton.disabled = false;
       }
