@@ -14,7 +14,7 @@ const payoutHash = "0x" + "33".repeat(32);
 const settlementId = "00000000-0000-4000-8000-000000000099";
 const intentId = "00000000-0000-4000-8000-000000000088";
 
-function fixture() {
+function fixture(verifiedEvidence = true) {
   const issuedAt = new Date(Date.now() - 5_000);
   const expiresAt = new Date(Date.now() + 60_000);
   const state = {
@@ -49,7 +49,7 @@ function fixture() {
           let rows: unknown[] = [];
           let rowCount: number | null = 0;
           if (sql.includes("FROM abc_private.execution_receipt_reconciliations")) {
-            rows = [{ verified: true }]; rowCount = 1;
+            rows = [{ verified: verifiedEvidence }]; rowCount = 1;
           } else if (sql.includes("FROM abc_private.traders t") && sql.includes("JOIN abc_private.quotes q")) {
             rows = [quote()]; rowCount = 1;
           } else if (sql.includes("FROM abc_private.settlement_intents") && sql.startsWith("SELECT id, quote_id")) {
@@ -169,4 +169,15 @@ test("accepts finalized participant legs, then finalizes only after verified man
   assert.equal(state.quoteStatus, "SETTLED");
   assert.equal(state.reservationStatus, "CONSUMED");
   assert.equal(state.intentStatus, "SETTLED");
+});
+
+test("refuses payout settlement until execution receipt reconciliation is persisted", async () => {
+  const { pool, verifier } = fixture(false);
+  const handler = createParticipantSettlementHandler({
+    pool, verifyAccessToken: async () => ({ id: traderId }), verifier,
+  });
+  const response = await handler(request({ treasuryPayoutTxHash: payoutHash }));
+  const body = await response.json() as { error: string };
+  assert.equal(response.status, 409);
+  assert.equal(body.error, "FINALIZED_EXECUTION_RECEIPT_EVIDENCE_REQUIRED");
 });
