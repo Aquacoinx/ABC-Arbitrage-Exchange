@@ -56,13 +56,46 @@ export default async function handler(request: IncomingMessage, response: Server
       const hash = typeof value.requestHash === "string" ? value.requestHash : "";
       const request = value.request && typeof value.request === "object" && !Array.isArray(value.request)
         ? value.request as Record<string, unknown> : null;
-      if (!request || request.idempotencyKey !== key || request.chainId !== 4663 ||
-          typeof request.to !== "string" || !/^0x[0-9a-f]{40}$/i.test(request.to) ||
-          typeof request.data !== "string" || !/^0x[0-9a-f]{8,}$/i.test(request.data) ||
+      const payoutKey = /^abc-payout:([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i.exec(key);
+      if (!request || !payoutKey || request.idempotencyKey !== key || request.chainId !== 4663 ||
+          typeof request.to !== "string" || request.to.toLowerCase() !== ABC_PONS_V4_MARKET.quoteAssetAddress.toLowerCase() ||
+          typeof request.data !== "string" || !/^0xa9059cbb[0-9a-f]{128}$/i.test(request.data) ||
           !["valueWei","gasLimit","maxFeePerGasWei","nonce","amountUsdGAtomic"].every((field) =>
             typeof request[field] === "string" && /^(0|[1-9][0-9]*)$/.test(request[field] as string)) ||
           typeof request.expiresAtMs !== "number" || !Number.isSafeInteger(request.expiresAtMs)) {
         return send(response, 400, { error: "INVALID_EXECUTION_REQUEST" });
+      }
+      const amount = BigInt(request.amountUsdGAtomic as string);
+      const valueWei = BigInt(request.valueWei as string);
+      const gasLimit = BigInt(request.gasLimit as string);
+      const maxFee = BigInt(request.maxFeePerGasWei as string);
+      const recipientWord = request.data.slice(10, 74);
+      const amountWord = request.data.slice(74, 138);
+      const recipient = "0x" + recipientWord.slice(24);
+      const calldataAmount = BigInt("0x" + amountWord);
+      if (valueWei !== 0n || gasLimit < 21_000n || gasLimit > 200_000n ||
+          maxFee <= 0n || maxFee > 100_000_000_000n ||
+          BigInt(request.nonce as string) < 0n || amount <= 0n || amount > 100_000_000n ||
+          calldataAmount !== amount || request.expiresAtMs <= Date.now() ||
+          request.expiresAtMs > Date.now() + 60_000) {
+        return send(response, 400, { error: "EXECUTION_TERMS_OUTSIDE_TREASURY_POLICY" });
+      }
+      const settlement = await getPool().query(
+        `SELECT lower(t.wallet_address) AS participant_wallet,
+                q.buyback_amount_usdg_atomic::text AS payout_amount
+           FROM abc_private.quotes q
+           JOIN abc_private.traders t ON t.id = q.trader_id
+           JOIN abc_private.settlement_intents si ON si.quote_id = q.id
+           JOIN abc_private.quote_reservations qr ON qr.quote_id = q.id
+          WHERE q.id = $1 AND q.status = 'ACCEPTED'
+            AND si.status = 'AWAITING_TREASURY_PAYOUT'
+            AND qr.status = 'ACTIVE'`,
+        [payoutKey[1]],
+      );
+      const pending = settlement.rows[0] as { participant_wallet?: string; payout_amount?: string } | undefined;
+      if (!pending || pending.participant_wallet !== recipient.toLowerCase() ||
+          pending.payout_amount !== amount.toString()) {
+        return send(response, 409, { error: "PAYOUT_DOES_NOT_MATCH_PENDING_SETTLEMENT" });
       }
       const canonical = [
         request.chainId, request.to.toLowerCase(), request.data.toLowerCase(),
