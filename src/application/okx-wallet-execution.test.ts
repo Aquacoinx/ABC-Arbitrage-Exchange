@@ -103,3 +103,36 @@ test("OKX adapter marks an explicit EIP-1193 user rejection failed",async()=>{
  await assert.rejects(adapter.submit({...request,idempotencyKey:"abc-user-reject-0001"}),/User rejected/);
  assert.equal(failed,1);
 });
+
+
+test("receipt verifier rejects transaction evidence that differs from the reserved request", async () => {
+ const hash="0x"+"e".repeat(64), blockHash="0x"+"f".repeat(64);
+ const receipt={transactionHash:hash,transactionIndex:"0x0",blockNumber:"0x64",blockHash,status:"0x1",from:treasury,to:target,cumulativeGasUsed:"0x5208",gasUsed:"0x5208",effectiveGasPrice:"0x3b9aca00"};
+ const baseTx={hash,from:treasury,to:target,input:request.data,value:"0x0",nonce:"0x7",chainId:"0x1237",gas:"0x3d090",maxFeePerGas:"0x3b9aca00"};
+ const block={number:"0x64",hash:blockHash,timestamp:"0x6553f100"};
+ const cases: Array<[string,Record<string,unknown>]>=[
+  ["wrong sender",{...baseTx,from:target}],
+  ["wrong recipient",{...baseTx,to:treasury}],
+  ["wrong calldata",{...baseTx,input:"0xdeadbeef"}],
+  ["nonzero value",{...baseTx,value:"0x1"}],
+  ["wrong nonce",{...baseTx,nonce:"0x8"}],
+  ["wrong chain",{...baseTx,chainId:"0x1"}],
+  ["wrong gas limit",{...baseTx,gas:"0x3d091"}],
+  ["fee above authorization",{...baseTx,maxFeePerGas:"0x77359401"}],
+  ["missing chain evidence",(({chainId: _omit, ...rest})=>rest)(baseTx)],
+ ];
+ for (const [label,tx] of cases) {
+  const rpc:RpcTransport=async(method,params)=>{
+   if(method==="eth_chainId")return "0x1237";
+   if(method==="eth_getTransactionReceipt")return receipt;
+   if(method==="eth_getTransactionByHash")return tx;
+   if(method==="eth_getBlockByNumber")return params[0]==="finalized"?{number:"0x70",hash:"0x"+"c".repeat(64),timestamp:"0x6553f200"}:block;
+   throw Error("unexpected RPC "+method);
+  };
+  await assert.rejects(
+   createExecutionReceiptVerifier(rpc,treasury).verify({transactionHash:hash,request}),
+   undefined,
+   label,
+  );
+ }
+});
