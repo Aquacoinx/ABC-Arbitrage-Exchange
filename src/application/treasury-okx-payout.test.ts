@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+// @ts-expect-error Browser JavaScript module is exercised directly by the Node test suite.
 import { createTreasuryOkxPayoutAdapter } from "../../web/assets/treasury-okx-payout.js";
 
 const treasury = "0x7d2fdbd9d99287c866f97fa161469ce828f52dfa";
