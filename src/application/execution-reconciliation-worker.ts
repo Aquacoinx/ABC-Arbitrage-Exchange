@@ -18,9 +18,13 @@ export async function reconcileSubmittedExecutions(
   pool: SqlPool,
   rpc: RpcTransport,
   limit = 50,
+  transactionHash?: string,
 ): Promise<{ scanned: number; finalized: number; pending: number; rejected: number }> {
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
     throw new Error("Invalid execution reconciliation batch size");
+  }
+  if (transactionHash !== undefined && !/^0x[0-9a-f]{64}$/i.test(transactionHash)) {
+    throw new Error("Invalid execution reconciliation transaction hash");
   }
   const verifier = createExecutionReceiptVerifier(rpc);
   const client = await pool.connect();
@@ -35,9 +39,10 @@ export async function reconcileSubmittedExecutions(
           AND j.transaction_hash IS NOT NULL
           AND j.request_payload IS NOT NULL
           AND r.execution_journal_id IS NULL
+          AND ($2::text IS NULL OR lower(j.transaction_hash) = lower($2))
         ORDER BY j.submitted_at ASC
         LIMIT $1`,
-      [limit],
+      [limit, transactionHash ?? null],
     );
     for (const row of result.rows) {
       scanned++;
