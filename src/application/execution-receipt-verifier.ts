@@ -46,21 +46,26 @@ export function createExecutionReceiptVerifier(rpc: RpcTransport, expectedTreasu
       }
       if (!receipt.blockNumber || !receipt.blockHash || !receipt.gasUsed ||
           !receipt.transactionIndex || !receipt.from || !receipt.to) throw new Error("Transaction receipt is incomplete");
-      if (tx.hash?.toLowerCase() !== txHash.toLowerCase() ||
-          tx.from?.toLowerCase() !== expectedTreasury.toLowerCase() ||
-          tx.to?.toLowerCase() !== input.request.to.toLowerCase() ||
-          tx.input?.toLowerCase() !== input.request.data.toLowerCase() ||
+      // Receipt verification is fail-closed: RPCs must return the fields needed
+      // to prove the exact authorized transaction, not merely a successful hash.
+      if (!tx.hash || !tx.from || !tx.to || !tx.input || tx.value === undefined ||
+          tx.nonce === undefined || tx.chainId === undefined || tx.gas === undefined ||
+          tx.maxFeePerGas === undefined) {
+        throw new Error("Transaction is missing required authorization evidence");
+      }
+      if (tx.hash.toLowerCase() !== txHash.toLowerCase() ||
+          tx.from.toLowerCase() !== expectedTreasury.toLowerCase() ||
+          tx.to.toLowerCase() !== input.request.to.toLowerCase() ||
+          tx.input.toLowerCase() !== input.request.data.toLowerCase() ||
           BigInt(tx.value) !== 0n || BigInt(tx.nonce) !== input.request.nonce ||
-          (tx.gas !== undefined && BigInt(tx.gas) !== input.request.gasLimit) ||
-          (tx.maxFeePerGas !== undefined && BigInt(tx.maxFeePerGas) > input.request.maxFeePerGasWei)) {
+          BigInt(tx.gas) !== input.request.gasLimit ||
+          BigInt(tx.maxFeePerGas) > input.request.maxFeePerGasWei ||
+          BigInt(tx.chainId) !== CHAIN_ID) {
         throw new Error("Mined transaction does not match the authorized ABC treasury request");
       }
       if (receipt.from.toLowerCase() !== expectedTreasury.toLowerCase() ||
           receipt.to.toLowerCase() !== input.request.to.toLowerCase()) {
         throw new Error("Receipt sender or recipient does not match the authorized request");
-      }
-      if (tx.chainId !== undefined && BigInt(tx.chainId) !== CHAIN_ID) {
-        throw new Error("Transaction chain ID does not match Robinhood Chain 4663");
       }
       const minedBlockRaw = await rpc("eth_getBlockByNumber", [receipt.blockNumber, false]);
       if (!minedBlockRaw || typeof minedBlockRaw !== "object") throw new Error("Mined block is unavailable");
