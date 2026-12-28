@@ -43,6 +43,22 @@ export default async function handler(request: IncomingMessage, response: Server
     const value = body as Record<string, unknown>;
     const key = typeof value.idempotencyKey === "string" ? value.idempotencyKey : "";
     const journal = createPostgresExecutionJournal(getPool());
+    if (value.action === "status") {
+      const quoteIssuanceEnabled = process.env.ABC_QUOTE_POLICY_ENABLED === "true";
+      const executionEnabled = process.env.ABC_EXECUTION_ENABLED === "true";
+      const signingEnabled = process.env.ABC_SIGNING_ENABLED === "true";
+      const broadcastingEnabled = process.env.ABC_BROADCASTING_ENABLED === "true";
+      const emergencyPaused = process.env.ABC_EMERGENCY_PAUSED === "true";
+      return send(response, 200, {
+        quoteIssuanceEnabled,
+        executionEnabled,
+        signingEnabled,
+        broadcastingEnabled,
+        emergencyPaused,
+        payoutReady: quoteIssuanceEnabled && executionEnabled && signingEnabled &&
+          broadcastingEnabled && !emergencyPaused,
+      });
+    }
     if (value.action === "reserve") {
       // Server-side kill switch: browser policy checks are never an authorization boundary.
       const executionEnabled = process.env.ABC_EXECUTION_ENABLED === "true";
