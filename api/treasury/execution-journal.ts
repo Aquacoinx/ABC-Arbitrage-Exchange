@@ -43,6 +43,15 @@ export default async function handler(request: IncomingMessage, response: Server
     const key = typeof value.idempotencyKey === "string" ? value.idempotencyKey : "";
     const journal = createPostgresExecutionJournal(getPool());
     if (value.action === "reserve") {
+      // Server-side kill switch: browser policy checks are never an authorization boundary.
+      const executionEnabled = process.env.ABC_EXECUTION_ENABLED === "true";
+      const signingEnabled = process.env.ABC_SIGNING_ENABLED === "true";
+      const broadcastingEnabled = process.env.ABC_BROADCASTING_ENABLED === "true";
+      const quoteEnabled = process.env.ABC_QUOTE_POLICY_ENABLED === "true";
+      const emergencyPaused = process.env.ABC_EMERGENCY_PAUSED === "true";
+      if (!executionEnabled || !signingEnabled || !broadcastingEnabled || !quoteEnabled || emergencyPaused) {
+        return send(response, 423, { error: "ABC_EXECUTION_DISABLED" });
+      }
       const hash = typeof value.requestHash === "string" ? value.requestHash : "";
       const result = await journal.reserve(key, hash);
       return send(response, 200, { status: result });
