@@ -164,7 +164,7 @@
      </div>
     </div>
     <div id="settlement-payout-form" hidden>
-     <p class="quote-note">Participant purchase and ABC transfer are verified. The central treasury must now send the quoted USDG payout manually. Submit the finalized payout transaction hash after it is sent.</p>
+     <p class="quote-note">Participant purchase and ABC transfer are verified. The central treasury can authorize the exact USDG payout through the OKX treasury panel, or submit an existing payout transaction hash for verification.</p>
      <div class="quote-form-row">
       <div class="field"><label for="treasury-payout-tx">Central treasury USDG payout transaction hash</label><input id="treasury-payout-tx" type="text" maxlength="66" placeholder="0x…" autocomplete="off"></div>
       <button class="btn btn-main" id="verify-treasury-payout" type="button">Verify treasury payout →</button>
@@ -185,7 +185,7 @@
   </article>
   <article class="dash-card quote-card" id="treasury-admin-panel" hidden>
    <div class="eyebrow">Central treasury administration</div><h3>Pons creator-fee reconciliation</h3>
-   <p class="quote-note">Central-wallet access only. This panel reads escrow state and verifies finalized receipts. You must claim fees manually in your wallet; this page never signs or sends a transaction.</p>
+   <p class="quote-note">Central-wallet access only. This panel reads escrow state and verifies finalized receipts. Fee claims still require explicit wallet confirmation. Eligible participant payouts can be authorized through the guarded OKX flow below; production execution remains disabled until its server-side policy is enabled.</p>
    <div class="quote-metrics">
     <div class="quote-metric"><span>Fee escrow claimable (not yet central)</span><strong id="treasury-fee-claimable">—</strong></div>
     <div class="quote-metric"><span>Finalized creator fees accrued</span><strong id="treasury-fee-accrued">—</strong></div>
@@ -205,8 +205,8 @@
    <div class="quote-note" id="treasury-admin-feedback" role="status" aria-live="polite"></div>
    <div class="divider"></div>
    <div class="eyebrow">Participant settlements</div>
-   <h3>Pending manual USDG payouts</h3>
-   <p class="quote-note">After a participant's ABC transfer is verified, send the exact amount from the central wallet in OKX on Robinhood Chain (4663), using USDG contract 0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168. Paste the finalized payout transaction hash here so ABC can verify and record the settlement. This page never signs or sends a transfer.</p>
+   <h3>Pending treasury USDG payouts</h3>
+   <p class="quote-note">After a participant's ABC transfer is verified, the connected central OKX wallet can authorize the exact USDG transfer on Robinhood Chain (4663). The server reserves and validates the transaction before OKX opens its confirmation. If production execution is disabled, no transaction is sent. Existing payout hashes can still be submitted for independent verification.</p>
    <div class="quote-form-row">
     <button class="btn btn-ghost" id="treasury-settlement-refresh" type="button">Refresh pending payouts</button>
    </div>
