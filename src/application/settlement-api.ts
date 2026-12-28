@@ -387,7 +387,7 @@ export function createParticipantSettlementHandler(dependencies: SettlementApiDe
         if (!await hasFinalizedExecutionEvidence(dependencies.pool, payoutTxHash)) {
           return json(409, { error: "FINALIZED_EXECUTION_RECEIPT_EVIDENCE_REQUIRED" });
         }
-        if (!await hasFinalizedExecutionEvidence(dependencies.pool, body.payoutTxHash)) {
+        if (!await hasFinalizedExecutionEvidence(dependencies.pool, body.payoutTxHash as string)) {
         return json(409, { error: "FINALIZED_EXECUTION_RECEIPT_EVIDENCE_REQUIRED" });
       }
       const payout = await dependencies.verifier.verifyTreasuryPayout({
