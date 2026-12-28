@@ -87,7 +87,31 @@ const operatorHandler = createTreasurySettlementOperatorHandler({
     ? { id: operatorUserId, walletAddress: ABC_PONS_V4_MARKET.centralWallet }
     : token === "abc-test-session" ? { id: authUserId, walletAddress: wallet } : null,
 });
-function operatorRequest(method: "GET" | "POST", body?: Record<string, string>, token = "central-operator-session") {
+async function seedFinalizedExecutionReceipt(transactionHash: string) {
+  const key = "test-receipt:" + transactionHash;
+  const inserted = await pool.query<{ id: string }>(
+    `INSERT INTO abc_private.execution_journal
+       (idempotency_key,request_hash,status,transaction_hash,submitted_at)
+     VALUES ($1,repeat('0',64),'SUBMITTED',$2,clock_timestamp())
+     ON CONFLICT (idempotency_key) DO NOTHING
+     RETURNING id`,
+    [key, transactionHash],
+  );
+  const journal = inserted.rows[0] ?? (await pool.query<{ id: string }>(
+    "SELECT id FROM abc_private.execution_journal WHERE idempotency_key=$1", [key],
+  )).rows[0];
+  if (!journal) throw new Error("Could not seed execution journal fixture");
+  await pool.query(
+    `INSERT INTO abc_private.execution_receipt_reconciliations
+       (execution_journal_id,transaction_hash,receipt_evidence)
+     VALUES ($1,$2,$3::jsonb)
+     ON CONFLICT (execution_journal_id) DO NOTHING`,
+    [journal.id, transactionHash, JSON.stringify({
+      transactionHash: transactionHash.toLowerCase(), status: "FINALIZED_SUCCESS", chainId: 4663,
+    })],
+  );
+}
+\nfunction operatorRequest(method: "GET" | "POST", body?: Record<string, string>, token = "central-operator-session") {
   return new Request("https://abc.test/api/treasury/settlements", {
     method,
     headers: {
@@ -203,6 +227,7 @@ test("participant quote-to-settlement, retry safety, referral accrual and treasu
   assert.equal(differentLegs1.status, 409);
 
   actualCostsForNextSettlement = 3_000n;
+  await seedFinalizedExecutionReceipt(payout1);
   const settled1 = await payoutRequest(quote1Id, payout1);
   assert.equal(settled1.status, 200);
   const settledBody1 = await settled1.json() as {
@@ -240,6 +265,7 @@ test("participant quote-to-settlement, retry safety, referral accrual and treasu
   assert.equal(pendingBody.pending[0]!.participantWallet, wallet);
   assert.equal(pendingBody.pending[0]!.buybackAmountUsdGAtomic, "1030000");
   assert.equal(pendingBody.pending[0]!.participantTransferTxHash, transfer2);
+  await seedFinalizedExecutionReceipt(failedPayoutHash);
   assert.equal((await operatorHandler(operatorRequest("POST", { quoteId: quote2Id, payoutTxHash: failedPayoutHash }))).status, 503);
   const held = await pool.query<{ quote_status: string; reservation_status: string; committed: string }>(
     `SELECT q.status AS quote_status,qr.status AS reservation_status,
@@ -257,6 +283,7 @@ test("participant quote-to-settlement, retry safety, referral accrual and treasu
   // Actual realized return is negative after unexpectedly high execution costs:
   // settlement is honoured, but no referral reward is accrued.
   const operatorPayoutHash = "0x" + "7".repeat(64);
+  await seedFinalizedExecutionReceipt(operatorPayoutHash);
   const settled2 = await operatorHandler(operatorRequest("POST", { quoteId: quote2Id, payoutTxHash: operatorPayoutHash }));
   assert.equal(settled2.status, 200);
   const settledBody2 = await settled2.json() as {
