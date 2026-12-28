@@ -45,7 +45,7 @@ export interface BroadcasterAdapter {
 }
 
 export interface ExecutionJournal {
-  reserve(key: string, requestHash: string): Promise<"RESERVED" | "ALREADY_SUBMITTED" | "CONFLICT">;
+  reserve(key: string, requestHash: string, request: ExecutionRequest): Promise<"RESERVED" | "ALREADY_SUBMITTED" | "CONFLICT">;
   markSubmitted(key: string, transactionHash: string): Promise<void>;
   markFailed(key: string, reason: string): Promise<void>;
 }
@@ -129,7 +129,7 @@ export function createControlledExecutor(dependencies: {
       const policy = await dependencies.getPolicy();
       validate(policy, request, (dependencies.now ?? Date.now)());
       const requestHash = createHash("sha256").update(canonicalRequest(request)).digest("hex");
-      const reservation = await dependencies.journal.reserve(request.idempotencyKey, requestHash);
+      const reservation = await dependencies.journal.reserve(request.idempotencyKey, requestHash, request);
       if (reservation === "ALREADY_SUBMITTED") return { status: "ALREADY_SUBMITTED" };
       if (reservation === "CONFLICT") throw new Error("Execution idempotency key was reused with different transaction terms");
       let raw: string;
