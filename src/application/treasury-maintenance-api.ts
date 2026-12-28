@@ -2,6 +2,8 @@ import { timingSafeEqual } from "node:crypto";
 import type { SqlPool } from "./quote-issuer.js";
 import { releaseExpiredQuoteReservations } from "./quote-expiry-worker.js";
 import { readTreasuryReconciliation } from "./treasury-audit.js";
+import { reconcileSubmittedExecutions } from "./execution-reconciliation-worker.js";
+import type { RpcTransport } from "./pons-v4-readonly-provider.js";
 
 function authorized(request: Request, secret: string | null): boolean {
   if (!secret) return false;
@@ -13,7 +15,7 @@ function authorized(request: Request, secret: string | null): boolean {
 }
 
 /** Scheduled, secret-protected maintenance. It only releases safely expired quotes and reads accounting. */
-export function createTreasuryMaintenanceHandler(pool: SqlPool, secret: string | null) {
+export function createTreasuryMaintenanceHandler(pool: SqlPool, secret: string | null, rpc: RpcTransport | null) {
   return async (request: Request): Promise<Response> => {
     if (request.method !== "GET" && request.method !== "POST") {
       return new Response(JSON.stringify({ error: "METHOD_NOT_ALLOWED" }), {
@@ -26,11 +28,14 @@ export function createTreasuryMaintenanceHandler(pool: SqlPool, secret: string |
       });
     }
     try {
+      if (!rpc) throw new Error("Read-only Robinhood RPC is not configured");
       const expiry = await releaseExpiredQuoteReservations(pool, 100);
+      const receiptReconciliation = await reconcileSubmittedExecutions(pool, rpc, 50);
       const reconciliation = await readTreasuryReconciliation(pool);
       const body = JSON.stringify({
         status: reconciliation.reconciled ? "RECONCILED" : "RECONCILIATION_MISMATCH",
         expiry,
+        receiptReconciliation,
         reconciliation,
       }, (_key, value) => typeof value === "bigint" ? value.toString() : value);
       return new Response(body, {
