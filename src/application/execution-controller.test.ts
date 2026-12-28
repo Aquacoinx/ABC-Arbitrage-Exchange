@@ -1,0 +1,117 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createControlledExecutor, type ExecutionJournal, type ExecutionPolicy } from "./execution-controller.js";
+
+const request = {
+  chainId: 4663,
+  to: "0x1111111111111111111111111111111111111111",
+  data: "0x12345678aabb",
+  valueWei: 0n,
+  gasLimit: 300_000n,
+  maxFeePerGasWei: 1_000_000_000n,
+  nonce: 0n,
+  amountUsdGAtomic: 1_000_000n,
+  expiresAtMs: 2_000_000,
+  idempotencyKey: "abc-execution-test-0001",
+};
+
+function policy(overrides: Partial<ExecutionPolicy> = {}): ExecutionPolicy {
+  return {
+    environment: "production",
+    chainId: 4663,
+    executionEnabled: false,
+    signingEnabled: false,
+    broadcastingEnabled: false,
+    quoteIssuanceEnabled: false,
+    emergencyPaused: false,
+    maxGasLimit: 500_000n,
+    maxFeePerGasWei: 2_000_000_000n,
+    maxUsdGPerTransactionAtomic: 10_000_000n,
+    allowedTargets: [request.to],
+    allowedFunctionSelectors: ["0x12345678"],
+    ...overrides,
+  };
+}
+
+function journal(): ExecutionJournal {
+  return {
+    reserve: async () => "RESERVED",
+    markSubmitted: async () => undefined,
+    markFailed: async () => undefined,
+  };
+}
+
+test("production defaults fail closed before signer or broadcaster can run", async () => {
+  let signCalls = 0, broadcastCalls = 0;
+  const executor = createControlledExecutor({
+    getPolicy: async () => policy(),
+    signer: { signTransaction: async () => { signCalls++; return "0x1234"; } },
+    broadcaster: { broadcastRawTransaction: async () => { broadcastCalls++; return "0x" + "a".repeat(64); } },
+    journal: journal(),
+    now: () => 1_000_000,
+  });
+  await assert.rejects(executor.execute(request), /must all be explicitly enabled/);
+  assert.equal(signCalls, 0);
+  assert.equal(broadcastCalls, 0);
+});
+
+test("emergency pause blocks signing and broadcasting", async () => {
+  let signCalls = 0;
+  const executor = createControlledExecutor({
+    getPolicy: async () => policy({ emergencyPaused: true, executionEnabled: true, signingEnabled: true, broadcastingEnabled: true, quoteIssuanceEnabled: true }),
+    signer: { signTransaction: async () => { signCalls++; return "0x1234"; } },
+    broadcaster: { broadcastRawTransaction: async () => "0x" + "a".repeat(64) },
+    journal: journal(),
+    now: () => 1_000_000,
+  });
+  await assert.rejects(executor.execute(request), /emergency pause/);
+  assert.equal(signCalls, 0);
+});
+
+test("wrong chain, target, selector, native value and exposure are rejected", async () => {
+  const enabled = policy({ executionEnabled: true, signingEnabled: true, broadcastingEnabled: true, quoteIssuanceEnabled: true });
+  const executor = createControlledExecutor({
+    getPolicy: async () => enabled,
+    signer: { signTransaction: async () => "0x123456" },
+    broadcaster: { broadcastRawTransaction: async () => "0x" + "a".repeat(64) },
+    journal: journal(),
+    now: () => 1_000_000,
+  });
+  await assert.rejects(executor.execute({ ...request, chainId: 1 }), /Robinhood Chain 4663/);
+  await assert.rejects(executor.execute({ ...request, to: "0x2222222222222222222222222222222222222222" }), /not allowlisted/);
+  await assert.rejects(executor.execute({ ...request, data: "0xdeadbeef00" }), /selector is not allowlisted/);
+  await assert.rejects(executor.execute({ ...request, valueWei: 1n }), /Native-token value/);
+  await assert.rejects(executor.execute({ ...request, amountUsdGAtomic: 10_000_001n }), /outside policy/);
+});
+
+test("valid explicitly authorized request uses injected signer and broadcaster once", async () => {
+  let signCalls = 0, broadcastCalls = 0, submitted = "";
+  const executor = createControlledExecutor({
+    getPolicy: async () => policy({ executionEnabled: true, signingEnabled: true, broadcastingEnabled: true, quoteIssuanceEnabled: true }),
+    signer: { signTransaction: async () => { signCalls++; return "0x1234567890abcdef"; } },
+    broadcaster: { broadcastRawTransaction: async () => { broadcastCalls++; return "0x" + "b".repeat(64); } },
+    journal: {
+      ...journal(),
+      markSubmitted: async (_key, hash) => { submitted = hash; },
+    },
+    now: () => 1_000_000,
+  });
+  const result = await executor.execute(request);
+  assert.deepEqual(result, { status: "SUBMITTED", transactionHash: "0x" + "b".repeat(64) });
+  assert.equal(signCalls, 1);
+  assert.equal(broadcastCalls, 1);
+  assert.equal(submitted, "0x" + "b".repeat(64));
+});
+
+test("replayed execution key returns existing result without signing again", async () => {
+  let signCalls = 0;
+  const executor = createControlledExecutor({
+    getPolicy: async () => policy({ executionEnabled: true, signingEnabled: true, broadcastingEnabled: true, quoteIssuanceEnabled: true }),
+    signer: { signTransaction: async () => { signCalls++; return "0x1234567890abcdef"; } },
+    broadcaster: { broadcastRawTransaction: async () => "0x" + "c".repeat(64) },
+    journal: { ...journal(), reserve: async () => "ALREADY_SUBMITTED" },
+    now: () => 1_000_000,
+  });
+  assert.deepEqual(await executor.execute(request), { status: "ALREADY_SUBMITTED" });
+  assert.equal(signCalls, 0);
+});
