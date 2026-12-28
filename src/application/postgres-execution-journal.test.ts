@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createPostgresExecutionJournal } from "./postgres-execution-journal.js";
 import type { SqlPool, SqlClient, SqlResult } from "./quote-issuer.js";
+import type { ExecutionRequest } from "./execution-controller.js";
 
 function fakePool(existing?: { request_hash: string; status: string }) {
   const rows = new Map<string, { request_hash: string; status: string }>();
@@ -44,28 +45,34 @@ function fakePool(existing?: { request_hash: string; status: string }) {
 const key = "execution-key-0001";
 const hash = "a".repeat(64);
 const tx = "0x" + "b".repeat(64);
+const request: ExecutionRequest = {
+  chainId: 4663, to: "0x1111111111111111111111111111111111111111",
+  data: "0xa9059cbb" + "0".repeat(128), valueWei: 0n, gasLimit: 100000n,
+  maxFeePerGasWei: 1000000000n, nonce: 1n, amountUsdGAtomic: 1000000n,
+  expiresAtMs: 1_900_000_000_000, idempotencyKey: key,
+};
 
 test("Postgres journal reserves once and reports submitted replay without signing", async () => {
   const { pool } = fakePool();
   const journal = createPostgresExecutionJournal(pool);
-  assert.equal(await journal.reserve(key, hash), "RESERVED");
+  assert.equal(await journal.reserve(key, hash, request), "RESERVED");
   await journal.markSubmitted(key, tx);
-  assert.equal(await journal.reserve(key, hash), "ALREADY_SUBMITTED");
+  assert.equal(await journal.reserve(key, hash, request), "ALREADY_SUBMITTED");
 });
 
 test("Postgres journal rejects key reuse with different transaction terms", async () => {
   const { pool } = fakePool();
   const journal = createPostgresExecutionJournal(pool);
-  assert.equal(await journal.reserve(key, hash), "RESERVED");
-  assert.equal(await journal.reserve(key, "c".repeat(64)), "CONFLICT");
+  assert.equal(await journal.reserve(key, hash, request), "RESERVED");
+  assert.equal(await journal.reserve(key, "c".repeat(64), request), "CONFLICT");
 });
 
 test("Postgres journal does not automatically retry ambiguous or failed reservations", async () => {
   const { pool } = fakePool();
   const journal = createPostgresExecutionJournal(pool);
-  assert.equal(await journal.reserve(key, hash), "RESERVED");
+  assert.equal(await journal.reserve(key, hash, request), "RESERVED");
   await journal.markFailed(key, "RPC outcome uncertain");
-  assert.equal(await journal.reserve(key, hash), "CONFLICT");
+  assert.equal(await journal.reserve(key, hash, request), "CONFLICT");
 });
 
 test("Postgres journal validates transaction hashes", async () => {
