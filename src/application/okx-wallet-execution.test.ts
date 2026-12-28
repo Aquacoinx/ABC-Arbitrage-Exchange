@@ -131,7 +131,7 @@ test("receipt verifier rejects transaction evidence that differs from the reserv
   };
   await assert.rejects(
    createExecutionReceiptVerifier(rpc,treasury).verify({transactionHash:hash,request}),
-   undefined,
+   (error: unknown) => error instanceof Error,
    label,
   );
  }
