@@ -42,3 +42,6 @@ export {
   type TrustedCycleQuoteEvidence,
   type TrustedCycleQuoteProvider,
 } from "./participant-quote-api.js";
+
+export { createPostgresExecutionJournal } from "./postgres-execution-journal.js";
+export { createPostgresControlledExecutor } from "./execution-runtime.js";
