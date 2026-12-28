@@ -455,7 +455,7 @@ test("read-only treasury audit reconciles verified fee receipts, ledger and bala
   assert.equal(valid.checks.availableMatchesLedger, true);
   assert.equal(valid.referralWithdrawalLedgerMismatches, 0);
 
-  const maintenance = createTreasuryMaintenanceHandler(pool, "audit-cron-secret");
+  const maintenance = createTreasuryMaintenanceHandler(pool, "audit-cron-secret", async () => null);
   const unauthorized = await maintenance(new Request("https://abc.test/api/cron/treasury-maintenance"));
   assert.equal(unauthorized.status, 401);
   const authorized = await maintenance(new Request("https://abc.test/api/cron/treasury-maintenance", {
