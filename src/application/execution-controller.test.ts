@@ -115,3 +115,31 @@ test("replayed execution key returns existing result without signing again", asy
   assert.deepEqual(await executor.execute(request), { status: "ALREADY_SUBMITTED" });
   assert.equal(signCalls, 0);
 });
+
+
+test("broadcast transport failure keeps reservation open for chain reconciliation", async () => {
+  let failed = 0, broadcasts = 0;
+  const executor = createControlledExecutor({
+    getPolicy: async () => policy({ executionEnabled: true, signingEnabled: true, broadcastingEnabled: true, quoteIssuanceEnabled: true }),
+    signer: { signTransaction: async () => "0x" + "12".repeat(100) },
+    broadcaster: { broadcastRawTransaction: async () => { broadcasts++; throw new Error("RPC connection lost after submission"); } },
+    journal: { ...journal(), markFailed: async () => { failed++; } },
+    now: () => 1_000_000,
+  });
+  await assert.rejects(executor.execute({ ...request, idempotencyKey: "abc-broadcast-ambiguous-01" }), /RPC connection lost/);
+  assert.equal(broadcasts, 1);
+  assert.equal(failed, 0);
+});
+
+test("journal failure after successful broadcast does not mark transaction failed", async () => {
+  let failed = 0;
+  const executor = createControlledExecutor({
+    getPolicy: async () => policy({ executionEnabled: true, signingEnabled: true, broadcastingEnabled: true, quoteIssuanceEnabled: true }),
+    signer: { signTransaction: async () => "0x" + "12".repeat(100) },
+    broadcaster: { broadcastRawTransaction: async () => "0x" + "d".repeat(64) },
+    journal: { ...journal(), markSubmitted: async () => { throw new Error("database unavailable"); }, markFailed: async () => { failed++; } },
+    now: () => 1_000_000,
+  });
+  await assert.rejects(executor.execute({ ...request, idempotencyKey: "abc-journal-ambiguous-01" }), /database unavailable/);
+  assert.equal(failed, 0);
+});
