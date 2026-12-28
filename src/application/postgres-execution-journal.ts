@@ -8,7 +8,7 @@ import type { ExecutionJournal } from "./execution-controller.js";
  */
 export function createPostgresExecutionJournal(pool: SqlPool): ExecutionJournal {
   return {
-    async reserve(key, requestHash) {
+    async reserve(key, requestHash, request) {
       if (!/^[A-Za-z0-9:_-]{16,128}$/.test(key) || !/^[0-9a-f]{64}$/.test(requestHash)) {
         throw new Error("Invalid execution journal key or request hash");
       }
@@ -17,11 +17,11 @@ export function createPostgresExecutionJournal(pool: SqlPool): ExecutionJournal 
         await client.query("BEGIN");
         const inserted = await client.query<{ idempotency_key: string }>(
           `INSERT INTO abc_private.execution_journal
-             (idempotency_key, request_hash, status)
-           VALUES ($1, $2, 'RESERVED')
+             (idempotency_key, request_hash, request_payload, status)
+           VALUES ($1, $2, $3::jsonb, 'RESERVED')
            ON CONFLICT (idempotency_key) DO NOTHING
            RETURNING idempotency_key`,
-          [key, requestHash],
+          [key, requestHash, JSON.stringify({ chainId: request.chainId, to: request.to, data: request.data, valueWei: request.valueWei.toString(), gasLimit: request.gasLimit.toString(), maxFeePerGasWei: request.maxFeePerGasWei.toString(), nonce: request.nonce.toString(), amountUsdGAtomic: request.amountUsdGAtomic.toString(), expiresAtMs: request.expiresAtMs, idempotencyKey: request.idempotencyKey })],
         );
         if (inserted.rows.length === 1) {
           await client.query("COMMIT");
