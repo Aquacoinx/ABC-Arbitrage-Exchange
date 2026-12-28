@@ -50,7 +50,8 @@ async function seedFinalizedExecutionReceipt(transactionHash: string) {
     })],
   );
 }
-\nconst rpc: RpcTransport = async (method, params) => {
+
+const rpc: RpcTransport = async (method, params) => {
   if (broadcastMethods.has(method)) {
     broadcastCalls++;
     throw new Error("Broadcast methods are forbidden in the mainnet-fork test");
