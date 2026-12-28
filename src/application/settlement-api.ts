@@ -56,6 +56,26 @@ interface SettlementApiDependencies {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const TX_HASH = /^0x[0-9a-f]{64}$/i;
+
+async function hasFinalizedExecutionEvidence(pool: SqlPool, transactionHash: string): Promise<boolean> {
+  const client = await pool.connect();
+  try {
+    const result = await client.query<{ verified: boolean }>(
+      `SELECT EXISTS (
+         SELECT 1
+           FROM abc_private.execution_receipt_reconciliations r
+           JOIN abc_private.execution_journal j ON j.id = r.execution_journal_id
+          WHERE lower(r.transaction_hash) = lower($1)
+            AND lower(j.transaction_hash) = lower($1)
+            AND j.status = 'SUBMITTED'
+            AND r.receipt_evidence->>'status' = 'FINALIZED_SUCCESS'
+            AND r.receipt_evidence->>'transactionHash' = lower($1)
+       ) AS verified`,
+      [transactionHash],
+    );
+    return result.rows[0]?.verified === true;
+  } finally { client.release(); }
+}
 const json = (status: number, body: Record<string, unknown>) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 
@@ -364,7 +384,13 @@ export function createParticipantSettlementHandler(dependencies: SettlementApiDe
         if (quote.quote_status !== "ACCEPTED" || intent.status !== "AWAITING_TREASURY_PAYOUT") {
           return json(409, { error: "QUOTE_NOT_AWAITING_TREASURY_PAYOUT" });
         }
-        const payout = await dependencies.verifier.verifyTreasuryPayout({
+        if (!await hasFinalizedExecutionEvidence(dependencies.pool, payoutTxHash)) {
+          return json(409, { error: "FINALIZED_EXECUTION_RECEIPT_EVIDENCE_REQUIRED" });
+        }
+        if (!await hasFinalizedExecutionEvidence(dependencies.pool, body.payoutTxHash)) {
+        return json(409, { error: "FINALIZED_EXECUTION_RECEIPT_EVIDENCE_REQUIRED" });
+      }
+      const payout = await dependencies.verifier.verifyTreasuryPayout({
           participantWallet: quote.wallet_address,
           minimumBlockNumber: BigInt(intent.participant_transfer_block_number),
           participantTransferTxHash: intent.participant_transfer_tx_hash,
