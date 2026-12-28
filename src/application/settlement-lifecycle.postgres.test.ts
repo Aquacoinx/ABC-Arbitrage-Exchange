@@ -111,7 +111,8 @@ async function seedFinalizedExecutionReceipt(transactionHash: string) {
     })],
   );
 }
-\nfunction operatorRequest(method: "GET" | "POST", body?: Record<string, string>, token = "central-operator-session") {
+
+function operatorRequest(method: "GET" | "POST", body?: Record<string, string>, token = "central-operator-session") {
   return new Request("https://abc.test/api/treasury/settlements", {
     method,
     headers: {
