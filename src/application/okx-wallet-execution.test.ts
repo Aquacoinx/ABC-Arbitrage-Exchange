@@ -73,3 +73,33 @@ test("receipt verifier rejects pending transaction receipts",async()=>{
  const rpc:RpcTransport=async(method)=>{if(method==="eth_chainId")return "0x1237";if(method==="eth_getTransactionReceipt")return null;if(method==="eth_getTransactionByHash")return {};if(method==="eth_getBlockByNumber")return {number:"0x70",hash:"0x"+"c".repeat(64),timestamp:"0x1"};throw Error("unexpected");};
  await assert.rejects(createExecutionReceiptVerifier(rpc,treasury).verify({transactionHash:hash,request}),/receipt is not yet available/);
 });
+
+
+test("OKX adapter does not mark ambiguous provider errors failed",async()=>{
+ let failed=0;
+ const j:ExecutionJournal={
+  async reserve(){return "RESERVED";},async markSubmitted(){},
+  async markFailed(){failed++;}
+ };
+ const adapter=createOkxWalletExecutionAdapter({
+  provider:{async request({method}){if(method==="eth_chainId")return "0x1237";if(method==="eth_accounts")return [treasury];if(method==="eth_sendTransaction")throw new Error("provider connection lost");throw Error("unexpected");}},
+  getPolicy:async()=>policy,journal:j,treasuryAddress:treasury,now:()=>1000000
+ });
+ await assert.rejects(adapter.submit({...request,idempotencyKey:"abc-ambiguous-wallet-0001"}),/provider connection lost/);
+ assert.equal(failed,0);
+});
+
+test("OKX adapter marks an explicit EIP-1193 user rejection failed",async()=>{
+ let failed=0;
+ const j:ExecutionJournal={
+  async reserve(){return "RESERVED";},async markSubmitted(){},
+  async markFailed(_key,reason){failed++;assert.match(reason,/rejected/i);}
+ };
+ const rejected=Object.assign(new Error("User rejected the request"),{code:4001});
+ const adapter=createOkxWalletExecutionAdapter({
+  provider:{async request({method}){if(method==="eth_chainId")return "0x1237";if(method==="eth_accounts")return [treasury];if(method==="eth_sendTransaction")throw rejected;throw Error("unexpected");}},
+  getPolicy:async()=>policy,journal:j,treasuryAddress:treasury,now:()=>1000000
+ });
+ await assert.rejects(adapter.submit({...request,idempotencyKey:"abc-user-reject-0001"}),/User rejected/);
+ assert.equal(failed,1);
+});
