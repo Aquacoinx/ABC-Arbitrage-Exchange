@@ -278,6 +278,7 @@
 <script type="module">
 window.__abcWalletDiagnostic && window.__abcWalletDiagnostic("module-started");
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createTreasuryOkxPayoutAdapter } from "/assets/treasury-okx-payout.js";
 
 const SUPABASE_URL = "https://zdwfredxzikbnbptdguz.supabase.co";
 const SUPABASE_KEY = "sb_publishable_8S_jULXwbmH7-ibD41jlXQ_bydf9DgU";
@@ -705,110 +706,23 @@ async function treasurySettlementRequest(payload) {
   if (!response.ok) throw new Error(body.detail || body.error || "Pending settlement service unavailable.");
   return body;
 }
-async function treasuryExecutionJournalRequest(payload) {
-  const { data, error } = await supabase.auth.getSession();
-  if (error || !data.session?.access_token) throw new Error("Sign in with the central treasury wallet.");
-  const response = await fetch("/api/treasury/execution-journal", {
-    method: "POST",
-    headers: {
-      authorization: "Bearer " + data.session.access_token,
-      "content-type": "application/json"
-    },
-    body: JSON.stringify(payload),
-    cache: "no-store"
-  });
-  const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.error || "Treasury execution authorization failed.");
-  return body;
-}
-function toRpcQuantity(value) {
-  return "0x" + BigInt(value).toString(16);
-}
 async function sendTreasuryPayoutWithOkx(item, button, payoutHashInput) {
-  if (!activeProvider || !activeWalletInfo) throw new Error("Connect the central OKX treasury wallet first.");
-  const isOkx = Boolean(activeProvider.isOKXWallet || activeProvider.isOkxWallet ||
-    /okx|okex/i.test(String(activeWalletInfo.name || "") + " " + String(activeWalletInfo.rdns || "")));
-  if (!isOkx) throw new Error("Connect OKX Wallet to authorize the central treasury payout.");
-  const [accounts, chainId] = await Promise.all([
-    activeProvider.request({ method: "eth_accounts" }),
-    activeProvider.request({ method: "eth_chainId" })
-  ]);
-  const from = Array.isArray(accounts) && typeof accounts[0] === "string" ? accounts[0] : "";
-  if (from.toLowerCase() !== CENTRAL_TREASURY_WALLET.toLowerCase()) {
-    throw new Error("Connected OKX account is not the configured central treasury wallet.");
-  }
-  if (String(chainId).toLowerCase() !== "0x1237") {
-    throw new Error("Switch OKX Wallet to Robinhood Chain (4663) before authorizing a payout.");
-  }
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(item.quoteId)) throw new Error("Pending quote identity is invalid.");
-  if (!/^0x[0-9a-f]{40}$/i.test(item.participantWallet)) throw new Error("Participant wallet is invalid.");
-  const amount = BigInt(item.buybackAmountUsdGAtomic);
-  if (amount <= 0n || amount > 105_000_000n) throw new Error("Payout amount is outside the treasury execution cap.");
-  const token = "0x5fc5360d0400a0fd4f2af552add042d716f1d168";
-  const data = "0xa9059cbb" + item.participantWallet.slice(2).toLowerCase().padStart(64, "0") +
-    amount.toString(16).padStart(64, "0");
-  const [nonceRaw, gasPriceRaw, estimateRaw] = await Promise.all([
-    activeProvider.request({ method: "eth_getTransactionCount", params: [from, "pending"] }),
-    activeProvider.request({ method: "eth_gasPrice" }),
-    activeProvider.request({ method: "eth_estimateGas", params: [{ from, to: token, data, value: "0x0" }] })
-  ]);
-  const nonce = BigInt(String(nonceRaw));
-  const maxFeePerGasWei = BigInt(String(gasPriceRaw));
-  const gasLimit = (BigInt(String(estimateRaw)) * 120n + 99n) / 100n;
-  if (gasLimit < 21_000n || gasLimit > 200_000n || maxFeePerGasWei <= 0n ||
-      maxFeePerGasWei > 100_000_000_000n) {
-    throw new Error("Live gas estimate is outside the approved treasury execution policy.");
-  }
-  const expiresAtMs = Date.now() + 45_000;
-  const request = {
-    chainId: 4663, to: token, data, valueWei: "0", gasLimit: gasLimit.toString(),
-    maxFeePerGasWei: maxFeePerGasWei.toString(), nonce: nonce.toString(),
-    amountUsdGAtomic: amount.toString(), expiresAtMs,
-    idempotencyKey: "abc-payout:" + item.quoteId + ":" + crypto.randomUUID()
-  };
-  const canonical = [
-    request.chainId, request.to.toLowerCase(), request.data.toLowerCase(),
-    request.valueWei, request.gasLimit, request.maxFeePerGasWei,
-    request.nonce, request.amountUsdGAtomic, request.expiresAtMs
-  ].join(":");
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical));
-  const requestHash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
-  const reserved = await treasuryExecutionJournalRequest({
-    action: "reserve", idempotencyKey: request.idempotencyKey, requestHash, request
+  const adapter = createTreasuryOkxPayoutAdapter({
+    provider: activeProvider,
+    getAccessToken: async () => {
+      const { data, error } = await supabase.auth.getSession();
+      if (error) throw error;
+      return data.session?.access_token ?? null;
+    },
+    treasuryAddress: CENTRAL_TREASURY_WALLET
   });
-  if (reserved.status !== "RESERVED") throw new Error("Treasury execution request was not reserved.");
-  let transactionHash;
-  try {
-    transactionHash = await activeProvider.request({
-      method: "eth_sendTransaction",
-      params: [{
-        from, to: token, data, value: "0x0", chainId: "0x1237",
-        nonce: toRpcQuantity(nonce), gas: toRpcQuantity(gasLimit),
-        maxFeePerGas: toRpcQuantity(maxFeePerGasWei)
-      }]
-    });
-    if (typeof transactionHash !== "string" || !/^0x[0-9a-f]{64}$/i.test(transactionHash)) {
-      throw new Error("OKX Wallet did not return a valid transaction hash. Keep this payout reserved for reconciliation.");
-    }
-  } catch (error) {
-    const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
-    if (code === 4001) {
-      await treasuryExecutionJournalRequest({
-        action: "failed", idempotencyKey: request.idempotencyKey,
-        reason: "OKX Wallet explicit user rejection (EIP-1193 code 4001)"
-      });
-    }
-    throw error;
-  }
+  const submission = await adapter.submit({
+    quoteId: item.quoteId,
+    participantWallet: item.participantWallet,
+    amountUsdGAtomic: item.buybackAmountUsdGAtomic
+  });
+  const transactionHash = submission.transactionHash;
   payoutHashInput.value = transactionHash;
-  try {
-    await treasuryExecutionJournalRequest({
-      action: "submitted", idempotencyKey: request.idempotencyKey, transactionHash
-    });
-  } catch {
-    throw new Error("OKX returned transaction " + transactionHash +
-      " but journal confirmation failed. Do not resend; keep this hash for reconciliation.");
-  }
   $("treasury-settlement-feedback").textContent =
     "OKX submitted payout " + transactionHash + ". Checking chain finality and settlement evidence…";
   try {
