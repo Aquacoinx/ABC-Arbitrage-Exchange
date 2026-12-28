@@ -17,7 +17,7 @@ BEGIN
      OR journal_row.status <> 'SUBMITTED'
      OR journal_row.transaction_hash IS NULL
      OR lower(journal_row.transaction_hash) <> lower(NEW.transaction_hash)
-     OR NEW.receipt_evidence->>'transactionHash' <> lower(NEW.transaction_hash)
+     OR lower(NEW.receipt_evidence->>'transactionHash') <> lower(NEW.transaction_hash)
      OR NEW.receipt_evidence->>'status' <> 'FINALIZED_SUCCESS'
      OR NEW.receipt_evidence->>'chainId' <> '4663' THEN
     RAISE EXCEPTION 'receipt evidence does not match a submitted execution';
