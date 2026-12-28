@@ -88,7 +88,7 @@ test("valid explicitly authorized request uses injected signer and broadcaster o
   let signCalls = 0, broadcastCalls = 0, submitted = "";
   const executor = createControlledExecutor({
     getPolicy: async () => policy({ executionEnabled: true, signingEnabled: true, broadcastingEnabled: true, quoteIssuanceEnabled: true }),
-    signer: { signTransaction: async () => { signCalls++; return "0x1234567890abcdef"; } },
+    signer: { signTransaction: async () => { signCalls++; return "0x" + "12".repeat(100); } },
     broadcaster: { broadcastRawTransaction: async () => { broadcastCalls++; return "0x" + "b".repeat(64); } },
     journal: {
       ...journal(),
@@ -107,7 +107,7 @@ test("replayed execution key returns existing result without signing again", asy
   let signCalls = 0;
   const executor = createControlledExecutor({
     getPolicy: async () => policy({ executionEnabled: true, signingEnabled: true, broadcastingEnabled: true, quoteIssuanceEnabled: true }),
-    signer: { signTransaction: async () => { signCalls++; return "0x1234567890abcdef"; } },
+    signer: { signTransaction: async () => { signCalls++; return "0x" + "12".repeat(100); } },
     broadcaster: { broadcastRawTransaction: async () => "0x" + "c".repeat(64) },
     journal: { ...journal(), reserve: async () => "ALREADY_SUBMITTED" },
     now: () => 1_000_000,
