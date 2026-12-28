@@ -52,7 +52,7 @@ export function createOkxWalletExecutionAdapter(input: {
       ].join(":");
       const digest = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical));
       const requestHash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
-      const reservation = await input.journal.reserve(request.idempotencyKey, requestHash);
+      const reservation = await input.journal.reserve(request.idempotencyKey, requestHash, request);
       if (reservation === "ALREADY_SUBMITTED") return { status: "ALREADY_SUBMITTED" };
       if (reservation === "CONFLICT") throw new Error("Execution idempotency key was reused or is awaiting reconciliation");
 
