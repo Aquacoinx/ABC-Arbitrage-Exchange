@@ -136,10 +136,12 @@ function getHandlers() {
     pool,
     verifyAccessToken: createSupabaseAccessTokenVerifier(supabaseUrl, anonKey),
     verifier: rpcTransport ? createSettlementVerifier(rpcTransport) : null,
+    rpc: rpcTransport,
   });
   if (!treasurySettlements) treasurySettlements = createTreasurySettlementOperatorHandler({
     pool,
     verifier: rpcTransport ? createSettlementVerifier(rpcTransport) : null,
+    rpc: rpcTransport,
     verifyIdentity: createSupabaseParticipantIdentityVerifier(supabaseUrl, anonKey),
   });
   if (!creatorFees) creatorFees = createCreatorFeeReconciliationHandler({
