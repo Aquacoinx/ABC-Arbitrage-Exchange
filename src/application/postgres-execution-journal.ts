@@ -15,6 +15,27 @@ export function createPostgresExecutionJournal(pool: SqlPool): ExecutionJournal 
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
+        const payoutKey = /^abc-payout:([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})(?::[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})?$/i.exec(key);
+        if (payoutKey) {
+          const quoteKey = "abc-payout:" + payoutKey[1]!.toLowerCase();
+          // Serialize all payout attempts for one quote. Only an explicitly
+          // rejected (FAILED) attempt may be replaced; RESERVED or SUBMITTED
+          // attempts block another transfer for the same participant quote.
+          await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [quoteKey]);
+          const activePayout = await client.query<{ idempotency_key: string }>(
+            `SELECT idempotency_key
+               FROM abc_private.execution_journal
+              WHERE (idempotency_key = $1 OR idempotency_key LIKE $2)
+                AND idempotency_key <> $3
+                AND status IN ('RESERVED', 'SUBMITTED')
+              FOR UPDATE`,
+            [quoteKey, quoteKey + ":%", key],
+          );
+          if (activePayout.rows.length > 0) {
+            await client.query("ROLLBACK");
+            return "CONFLICT";
+          }
+        }
         const inserted = await client.query<{ idempotency_key: string }>(
           `INSERT INTO abc_private.execution_journal
              (idempotency_key, request_hash, request_payload, status)
