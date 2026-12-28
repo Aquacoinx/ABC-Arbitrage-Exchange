@@ -152,7 +152,7 @@ function getHandlers() {
     pool, process.env.CRON_SECRET ?? null,
   );
   if (!treasuryMaintenance) treasuryMaintenance = createTreasuryMaintenanceHandler(
-    pool, process.env.CRON_SECRET ?? null,
+    pool, process.env.CRON_SECRET ?? null, rpcTransport,
   );
   return { registration, status, referrals, quote, settlement, treasurySettlements, creatorFees, referralRetry, treasuryMaintenance };
 }
