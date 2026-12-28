@@ -26,7 +26,31 @@ const broadcastMethods = new Set([
   "eth_sendTransaction", "eth_sendRawTransaction", "personal_sendTransaction",
   "wallet_sendTransaction", "eth_signTransaction",
 ]);
-const rpc: RpcTransport = async (method, params) => {
+async function seedFinalizedExecutionReceipt(transactionHash: string) {
+  const key = "test-receipt:" + transactionHash;
+  const inserted = await pool.query<{ id: string }>(
+    `INSERT INTO abc_private.execution_journal
+       (idempotency_key,request_hash,status,transaction_hash,submitted_at)
+     VALUES ($1,repeat('0',64),'SUBMITTED',$2,clock_timestamp())
+     ON CONFLICT (idempotency_key) DO NOTHING
+     RETURNING id`,
+    [key, transactionHash],
+  );
+  const journal = inserted.rows[0] ?? (await pool.query<{ id: string }>(
+    "SELECT id FROM abc_private.execution_journal WHERE idempotency_key=$1", [key],
+  )).rows[0];
+  if (!journal) throw new Error("Could not seed execution journal fixture");
+  await pool.query(
+    `INSERT INTO abc_private.execution_receipt_reconciliations
+       (execution_journal_id,transaction_hash,receipt_evidence)
+     VALUES ($1,$2,$3::jsonb)
+     ON CONFLICT (execution_journal_id) DO NOTHING`,
+    [journal.id, transactionHash, JSON.stringify({
+      transactionHash: transactionHash.toLowerCase(), status: "FINALIZED_SUCCESS", chainId: 4663,
+    })],
+  );
+}
+\nconst rpc: RpcTransport = async (method, params) => {
   if (broadcastMethods.has(method)) {
     broadcastCalls++;
     throw new Error("Broadcast methods are forbidden in the mainnet-fork test");
@@ -261,6 +285,7 @@ test("pinned Robinhood mainnet fork: live quote, net-profit and treasury reserve
   assert.equal(accept.status, 200);
   assert.equal((await accept.json() as { status: string }).status, "AWAITING_TREASURY_PAYOUT");
 
+  await seedFinalizedExecutionReceipt(payoutTxHash);
   const payout = await settlementHandler(new Request("https://abc.test/api/participant/settlement", {
     method: "POST",
     headers: { authorization: "Bearer fork-test-session", "content-type": "application/json" },
