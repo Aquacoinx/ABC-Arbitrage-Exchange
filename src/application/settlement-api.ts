@@ -69,7 +69,7 @@ async function hasFinalizedExecutionEvidence(pool: SqlPool, transactionHash: str
             AND lower(j.transaction_hash) = lower($1)
             AND j.status = 'SUBMITTED'
             AND r.receipt_evidence->>'status' = 'FINALIZED_SUCCESS'
-            AND r.receipt_evidence->>'transactionHash' = lower($1)
+            AND lower(r.receipt_evidence->>'transactionHash') = lower($1)
        ) AS verified`,
       [transactionHash],
     );
@@ -387,9 +387,6 @@ export function createParticipantSettlementHandler(dependencies: SettlementApiDe
         if (!await hasFinalizedExecutionEvidence(dependencies.pool, payoutTxHash)) {
           return json(409, { error: "FINALIZED_EXECUTION_RECEIPT_EVIDENCE_REQUIRED" });
         }
-        if (!await hasFinalizedExecutionEvidence(dependencies.pool, body.payoutTxHash as string)) {
-        return json(409, { error: "FINALIZED_EXECUTION_RECEIPT_EVIDENCE_REQUIRED" });
-      }
       const payout = await dependencies.verifier.verifyTreasuryPayout({
           participantWallet: quote.wallet_address,
           minimumBlockNumber: BigInt(intent.participant_transfer_block_number),
@@ -592,6 +589,9 @@ export function createTreasurySettlementOperatorHandler(dependencies: TreasuryOp
       if (quote.quote_status !== "ACCEPTED" || quote.reservation_status !== "ACTIVE" ||
           intent.status !== "AWAITING_TREASURY_PAYOUT") {
         return json(409, { error: "SETTLEMENT_NOT_READY_FOR_TREASURY_PAYOUT" });
+      }
+      if (!await hasFinalizedExecutionEvidence(dependencies.pool, body.payoutTxHash)) {
+        return json(409, { error: "FINALIZED_EXECUTION_RECEIPT_EVIDENCE_REQUIRED" });
       }
       const payout = await dependencies.verifier.verifyTreasuryPayout({
         participantWallet: quote.wallet_address,
