@@ -9,6 +9,7 @@ interface Receipt {
   transactionHash: string; transactionIndex: string; blockNumber: string;
   blockHash: string; status: string; from: string; to: string | null;
   gasUsed: string; effectiveGasPrice?: string;
+  logs: Array<{ address: string; topics: string[]; data: string }>;
 }
 interface Block { number: string; hash: string; timestamp: string; }
 interface Transaction {
