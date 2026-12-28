@@ -11,7 +11,16 @@ function fakePool(existing?: { request_hash: string; status: string }) {
     async connect(): Promise<SqlClient> {
       return {
         async query<Row>(sql: string, values: readonly unknown[] = []): Promise<SqlResult<Row>> {
-          if (sql === "BEGIN" || sql === "COMMIT" || sql === "ROLLBACK") return { rows: [], rowCount: 0 };
+          if (sql === "BEGIN" || sql === "COMMIT" || sql === "ROLLBACK" ||
+              sql.includes("pg_advisory_xact_lock")) return { rows: [], rowCount: 0 };
+          if (sql.includes("idempotency_key LIKE $2")) {
+            const quoteKey = String(values[0]);
+            const currentKey = String(values[2]);
+            const active = [...rows.entries()].find(([entryKey, row]) =>
+              (entryKey === quoteKey || entryKey.startsWith(quoteKey + ":")) &&
+              entryKey !== currentKey && (row.status === "RESERVED" || row.status === "SUBMITTED"));
+            return { rows: active ? [{ idempotency_key: active[0] } as Row] : [], rowCount: active ? 1 : 0 };
+          }
           if (sql.includes("INSERT INTO abc_private.execution_journal")) {
             const key = String(values[0]);
             if (rows.has(key)) return { rows: [], rowCount: 0 };
@@ -79,4 +88,29 @@ test("Postgres journal validates transaction hashes", async () => {
   const { pool } = fakePool();
   const journal = createPostgresExecutionJournal(pool);
   await assert.rejects(() => journal.markSubmitted(key, "0x1234"), /Invalid transaction hash/);
+});
+
+test("Postgres journal allows only one active payout attempt per quote and permits retry after explicit rejection", async () => {
+  const { pool } = fakePool();
+  const journal = createPostgresExecutionJournal(pool);
+  const quoteId = "00000000-0000-4000-8000-000000000301";
+  const firstKey = "abc-payout:" + quoteId + ":00000000-0000-4000-8000-000000000302";
+  const secondKey = "abc-payout:" + quoteId + ":00000000-0000-4000-8000-000000000303";
+  const firstRequest = { ...request, idempotencyKey: firstKey };
+  const secondRequest = { ...request, idempotencyKey: secondKey };
+  assert.equal(await journal.reserve(firstKey, hash, firstRequest), "RESERVED");
+  assert.equal(await journal.reserve(secondKey, hash, secondRequest), "CONFLICT");
+  await journal.markFailed(firstKey, "Explicit OKX user rejection (4001)");
+  assert.equal(await journal.reserve(secondKey, hash, secondRequest), "RESERVED");
+});
+
+test("Postgres journal blocks a second payout attempt after the first has been submitted", async () => {
+  const { pool } = fakePool();
+  const journal = createPostgresExecutionJournal(pool);
+  const quoteId = "00000000-0000-4000-8000-000000000401";
+  const firstKey = "abc-payout:" + quoteId + ":00000000-0000-4000-8000-000000000402";
+  const secondKey = "abc-payout:" + quoteId + ":00000000-0000-4000-8000-000000000403";
+  assert.equal(await journal.reserve(firstKey, hash, { ...request, idempotencyKey: firstKey }), "RESERVED");
+  await journal.markSubmitted(firstKey, tx);
+  assert.equal(await journal.reserve(secondKey, hash, { ...request, idempotencyKey: secondKey }), "CONFLICT");
 });
