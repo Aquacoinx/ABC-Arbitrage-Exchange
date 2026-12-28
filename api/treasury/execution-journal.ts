@@ -73,9 +73,10 @@ export default async function handler(request: IncomingMessage, response: Server
       const amountWord = request.data.slice(74, 138);
       const recipient = "0x" + recipientWord.slice(24);
       const calldataAmount = BigInt("0x" + amountWord);
-      if (valueWei !== 0n || gasLimit < 21_000n || gasLimit > 200_000n ||
+      if (recipientWord.slice(0, 24) !== "0".repeat(24) ||
+          valueWei !== 0n || gasLimit < 21_000n || gasLimit > 200_000n ||
           maxFee <= 0n || maxFee > 100_000_000_000n ||
-          BigInt(request.nonce as string) < 0n || amount <= 0n || amount > 100_000_000n ||
+          BigInt(request.nonce as string) < 0n || amount <= 0n || amount > 105_000_000n ||
           calldataAmount !== amount || request.expiresAtMs <= Date.now() ||
           request.expiresAtMs > Date.now() + 60_000) {
         return send(response, 400, { error: "EXECUTION_TERMS_OUTSIDE_TREASURY_POLICY" });
