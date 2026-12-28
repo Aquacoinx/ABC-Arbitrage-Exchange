@@ -1,4 +1,5 @@
 import { Pool } from "pg";
+import { createHash } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { SUPABASE_ROOT_CA_PEM } from "../../src/application/supabase-root-ca.js";
 import { createSupabaseParticipantIdentityVerifier } from "../../src/application/participant-registration-api.js";
@@ -53,7 +54,34 @@ export default async function handler(request: IncomingMessage, response: Server
         return send(response, 423, { error: "ABC_EXECUTION_DISABLED" });
       }
       const hash = typeof value.requestHash === "string" ? value.requestHash : "";
-      const result = await journal.reserve(key, hash);
+      const request = value.request && typeof value.request === "object" && !Array.isArray(value.request)
+        ? value.request as Record<string, unknown> : null;
+      if (!request || request.idempotencyKey !== key || request.chainId !== 4663 ||
+          typeof request.to !== "string" || !/^0x[0-9a-f]{40}$/i.test(request.to) ||
+          typeof request.data !== "string" || !/^0x[0-9a-f]{8,}$/i.test(request.data) ||
+          !["valueWei","gasLimit","maxFeePerGasWei","nonce","amountUsdGAtomic"].every((field) =>
+            typeof request[field] === "string" && /^(0|[1-9][0-9]*)$/.test(request[field] as string)) ||
+          typeof request.expiresAtMs !== "number" || !Number.isSafeInteger(request.expiresAtMs)) {
+        return send(response, 400, { error: "INVALID_EXECUTION_REQUEST" });
+      }
+      const canonical = [
+        request.chainId, request.to.toLowerCase(), request.data.toLowerCase(),
+        request.valueWei, request.gasLimit, request.maxFeePerGasWei,
+        request.nonce, request.amountUsdGAtomic, request.expiresAtMs,
+      ].join(":");
+      const expectedHash = createHash("sha256").update(canonical).digest("hex");
+      if (!/^[0-9a-f]{64}$/.test(hash) || expectedHash !== hash) {
+        return send(response, 400, { error: "EXECUTION_REQUEST_HASH_MISMATCH" });
+      }
+      const result = await journal.reserve(key, hash, {
+        chainId: 4663, to: request.to, data: request.data,
+        valueWei: BigInt(request.valueWei as string),
+        gasLimit: BigInt(request.gasLimit as string),
+        maxFeePerGasWei: BigInt(request.maxFeePerGasWei as string),
+        nonce: BigInt(request.nonce as string),
+        amountUsdGAtomic: BigInt(request.amountUsdGAtomic as string),
+        expiresAtMs: request.expiresAtMs, idempotencyKey: key,
+      });
       return send(response, 200, { status: result });
     }
     if (value.action === "submitted") {
