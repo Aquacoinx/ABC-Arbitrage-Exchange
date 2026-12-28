@@ -740,7 +740,7 @@ async function sendTreasuryPayoutWithOkx(item, button, payoutHashInput) {
   if (String(chainId).toLowerCase() !== "0x1237") {
     throw new Error("Switch OKX Wallet to Robinhood Chain (4663) before authorizing a payout.");
   }
-  if (!/^0x[0-9a-f-]{36}$/i.test(item.quoteId)) throw new Error("Pending quote identity is invalid.");
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(item.quoteId)) throw new Error("Pending quote identity is invalid.");
   if (!/^0x[0-9a-f]{40}$/i.test(item.participantWallet)) throw new Error("Participant wallet is invalid.");
   const amount = BigInt(item.buybackAmountUsdGAtomic);
   if (amount <= 0n || amount > 105_000_000n) throw new Error("Payout amount is outside the treasury execution cap.");
