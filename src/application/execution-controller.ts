@@ -132,8 +132,9 @@ export function createControlledExecutor(dependencies: {
       const reservation = await dependencies.journal.reserve(request.idempotencyKey, requestHash);
       if (reservation === "ALREADY_SUBMITTED") return { status: "ALREADY_SUBMITTED" };
       if (reservation === "CONFLICT") throw new Error("Execution idempotency key was reused with different transaction terms");
+      let raw: string;
       try {
-        const raw = await dependencies.signer.signTransaction({
+        raw = await dependencies.signer.signTransaction({
           chainId: request.chainId,
           to: request.to,
           data: request.data,
@@ -145,17 +146,22 @@ export function createControlledExecutor(dependencies: {
         if (!/^0x[0-9a-f]+$/i.test(raw) || raw.length < 20) {
           throw new Error("Signer returned a malformed signed transaction");
         }
-        const transactionHash = await dependencies.broadcaster.broadcastRawTransaction(raw);
-        if (!/^0x[0-9a-f]{64}$/i.test(transactionHash)) {
-          throw new Error("Broadcaster returned an invalid transaction hash");
-        }
-        await dependencies.journal.markSubmitted(request.idempotencyKey, transactionHash);
-        return { status: "SUBMITTED", transactionHash };
       } catch (error) {
-        const reason = error instanceof Error ? error.message : "Unknown execution failure";
+        // Signing failed before any broadcast attempt, so this reservation can
+        // safely be closed. Once broadcasting starts, network errors are
+        // ambiguous and must remain reserved until chain reconciliation.
+        const reason = error instanceof Error ? error.message : "Unknown signing failure";
         await dependencies.journal.markFailed(request.idempotencyKey, reason);
         throw error;
       }
+      const transactionHash = await dependencies.broadcaster.broadcastRawTransaction(raw);
+      if (!/^0x[0-9a-f]{64}$/i.test(transactionHash)) {
+        // A malformed broadcaster response does not prove the transaction
+        // was not broadcast. Preserve the reservation for reconciliation.
+        throw new Error("Broadcaster returned an invalid transaction hash");
+      }
+      await dependencies.journal.markSubmitted(request.idempotencyKey, transactionHash);
+      return { status: "SUBMITTED", transactionHash };
     },
   };
 }
