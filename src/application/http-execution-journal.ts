@@ -31,8 +31,8 @@ export function createHttpExecutionJournal(input: {
     return result as Record<string, unknown>;
   }
   return {
-    async reserve(key, requestHash) {
-      const result = await call({ action: "reserve", idempotencyKey: key, requestHash });
+    async reserve(key, requestHash, request) {
+      const result = await call({ action: "reserve", idempotencyKey: key, requestHash, request: { chainId: request.chainId, to: request.to, data: request.data, valueWei: request.valueWei.toString(), gasLimit: request.gasLimit.toString(), maxFeePerGasWei: request.maxFeePerGasWei.toString(), nonce: request.nonce.toString(), amountUsdGAtomic: request.amountUsdGAtomic.toString(), expiresAtMs: request.expiresAtMs, idempotencyKey: request.idempotencyKey } });
       if (result.status === "RESERVED" || result.status === "ALREADY_SUBMITTED" || result.status === "CONFLICT") return result.status;
       throw new Error("Execution journal returned an unknown reservation status");
     },
