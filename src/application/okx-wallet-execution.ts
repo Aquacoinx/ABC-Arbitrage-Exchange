@@ -1,0 +1,84 @@
+import { assertExecutionPolicy, type ExecutionPolicy, type ExecutionRequest, type ExecutionJournal } from "./execution-controller.js";
+
+export interface OkxEip1193Provider {
+  request(args: { method: string; params?: unknown[] }): Promise<unknown>;
+}
+export interface OkxWalletSubmission {
+  status: "SUBMITTED" | "ALREADY_SUBMITTED";
+  transactionHash?: string;
+}
+declare global { interface Window { okxwallet?: OkxEip1193Provider; } }
+const CHAIN_ID_HEX = "0x1237";
+const TX_HASH = /^0x[0-9a-f]{64}$/i;
+
+export function getInjectedOkxWalletProvider(): OkxEip1193Provider {
+  if (typeof window === "undefined" || !window.okxwallet?.request) {
+    throw new Error("OKX Wallet provider is not available in this browser");
+  }
+  return window.okxwallet;
+}
+
+/**
+ * OKX Wallet's injected EVM provider authorizes and broadcasts through
+ * eth_sendTransaction. It does not return a raw signed transaction for a
+ * server-side broadcaster. This adapter journals before opening confirmation.
+ */
+export function createOkxWalletExecutionAdapter(input: {
+  provider: OkxEip1193Provider;
+  getPolicy: () => Promise<ExecutionPolicy>;
+  journal: ExecutionJournal;
+  treasuryAddress: string;
+  now?: () => number;
+}) {
+  const treasury = input.treasuryAddress.toLowerCase();
+  if (!/^0x[0-9a-f]{40}$/.test(treasury)) throw new Error("Invalid ABC treasury address");
+  return {
+    async submit(request: ExecutionRequest): Promise<OkxWalletSubmission> {
+      const policy = await input.getPolicy();
+      assertExecutionPolicy(policy, request, (input.now ?? Date.now)());
+      if (request.chainId !== 4663) throw new Error("OKX Wallet is restricted to Robinhood Chain 4663");
+      const chain = await input.provider.request({ method: "eth_chainId" });
+      if (String(chain).toLowerCase() !== CHAIN_ID_HEX) throw new Error("OKX Wallet is not connected to Robinhood Chain 4663");
+      const accounts = await input.provider.request({ method: "eth_accounts" });
+      if (!Array.isArray(accounts) || !accounts.some((account) =>
+        typeof account === "string" && account.toLowerCase() === treasury)) {
+        throw new Error("The connected OKX Wallet account is not the configured ABC treasury");
+      }
+      const canonical = [
+        request.chainId, request.to.toLowerCase(), request.data.toLowerCase(),
+        request.valueWei.toString(), request.gasLimit.toString(),
+        request.maxFeePerGasWei.toString(), request.nonce.toString(),
+        request.amountUsdGAtomic.toString(), request.expiresAtMs,
+      ].join(":");
+      const digest = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical));
+      const requestHash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+      const reservation = await input.journal.reserve(request.idempotencyKey, requestHash);
+      if (reservation === "ALREADY_SUBMITTED") return { status: "ALREADY_SUBMITTED" };
+      if (reservation === "CONFLICT") throw new Error("Execution idempotency key was reused or is awaiting reconciliation");
+      try {
+        const result = await input.provider.request({
+          method: "eth_sendTransaction",
+          params: [{
+            from: treasury,
+            to: request.to,
+            data: request.data,
+            value: "0x0",
+            chainId: CHAIN_ID_HEX,
+            nonce: "0x" + request.nonce.toString(16),
+            gas: "0x" + request.gasLimit.toString(16),
+            maxFeePerGas: "0x" + request.maxFeePerGasWei.toString(16),
+          }],
+        });
+        if (typeof result !== "string" || !TX_HASH.test(result)) {
+          throw new Error("OKX Wallet returned an invalid transaction hash");
+        }
+        await input.journal.markSubmitted(request.idempotencyKey, result);
+        return { status: "SUBMITTED", transactionHash: result };
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : "Unknown OKX Wallet submission failure";
+        await input.journal.markFailed(request.idempotencyKey, reason);
+        throw error;
+      }
+    },
+  };
+}

@@ -1,0 +1,61 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createOkxWalletExecutionAdapter } from "./okx-wallet-execution.js";
+import { createExecutionReceiptVerifier } from "./execution-receipt-verifier.js";
+import type { ExecutionPolicy, ExecutionJournal, ExecutionRequest } from "./execution-controller.js";
+import type { RpcTransport } from "./pons-v4-readonly-provider.js";
+
+const treasury = "0x7d2fdbd9d99287c866f97fa161469ce828f52dfa";
+const target = "0x1111111111111111111111111111111111111111";
+const request: ExecutionRequest = {
+ chainId:4663,to:target,data:"0x12345678aabb",valueWei:0n,gasLimit:250000n,
+ maxFeePerGasWei:1000000000n,nonce:7n,amountUsdGAtomic:1000000n,
+ expiresAtMs:2000000,idempotencyKey:"abc-okx-execution-key-0001"
+};
+const policy:ExecutionPolicy = {
+ environment:"production",chainId:4663,executionEnabled:true,signingEnabled:true,
+ broadcastingEnabled:true,quoteIssuanceEnabled:true,emergencyPaused:false,
+ maxGasLimit:300000n,maxFeePerGasWei:2000000000n,maxUsdGPerTransactionAtomic:2000000n,
+ allowedTargets:[target],allowedFunctionSelectors:["0x12345678"]
+};
+function journal(): ExecutionJournal {
+ const rows=new Map<string,{hash:string,status:string}>();
+ return {
+  async reserve(k,h){const old=rows.get(k);if(!old){rows.set(k,{hash:h,status:"RESERVED"});return "RESERVED";}return old.hash!==h||old.status!=="SUBMITTED"?"CONFLICT":"ALREADY_SUBMITTED";},
+  async markSubmitted(k){const r=rows.get(k);if(!r)throw Error("missing");r.status="SUBMITTED";},
+  async markFailed(k){const r=rows.get(k);if(!r)throw Error("missing");r.status="FAILED";}
+ };
+}
+test("OKX adapter checks chain and connected treasury, then requests wallet confirmation",async()=>{
+ const calls:string[]=[];
+ const adapter=createOkxWalletExecutionAdapter({
+  provider:{async request({method}){calls.push(method);if(method==="eth_chainId")return "0x1237";if(method==="eth_accounts")return [treasury];if(method==="eth_sendTransaction")return "0x"+"a".repeat(64);throw Error("unexpected");}},
+  getPolicy:async()=>policy,journal:journal(),treasuryAddress:treasury,now:()=>1000000
+ });
+ const result=await adapter.submit(request);
+ assert.equal(result.status,"SUBMITTED");
+ assert.deepEqual(calls,["eth_chainId","eth_accounts","eth_sendTransaction"]);
+});
+test("OKX adapter refuses wrong chain before reservation and wallet prompt",async()=>{
+ let sent=0;
+ const adapter=createOkxWalletExecutionAdapter({
+  provider:{async request({method}){if(method==="eth_chainId")return "0x1";if(method==="eth_accounts")return [treasury];if(method==="eth_sendTransaction"){sent++;return "0x"+"a".repeat(64);}throw Error("unexpected");}},
+  getPolicy:async()=>policy,journal:journal(),treasuryAddress:treasury,now:()=>1000000
+ });
+ await assert.rejects(adapter.submit(request),/not connected to Robinhood Chain/);
+ assert.equal(sent,0);
+});
+test("receipt verifier accepts only matching finalized successful transaction",async()=>{
+ const hash="0x"+"a".repeat(64), blockHash="0x"+"b".repeat(64);
+ const receipt={transactionHash:hash,transactionIndex:"0x0",blockNumber:"0x64",blockHash,status:"0x1",from:treasury,to:target,cumulativeGasUsed:"0x5208",gasUsed:"0x5208",effectiveGasPrice:"0x3b9aca00"};
+ const tx={hash,from:treasury,to:target,input:request.data,value:"0x0",nonce:"0x7",chainId:"0x1237"};
+ const block={number:"0x64",hash:blockHash,timestamp:"0x6553f100"};
+ const rpc:RpcTransport=async(method,params)=>{if(method==="eth_chainId")return "0x1237";if(method==="eth_getTransactionReceipt")return receipt;if(method==="eth_getTransactionByHash")return tx;if(method==="eth_getBlockByNumber")return params[0]==="finalized"?{number:"0x70",hash:"0x"+"c".repeat(64),timestamp:"0x6553f200"}:block;throw Error("unexpected RPC "+method);};
+ const verified=await createExecutionReceiptVerifier(rpc,treasury).verify({transactionHash:hash,request});
+ assert.equal(verified.status,"FINALIZED_SUCCESS");assert.equal(verified.confirmations,"13");
+});
+test("receipt verifier rejects pending transaction receipts",async()=>{
+ const hash="0x"+"a".repeat(64);
+ const rpc:RpcTransport=async(method)=>{if(method==="eth_chainId")return "0x1237";if(method==="eth_getTransactionReceipt")return null;if(method==="eth_getTransactionByHash")return {};if(method==="eth_getBlockByNumber")return {number:"0x70",hash:"0x"+"c".repeat(64),timestamp:"0x1"};throw Error("unexpected");};
+ await assert.rejects(createExecutionReceiptVerifier(rpc,treasury).verify({transactionHash:hash,request}),/receipt is not yet available/);
+});
