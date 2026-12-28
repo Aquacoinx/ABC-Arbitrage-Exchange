@@ -646,7 +646,7 @@ export function createTreasurySettlementOperatorHandler(dependencies: TreasuryOp
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : "";
-      const conflict = /not finalized|wrong chain|wrong recipient|central-to-participant|exactly one|not found|not ready|already settled|mismatch|must transfer/i.test(message);
+      const conflict = /not finalized|wrong chain|wrong recipient|central-to-participant|exactly one|not found|not ready|already settled|mismatch|must transfer|did not succeed|receipt is incomplete|transaction failed/i.test(message);
       return json(conflict ? 409 : 503, {
         error: conflict ? "PAYOUT_VERIFICATION_REJECTED" : "SETTLEMENT_VERIFICATION_UNAVAILABLE",
       });
