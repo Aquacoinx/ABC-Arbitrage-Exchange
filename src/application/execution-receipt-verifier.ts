@@ -67,6 +67,24 @@ export function createExecutionReceiptVerifier(rpc: RpcTransport, expectedTreasu
           receipt.to.toLowerCase() !== input.request.to.toLowerCase()) {
         throw new Error("Receipt sender or recipient does not match the authorized request");
       }
+      // A successful transaction status alone is insufficient: require the
+      // USDG Transfer event proving the exact treasury-to-participant payment.
+      const transferTopic = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
+      const transferLogs = Array.isArray(receipt.logs) ? receipt.logs.filter((log) =>
+        log.address?.toLowerCase() === market.quoteAssetAddress &&
+        log.topics?.[0]?.toLowerCase() === transferTopic &&
+        log.topics.length === 3 &&
+        /^0x0{24}[0-9a-f]{40}$/i.test(log.topics[1] ?? "") &&
+        /^0x0{24}[0-9a-f]{40}$/i.test(log.topics[2] ?? "") &&
+        ("0x" + log.topics[1]!.slice(-40)).toLowerCase() === expectedTreasury.toLowerCase() &&
+        ("0x" + log.topics[2]!.slice(-40)).toLowerCase() ===
+          ("0x" + input.request.data.slice(34, 74)).toLowerCase() &&
+        /^0x[0-9a-f]{64}$/i.test(log.data) &&
+        BigInt(log.data) === input.request.amountUsdGAtomic
+      ) : [];
+      if (transferLogs.length !== 1) {
+        throw new Error("Finalized receipt does not prove exactly one matching USDG payout transfer");
+      }
       const minedBlockRaw = await rpc("eth_getBlockByNumber", [receipt.blockNumber, false]);
       if (!minedBlockRaw || typeof minedBlockRaw !== "object") throw new Error("Mined block is unavailable");
       const minedBlock = minedBlockRaw as Block;
