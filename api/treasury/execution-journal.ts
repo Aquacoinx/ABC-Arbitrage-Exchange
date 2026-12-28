@@ -21,7 +21,7 @@ function send(response: ServerResponse, status: number, body: Record<string, unk
 }
 export default async function handler(request: IncomingMessage, response: ServerResponse) {
   if (request.method !== "POST") return send(response, 405, { error: "METHOD_NOT_ALLOWED" });
-  const match = /^Bearer ([^\\s]+)$/i.exec(request.headers.authorization ?? "");
+  const match = /^Bearer ([^\s]+)$/i.exec(request.headers.authorization ?? "");
   if (!match) return send(response, 401, { error: "AUTHENTICATION_REQUIRED" });
   const supabaseUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
