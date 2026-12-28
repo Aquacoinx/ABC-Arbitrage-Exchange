@@ -14,14 +14,14 @@ const payoutHash = "0x" + "33".repeat(32);
 const settlementId = "00000000-0000-4000-8000-000000000099";
 const intentId = "00000000-0000-4000-8000-000000000088";
 
-function fixture(verifiedEvidence = true) {
+function fixture(verifiedEvidence = true, pendingPayout = false) {
   const issuedAt = new Date(Date.now() - 5_000);
   const expiresAt = new Date(Date.now() + 60_000);
   const state = {
-    quoteStatus: "ISSUED",
+    quoteStatus: pendingPayout ? "ACCEPTED" : "ISSUED",
     reservationStatus: "ACTIVE",
-    intentStatus: null as string | null,
-    intent: null as Record<string, unknown> | null,
+    intentStatus: pendingPayout ? "AWAITING_TREASURY_PAYOUT" : null as string | null,
+    intent: pendingPayout ? { id: intentId } as Record<string, unknown> : null as Record<string, unknown> | null,
     settlement: null as Record<string, unknown> | null,
   };
   const quote = () => ({
@@ -172,7 +172,7 @@ test("accepts finalized participant legs, then finalizes only after verified man
 });
 
 test("refuses payout settlement until execution receipt reconciliation is persisted", async () => {
-  const { pool, verifier } = fixture(false);
+  const { pool, verifier } = fixture(false, true);
   const handler = createParticipantSettlementHandler({
     pool, verifyAccessToken: async () => ({ id: traderId }), verifier,
   });
