@@ -25,6 +25,12 @@ SQL
 "${PSQL[@]}" -f supabase/migrations/20261226193912_admin_audit_events.sql
 "${PSQL[@]}" -f supabase/migrations/20261226193915_service_role_least_privilege.sql
 "${PSQL[@]}" -f supabase/migrations/20261226194056_index_private_ledger_foreign_keys.sql
+"${PSQL[@]}" -f supabase/migrations/20261228104400_execution_journal.sql
+"${PSQL[@]}" -f supabase/migrations/20261228105000_execution_journal_state_consistency.sql
+"${PSQL[@]}" -f supabase/migrations/20261228110000_execution_journal_request_payload.sql
+"${PSQL[@]}" -f supabase/migrations/20261228111500_execution_journal_payload_immutable.sql
+"${PSQL[@]}" -f supabase/migrations/20261228190000_execution_receipt_reconciliations.sql
+"${PSQL[@]}" -f supabase/migrations/20261228193000_execution_receipt_evidence_immutable.sql
  browser_policy_count=$("${PSQL[@]}" -Atc "SELECT count(*) FROM pg_policies WHERE schemaname='abc_private' AND policyname='abc_private_deny_browser_access';")
 if [[ "$browser_policy_count" != "15" ]]; then
   echo "Expected 15 explicit browser-deny policies, found: $browser_policy_count"
