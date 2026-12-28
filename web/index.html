@@ -202,6 +202,7 @@
    <div class="field"><label for="creator-fee-claim-tx">Finalized fee escrow claim transaction hash</label><input id="creator-fee-claim-tx" type="text" maxlength="66" placeholder="0x…" autocomplete="off"></div>
    <button class="btn btn-main" id="treasury-record-claim" type="button">Verify and record fee claim →</button>
    <div class="okx-wallet-status" id="okx-treasury-wallet-status" role="status" aria-live="polite">Connect OKX Wallet and verify the central treasury address before any treasury action.</div>
+   <div class="quote-note" id="treasury-execution-policy-status" role="status" aria-live="polite">Reading quote and payout execution policy…</div>
    <div class="quote-note" id="treasury-admin-feedback" role="status" aria-live="polite"></div>
    <div class="divider"></div>
    <div class="eyebrow">Participant settlements</div>
@@ -860,10 +861,38 @@ async function loadTreasuryPendingSettlements() {
 }
 $("treasury-settlement-refresh").addEventListener("click", () => void loadTreasuryPendingSettlements());
 
+async function treasuryExecutionPolicyStatus() {
+  const { data, error } = await supabase.auth.getSession();
+  if (error || !data.session?.access_token) throw new Error("Central treasury session required.");
+  const response = await fetch("/api/treasury/execution-journal", {
+    method: "POST",
+    headers: {
+      authorization: "Bearer " + data.session.access_token,
+      "content-type": "application/json"
+    },
+    body: JSON.stringify({ action: "status" }),
+    cache: "no-store"
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.error || "Execution policy status unavailable.");
+  return body;
+}
 async function loadTreasuryAdminStatus() {
   $("treasury-admin-feedback").textContent = "Reading finalized treasury and fee-escrow balances…";
   try {
-    const body = await treasuryAdminRequest({ action: "status" });
+    const [body, execution] = await Promise.all([
+      treasuryAdminRequest({ action: "status" }),
+      treasuryExecutionPolicyStatus()
+    ]);
+    const disabled = [];
+    if (!execution.quoteIssuanceEnabled) disabled.push("quote issuance");
+    if (!execution.executionEnabled) disabled.push("execution");
+    if (!execution.signingEnabled) disabled.push("signing");
+    if (!execution.broadcastingEnabled) disabled.push("broadcasting");
+    if (execution.emergencyPaused) disabled.push("emergency pause");
+    $("treasury-execution-policy-status").textContent = execution.payoutReady
+      ? "Execution policy enabled. Every payout still requires explicit OKX wallet confirmation and finalized on-chain receipt verification."
+      : "Safe mode — disabled: " + disabled.join(", ") + ". No treasury payout can be initiated.";
     $("treasury-fee-claimable").textContent = usdG(body.feeEscrowClaimableUsdGAtomic) + " USDG";
     $("treasury-fee-accrued").textContent = usdG(body.creatorFeeAccruedUsdGAtomic) + " USDG";
     $("treasury-fee-claimed").textContent = usdG(body.creatorFeeClaimedUsdGAtomic) + " USDG";
@@ -872,6 +901,7 @@ async function loadTreasuryAdminStatus() {
     $("treasury-operations-retained").textContent = usdG(body.treasury?.operations_retained_usdg || "0") + " USDG";
     $("treasury-admin-feedback").textContent = "Treasury status refreshed. Accrued escrow fees are not spendable until a finalized claim reaches the central wallet.";
   } catch (error) {
+    $("treasury-execution-policy-status").textContent = "Execution policy status unavailable. Payout execution remains fail-closed.";
     $("treasury-admin-feedback").textContent = error instanceof Error ? error.message : "Treasury status unavailable.";
   }
 }
