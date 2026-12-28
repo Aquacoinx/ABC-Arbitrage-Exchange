@@ -41,7 +41,7 @@ function fakePool() {
 }
 
 function fakeRpc(finalizedNumber = "0x20"): RpcTransport {
-  return async (method) => {
+  return async (method, params) => {
     if (method === "eth_chainId") return "0x1237";
     if (method === "eth_getTransactionReceipt") return {
       transactionHash: txHash, transactionIndex: "0x0", blockNumber: "0x10",
@@ -54,7 +54,7 @@ function fakeRpc(finalizedNumber = "0x20"): RpcTransport {
       chainId: "0x1237", gas: "0x186a0", maxFeePerGas: "0x3b9aca00",
     };
     if (method === "eth_getBlockByNumber") {
-      const tag = arguments[1];
+      const tag = params[0];
       return tag === "finalized"
         ? { number: finalizedNumber, hash: blockHash, timestamp: "0x65000000" }
         : { number: "0x10", hash: blockHash, timestamp: "0x65000000" };
