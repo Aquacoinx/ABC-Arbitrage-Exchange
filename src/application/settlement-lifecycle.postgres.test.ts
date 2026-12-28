@@ -273,7 +273,11 @@ test("participant quote-to-settlement, retry safety, referral accrual and treasu
   assert.equal((await payoutWithoutReceiptEvidence.json() as { error: string }).error,
     "PAYOUT_VERIFICATION_REJECTED");
   await seedFinalizedExecutionReceipt(failedPayoutHash);
-  assert.equal((await operatorHandler(operatorRequest("POST", { quoteId: quote2Id, payoutTxHash: failedPayoutHash }))).status, 503);
+  const journaledFailedPayout = await operatorHandler(
+    operatorRequest("POST", { quoteId: quote2Id, payoutTxHash: failedPayoutHash }),
+  );
+  assert.equal(journaledFailedPayout.status, 409);
+  assert.equal((await journaledFailedPayout.json() as { error: string }).error, "PAYOUT_VERIFICATION_REJECTED");
   const held = await pool.query<{ quote_status: string; reservation_status: string; committed: string }>(
     `SELECT q.status AS quote_status,qr.status AS reservation_status,
             ts.buyback_committed_usdg::text AS committed
