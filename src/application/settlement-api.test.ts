@@ -48,7 +48,9 @@ function fixture() {
         query: async <Row = Record<string, unknown>>(sql: string, values: readonly unknown[] = []) => {
           let rows: unknown[] = [];
           let rowCount: number | null = 0;
-          if (sql.includes("FROM abc_private.traders t") && sql.includes("JOIN abc_private.quotes q")) {
+          if (sql.includes("FROM abc_private.execution_receipt_reconciliations")) {
+            rows = [{ verified: true }]; rowCount = 1;
+          } else if (sql.includes("FROM abc_private.traders t") && sql.includes("JOIN abc_private.quotes q")) {
             rows = [quote()]; rowCount = 1;
           } else if (sql.includes("FROM abc_private.settlement_intents") && sql.startsWith("SELECT id, quote_id")) {
             rows = intent() ? [intent()!] : []; rowCount = rows.length;
