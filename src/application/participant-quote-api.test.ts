@@ -257,3 +257,18 @@ test("rejects a request above the configured rolling USDG cap before provider ac
   assert.equal(calls.provider.value, 0);
   assert.equal(calls.issued.length, 0);
 });
+
+test("fails closed if an injected quote policy exceeds the absolute 100 USDG wallet cap", async () => {
+  const { value, calls } = dependencies({
+    policy: {
+      ...policy,
+      quote: { ...policy.quote, maxRolling24hUsdGAtomic: 100_000_001n },
+    },
+  });
+  const response = await createParticipantQuoteHandler(value)(request());
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).error, "VERIFIED_USDG_LIMIT_OUTSIDE_APPROVED_100_USDG_CAP");
+  assert.equal(calls.db.value, 0);
+  assert.equal(calls.provider.value, 0);
+  assert.equal(calls.issued.length, 0);
+});
