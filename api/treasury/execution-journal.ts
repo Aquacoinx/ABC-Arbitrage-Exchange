@@ -56,7 +56,7 @@ export default async function handler(request: IncomingMessage, response: Server
       const hash = typeof value.requestHash === "string" ? value.requestHash : "";
       const request = value.request && typeof value.request === "object" && !Array.isArray(value.request)
         ? value.request as Record<string, unknown> : null;
-      const payoutKey = /^abc-payout:([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i.exec(key);
+      const payoutKey = /^abc-payout:([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})(?::[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})?$/i.exec(key);
       if (!request || !payoutKey || request.idempotencyKey !== key || request.chainId !== 4663 ||
           typeof request.to !== "string" || request.to.toLowerCase() !== ABC_PONS_V4_MARKET.quoteAssetAddress.toLowerCase() ||
           typeof request.data !== "string" || !/^0xa9059cbb[0-9a-f]{128}$/i.test(request.data) ||
