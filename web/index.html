@@ -1239,7 +1239,20 @@ async function loadTreasuryAdminStatus() {
     $("treasury-fee-unclaimed").textContent = usdG(body.creatorFeeUnclaimedUsdGAtomic) + " USDG";
     $("treasury-buyback-available").textContent = usdG(body.treasury?.buyback_available_usdg || "0") + " USDG";
     $("treasury-operations-retained").textContent = usdG(body.treasury?.operations_retained_usdg || "0") + " USDG";
-    $("treasury-admin-feedback").textContent = "Treasury status refreshed. Accrued escrow fees are not spendable until a finalized claim reaches the central wallet.";
+    if (body.treasuryBalanceCoversLedger !== true) {
+      const onchainBalance = usdG(body.treasuryOnchainUsdGBalanceAtomic || "0");
+      const liquidReserves = usdG(body.treasuryLiquidReservesUsdGAtomic || "0");
+      const shortfall = usdG(body.treasuryBalanceShortfallUsdGAtomic || "0");
+      $("treasury-execution-policy-status").textContent =
+        "Safe mode — live central-wallet USDG is below the recorded liquid Treasury reserves. Quotes and payouts must remain disabled.";
+      $("treasury-admin-feedback").textContent =
+        "TREASURY BALANCE MISMATCH. Central-wallet USDG on-chain: " + onchainBalance +
+        "; accounted liquid reserves: " + liquidReserves + "; shortfall: " + shortfall +
+        " USDG. Investigate all external wallet movements and reconcile evidence before changing the ledger or enabling quotes.";
+    } else {
+      $("treasury-admin-feedback").textContent =
+        "Treasury status refreshed. Live central-wallet USDG covers the recorded liquid reserves. Accrued escrow fees remain unavailable until a finalized claim reaches the central wallet.";
+    }
   } catch (error) {
     $("treasury-execution-policy-status").textContent = "Execution policy status unavailable. Payout execution remains fail-closed.";
     $("treasury-admin-feedback").textContent = error instanceof Error ? error.message : "Treasury status unavailable.";
