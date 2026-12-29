@@ -1148,20 +1148,20 @@ function renderTreasuryPendingSettlements(pending) {
     copyActions.append(copyWallet, copyAmount);
     const walletButton = document.createElement("button");
     walletButton.type = "button";
-    okxButton.className = "btn btn-soft";
-    okxButton.textContent = "Send USDG with EVM wallet";
-    okxButton.addEventListener("click", async () => {
-      okxButton.disabled = true;
+    walletButton.className = "btn btn-soft";
+    walletButton.textContent = "Send USDG with EVM wallet";
+    walletButton.addEventListener("click", async () => {
+      walletButton.disabled = true;
       $("treasury-settlement-feedback").textContent = "Preparing exact USDG transfer and checking treasury authorization…";
       try {
-        await sendTreasuryPayoutWithEvmWallet(item, okxButton, input);
+        await sendTreasuryPayoutWithEvmWallet(item, walletButton, input);
       } catch (error) {
         const message = error instanceof Error ? error.message : "EVM treasury payout failed closed.";
         $("treasury-settlement-feedback").textContent = message === "ABC_EXECUTION_DISABLED"
           ? "EVM wallet payout execution is disabled in production. No transaction was sent."
           : message;
       } finally {
-        okxButton.disabled = false;
+        walletButton.disabled = false;
       }
     });
     const button = document.createElement("button");
