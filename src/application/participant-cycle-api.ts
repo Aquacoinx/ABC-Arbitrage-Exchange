@@ -375,7 +375,7 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
         const queue = await client.query<{ ahead: string; completed: string }>(
           `SELECT
              (SELECT count(*)::text FROM abc_private.participant_cycles
-               WHERE status='PAYOUT_QUEUED') AS ahead,
+               WHERE status IN ('RETURN_QUOTED','PAYOUT_QUEUED','CANCEL_PENDING')) AS ahead,
              (SELECT count(*)::text FROM abc_private.participant_cycles
                WHERE status IN ('SETTLED','CANCELLED') AND settled_at > $1::timestamptz - interval '24 hours'
                  AND settled_at <= $1::timestamptz) AS completed`,
