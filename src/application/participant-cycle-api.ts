@@ -431,8 +431,16 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
                   (SELECT count(*)::int + 1 FROM abc_private.participant_cycles p
                     WHERE p.status IN ('PAYOUT_QUEUED','CANCEL_PENDING')
                       AND p.payout_queue_entered_at IS NOT NULL
-                      AND (p.payout_queue_entered_at < c.payout_queue_entered_at
-                        OR (p.payout_queue_entered_at = c.payout_queue_entered_at AND p.id < c.id))
+                      AND (
+                        CASE WHEN p.status='CANCEL_PENDING' THEN 0 ELSE 1 END
+                          < CASE WHEN c.status='CANCEL_PENDING' THEN 0 ELSE 1 END
+                        OR (
+                          CASE WHEN p.status='CANCEL_PENDING' THEN 0 ELSE 1 END
+                            = CASE WHEN c.status='CANCEL_PENDING' THEN 0 ELSE 1 END
+                          AND (p.payout_queue_entered_at < c.payout_queue_entered_at
+                            OR (p.payout_queue_entered_at = c.payout_queue_entered_at AND p.id < c.id))
+                        )
+                      )
                   ) END AS payout_queue_position
            FROM abc_private.participant_cycles c
            JOIN abc_private.traders t ON t.id=c.trader_id
