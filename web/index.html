@@ -307,19 +307,19 @@
     <div class="quote-metric"><span>Operations retained (20%)</span><strong id="treasury-operations-retained">—</strong></div>
    </div>
    <div class="quote-form-row">
-    <button class="btn btn-ghost" id="verify-okx-treasury-wallet" type="button">Verify connected OKX treasury wallet</button>
+    <button class="btn btn-ghost" id="verify-okx-treasury-wallet" type="button">Verify connected EVM treasury wallet</button>
     <button class="btn btn-ghost" id="treasury-refresh" type="button">Refresh treasury status</button>
     <button class="btn btn-ghost" id="treasury-scan" type="button">Scan finalized fee events</button>
    </div>
    <div class="field"><label for="creator-fee-claim-tx">Finalized fee escrow claim transaction hash</label><input id="creator-fee-claim-tx" type="text" maxlength="66" placeholder="0x…" autocomplete="off"></div>
    <button class="btn btn-main" id="treasury-record-claim" type="button">Verify and record fee claim →</button>
-   <div class="okx-wallet-status" id="okx-treasury-wallet-status" role="status" aria-live="polite">Connect OKX Wallet and verify the central treasury address before any treasury action.</div>
+   <div class="okx-wallet-status" id="okx-treasury-wallet-status" role="status" aria-live="polite">Connect a compatible EVM wallet and verify the central treasury address before any treasury action.</div>
    <div class="quote-note" id="treasury-execution-policy-status" role="status" aria-live="polite">Reading quote and payout execution policy…</div>
    <div class="quote-note" id="treasury-admin-feedback" role="status" aria-live="polite"></div>
    <div class="divider"></div>
    <div class="eyebrow">Participant settlements</div>
    <h3>Pending treasury USDG payouts</h3>
-   <p class="quote-note">After a participant's ABC transfer is verified, the connected central OKX wallet can authorize the exact USDG transfer on Robinhood Chain (4663). The server reserves and validates the transaction before OKX opens its confirmation. If production execution is disabled, no transaction is sent. Existing payout hashes can still be submitted for independent verification.</p>
+   <p class="quote-note">After a participant's ABC transfer is verified, the connected central EVM wallet can authorize the exact USDG transfer on Robinhood Chain (4663). The server reserves and validates the transaction before your wallet opens its confirmation. If production execution is disabled, no transaction is sent. Existing payout hashes can still be submitted for independent verification.</p>
    <div class="quote-form-row">
     <button class="btn btn-ghost" id="treasury-settlement-refresh" type="button">Refresh pending payouts</button>
    </div>
@@ -637,14 +637,7 @@ async function verifyOkxTreasuryWallet() {
   const output = $("okx-treasury-wallet-status");
   const button = $("verify-okx-treasury-wallet");
   if (!activeProvider || !activeWalletInfo) {
-    output.textContent = "Connect OKX Wallet first.";
-    output.dataset.state = "error";
-    return;
-  }
-  const isOkx = Boolean(activeProvider.isOKXWallet || activeProvider.isOkxWallet ||
-    /okx|okex/i.test(String(activeWalletInfo.name || "") + " " + String(activeWalletInfo.rdns || "")));
-  if (!isOkx) {
-    output.textContent = "The active sign-in wallet is not identified as OKX Wallet. Sign in with OKX Wallet to continue.";
+    output.textContent = "Connect the central treasury EVM wallet first.";
     output.dataset.state = "error";
     return;
   }
@@ -663,12 +656,12 @@ async function verifyOkxTreasuryWallet() {
     }
     const numericChainId = typeof chainId === "string" ? Number.parseInt(chainId, 16) : Number(chainId);
     if (numericChainId !== ABC_ROBINHOOD_CHAIN_ID) {
-      throw new Error("OKX Wallet is connected to chain " + String(numericChainId) + "; switch to Robinhood Chain (4663) and retry.");
+      throw new Error("Wallet is connected to chain " + String(numericChainId) + "; switch to Robinhood Chain (4663) and retry.");
     }
-    output.textContent = "Verified: OKX Wallet, central treasury address and Robinhood Chain (4663). No transaction was signed or sent.";
+    output.textContent = "Verified: EVM wallet, central treasury address and Robinhood Chain (4663). No transaction was signed or sent.";
     output.dataset.state = "success";
   } catch (error) {
-    output.textContent = error instanceof Error ? error.message : "OKX treasury wallet verification failed.";
+    output.textContent = error instanceof Error ? error.message : "EVM treasury wallet verification failed.";
     output.dataset.state = "error";
   } finally {
     button.disabled = false;
@@ -904,7 +897,7 @@ async function treasurySettlementRequest(payload) {
   if (!response.ok) throw new Error(body.detail || body.error || "Pending settlement service unavailable.");
   return body;
 }
-async function sendTreasuryPayoutWithOkx(item, button, payoutHashInput) {
+async function sendTreasuryPayoutWithEvmWallet(item, button, payoutHashInput) {
   const adapter = createTreasuryOkxPayoutAdapter({
     provider: activeProvider,
     getAccessToken: async () => {
@@ -922,7 +915,7 @@ async function sendTreasuryPayoutWithOkx(item, button, payoutHashInput) {
   const transactionHash = submission.transactionHash;
   payoutHashInput.value = transactionHash;
   $("treasury-settlement-feedback").textContent =
-    "OKX submitted payout " + transactionHash + ". Checking chain finality and settlement evidence…";
+    "EVM wallet submitted payout " + transactionHash + ". Checking chain finality and settlement evidence…";
   try {
     const result = await treasurySettlementRequest({ quoteId: item.quoteId, payoutTxHash: transactionHash });
     $("treasury-settlement-feedback").textContent =
@@ -1004,16 +997,16 @@ function renderTreasuryPendingSettlements(pending) {
     const okxButton = document.createElement("button");
     okxButton.type = "button";
     okxButton.className = "btn btn-soft";
-    okxButton.textContent = "Send USDG with OKX";
+    okxButton.textContent = "Send USDG with EVM wallet";
     okxButton.addEventListener("click", async () => {
       okxButton.disabled = true;
       $("treasury-settlement-feedback").textContent = "Preparing exact USDG transfer and checking treasury authorization…";
       try {
-        await sendTreasuryPayoutWithOkx(item, okxButton, input);
+        await sendTreasuryPayoutWithEvmWallet(item, okxButton, input);
       } catch (error) {
-        const message = error instanceof Error ? error.message : "OKX treasury payout failed closed.";
+        const message = error instanceof Error ? error.message : "EVM treasury payout failed closed.";
         $("treasury-settlement-feedback").textContent = message === "ABC_EXECUTION_DISABLED"
-          ? "OKX payout execution is disabled in production. No transaction was sent."
+          ? "EVM wallet payout execution is disabled in production. No transaction was sent."
           : message;
       } finally {
         okxButton.disabled = false;
@@ -1055,7 +1048,7 @@ async function loadTreasuryPendingSettlements() {
   try {
     const body = await treasurySettlementRequest();
     renderTreasuryPendingSettlements(Array.isArray(body.pending) ? body.pending : []);
-    $("treasury-settlement-feedback").textContent = "Pending settlement list refreshed. Use the connected OKX wallet for an authorized payout, or verify an existing payout hash.";
+    $("treasury-settlement-feedback").textContent = "Pending settlement list refreshed. Use the connected EVM wallet for an authorized payout, or verify an existing payout hash.";
   } catch (error) {
     $("treasury-settlement-feedback").textContent = error instanceof Error ? error.message : "Pending settlement list unavailable.";
   }
@@ -1092,7 +1085,7 @@ async function loadTreasuryAdminStatus() {
     if (!execution.broadcastingEnabled) disabled.push("broadcasting");
     if (execution.emergencyPaused) disabled.push("emergency pause");
     $("treasury-execution-policy-status").textContent = execution.payoutReady
-      ? "Execution policy enabled. Every payout still requires explicit OKX wallet confirmation and finalized on-chain receipt verification."
+      ? "Execution policy enabled. Every payout still requires explicit EVM wallet confirmation and finalized on-chain receipt verification."
       : "Safe mode — disabled: " + disabled.join(", ") + ". No treasury payout can be initiated.";
     $("treasury-fee-claimable").textContent = usdG(body.feeEscrowClaimableUsdGAtomic) + " USDG";
     $("treasury-fee-accrued").textContent = usdG(body.creatorFeeAccruedUsdGAtomic) + " USDG";
@@ -1308,7 +1301,7 @@ async function buyAbcFromSite() {
   if (button.disabled) return;
   button.disabled = true;
   try {
-    if (!activeProvider || !activeAddress) throw new Error("Connect and sign in with your OKX Wallet first.");
+    if (!activeProvider || !activeAddress) throw new Error("Connect and sign in with your EVM wallet first.");
     const [accounts, chainId] = await Promise.all([
       activeProvider.request({ method: "eth_accounts" }),
       activeProvider.request({ method: "eth_chainId" })
@@ -1316,7 +1309,7 @@ async function buyAbcFromSite() {
     const wallet = Array.isArray(accounts) ? String(accounts[0] || "") : "";
     const numericChain = typeof chainId === "string" ? Number.parseInt(chainId, 16) : Number(chainId);
     if (wallet.toLowerCase() !== activeAddress.toLowerCase()) throw new Error("The connected wallet changed. Sign in again.");
-    if (numericChain !== ABC_ROBINHOOD_CHAIN_ID) throw new Error("Switch OKX Wallet to Robinhood Chain (4663).");
+    if (numericChain !== ABC_ROBINHOOD_CHAIN_ID) throw new Error("Switch your EVM wallet to Robinhood Chain (4663).");
 
     const amount = parseUsdGAtomic($("cycle-buy-amount").value);
     if (amount < 1n || amount > 100_000_000n) throw new Error("Each cycle purchase must be above zero and no more than 100 USDG.");
