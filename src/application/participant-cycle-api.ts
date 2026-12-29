@@ -326,6 +326,20 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
           });
         }
 
+        const activeHold = await client.query<{ id: string; status: string }>(
+          `SELECT id,status FROM abc_private.participant_cycles
+            WHERE trader_id=$1 AND status IN ('PURCHASE_VERIFIED','HOLD_ELIGIBLE','RETURN_QUOTED')
+            ORDER BY purchase_block_timestamp,id LIMIT 1`,
+          [trader.id],
+        );
+        if (activeHold.rows[0]) {
+          await client.query("ROLLBACK"); open = false;
+          return json(409,{
+            error:"ACTIVE_CYCLE_HOLD_MUST_RETURN_FIRST",
+            activeCycleId:activeHold.rows[0].id,
+            activeCycleStatus:activeHold.rows[0].status,
+          });
+        }
         const usage = await client.query<{ used: string }>(
           `SELECT COALESCE(sum(purchase_cost_usdg_atomic),0)::text AS used
              FROM abc_private.participant_cycles
