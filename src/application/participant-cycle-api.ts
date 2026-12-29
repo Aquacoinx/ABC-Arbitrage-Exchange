@@ -38,6 +38,7 @@ function evidenceIsTrusted(
   evidence: TrustedCycleQuoteEvidence,
   config: QuoteMarketConfiguration | null,
   input: bigint,
+  abcQuantityAtomic: bigint,
   now: number,
 ): boolean {
   if (!config) return false;
@@ -55,13 +56,13 @@ function evidenceIsTrusted(
     evidence.quoteAssetDecimals === config.quoteAssetDecimals &&
     evidence.poolIdentityVerified === true &&
     evidence.inputUsdGAtomic === input &&
-    evidence.expectedAbcOutputAtomic > 0n &&
+    evidence.expectedAbcOutputAtomic === abcQuantityAtomic &&
     evidence.minimumAbcOutputAtomic > 0n &&
     evidence.expectedUsdGReturnAtomic > 0n &&
     evidence.minimumUsdGReturnAtomic > 0n &&
     evidence.minimumUsdGReturnAtomic <= evidence.expectedUsdGReturnAtomic &&
     evidence.executionCostsUsdGAtomic > 0n &&
-    evidence.availableDepthUsdGAtomic > 0n &&
+    evidence.availableDepthUsdGAtomic * 10_000n >= input * 20_000n &&
     evidence.priceImpactBps >= 0n && evidence.priceImpactBps <= 300n &&
     !!fees && fees.creatorTaxBps === 200 && fees.protocolFeeShareBps === 3000 &&
     fees.hookFeeBps === 100 && fees.creatorFeeBps === 270 && fees.protocolFeeBps === 30 &&
@@ -214,9 +215,10 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
       try {
         evidence = await deps.provider.readCycleEvidence(
           deps.configuration, BigInt(cycle.purchase_cost_usdg_atomic), cycle.wallet_address,
+          BigInt(cycle.abc_acquired_atomic),
         );
       } catch { return json(503, { error: "LIVE_PONS_MARKET_EVIDENCE_UNAVAILABLE" }); }
-      if (!evidenceIsTrusted(evidence, deps.configuration, BigInt(cycle.purchase_cost_usdg_atomic), now)) {
+      if (!evidenceIsTrusted(evidence, deps.configuration, BigInt(cycle.purchase_cost_usdg_atomic), BigInt(cycle.abc_acquired_atomic), now)) {
         return json(503, { error: "LIVE_PONS_MARKET_EVIDENCE_FAILED_VALIDATION" });
       }
 
