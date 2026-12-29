@@ -207,11 +207,15 @@ test("participant cycle payout finalization writes immutable settlement evidence
     assert.ok(savedCycle.rows[0]?.settled_at);
 
     const treasuryAfter = await pool.query<{
+      creator_fees_received_usdg: string; operations_retained_usdg: string;
       buyback_available_usdg: string; buyback_committed_usdg: string; buyback_spent_usdg: string;
     }>(
-      `SELECT buyback_available_usdg::text,buyback_committed_usdg::text,buyback_spent_usdg::text
+      `SELECT creator_fees_received_usdg::text,operations_retained_usdg::text,
+              buyback_available_usdg::text,buyback_committed_usdg::text,buyback_spent_usdg::text
          FROM abc_private.treasury_state WHERE singleton=true`,
     );
+    assert.equal(treasuryAfter.rows[0]?.creator_fees_received_usdg, "64000000");
+    assert.equal(treasuryAfter.rows[0]?.operations_retained_usdg, "12800000");
     assert.equal(treasuryAfter.rows[0]?.buyback_available_usdg, availableRelease.toString());
     assert.equal(treasuryAfter.rows[0]?.buyback_committed_usdg, "0");
     assert.equal(treasuryAfter.rows[0]?.buyback_spent_usdg, actualSpent.toString());
