@@ -60,49 +60,101 @@ interface SettlementApiDependencies {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const TX_HASH = /^0x[0-9a-f]{64}$/i;
 
-async function executionReceiptEvidenceAllowsSettlement(pool: SqlPool, transactionHash: string, rpc?: RpcTransport | null, requireJournal = false): Promise<boolean> {
-  const client = await pool.connect();
-  try {
-    const result = await client.query<{ journaled: boolean; verified: boolean }>(
-      `SELECT
-         EXISTS (
-           SELECT 1 FROM abc_private.execution_journal j
-            WHERE lower(j.transaction_hash) = lower($1)
-         ) AS journaled,
-         EXISTS (
-           SELECT 1
-             FROM abc_private.execution_receipt_reconciliations r
-             JOIN abc_private.execution_journal j ON j.id = r.execution_journal_id
-            WHERE lower(r.transaction_hash) = lower($1)
-              AND lower(j.transaction_hash) = lower($1)
-              AND j.status = 'SUBMITTED'
-              AND r.receipt_evidence->>'status' = 'FINALIZED_SUCCESS'
-              AND lower(r.receipt_evidence->>'transactionHash') = lower($1)
-         ) AS verified`,
-      [transactionHash],
-    );
-    const row = result.rows[0];
-    // Legacy manual settlements may rely on independent receipt verification.
-    // New participant cycles require the journaled OKX path to prevent a
-    // cancellation race while a payout transaction is in flight.
-    if (row?.journaled !== true) return !requireJournal;
-    if (row.verified === true) return true;
-  } finally { client.release(); }
-  if (rpc) {
-    await reconcileSubmittedExecutions(pool, rpc, 1, transactionHash);
+interface ExpectedCyclePayoutEvidence {
+  cycleId: string;
+  participantWallet: string;
+  amountUsdGAtomic: bigint;
+  tokenAddress: string;
+}
+
+function encodeExpectedUsdGTransfer(recipient: string, amount: bigint): string {
+  if (!/^0x[0-9a-f]{40}$/i.test(recipient) ||
+      amount <= 0n || amount >= (1n << 256n)) {
+    throw new Error("INVALID_EXPECTED_CYCLE_PAYOUT_TERMS");
+  }
+  return "0xa9059cbb" +
+    recipient.slice(2).toLowerCase().padStart(64, "0") +
+    amount.toString(16).padStart(64, "0");
+}
+
+async function executionReceiptEvidenceAllowsSettlement(
+  pool: SqlPool,
+  transactionHash: string,
+  rpc?: RpcTransport | null,
+  requireJournal = false,
+  expectedCycle?: ExpectedCyclePayoutEvidence,
+): Promise<boolean> {
+  const expectedData = expectedCycle
+    ? encodeExpectedUsdGTransfer(expectedCycle.participantWallet, expectedCycle.amountUsdGAtomic)
+    : null;
+  const readEvidence = async () => {
     const client = await pool.connect();
     try {
-      const result = await client.query<{ verified: boolean }>(`SELECT EXISTS (
-        SELECT 1 FROM abc_private.execution_receipt_reconciliations r
-        JOIN abc_private.execution_journal j ON j.id=r.execution_journal_id
-        WHERE lower(r.transaction_hash)=lower($1)
-          AND lower(j.transaction_hash)=lower($1)
-          AND j.status='SUBMITTED'
-          AND r.receipt_evidence->>'status'='FINALIZED_SUCCESS'
-          AND lower(r.receipt_evidence->>'transactionHash')=lower($1)
-      ) AS verified`, [transactionHash]);
-      return result.rows[0]?.verified === true;
+      if (expectedCycle && expectedData) {
+        const result = await client.query<{ journaled: boolean; verified: boolean }>(
+          `WITH matching_journal AS (
+             SELECT j.id
+               FROM abc_private.execution_journal j
+              WHERE lower(j.transaction_hash)=lower($1)
+                AND j.status='SUBMITTED'
+                AND j.idempotency_key LIKE 'abc-payout:' || $2 || ':%'
+                AND j.request_payload IS NOT NULL
+                AND j.request_payload->>'idempotencyKey'=j.idempotency_key
+                AND j.request_payload->>'chainId'='4663'
+                AND lower(j.request_payload->>'to')=lower($3)
+                AND lower(j.request_payload->>'data')=lower($4)
+                AND j.request_payload->>'valueWei'='0'
+                AND j.request_payload->>'amountUsdGAtomic'=$5
+           )
+           SELECT
+             EXISTS(SELECT 1 FROM matching_journal) AS journaled,
+             EXISTS(
+               SELECT 1
+                 FROM abc_private.execution_receipt_reconciliations r
+                 JOIN matching_journal j ON j.id=r.execution_journal_id
+                WHERE lower(r.transaction_hash)=lower($1)
+                  AND r.receipt_evidence->>'status'='FINALIZED_SUCCESS'
+                  AND lower(r.receipt_evidence->>'transactionHash')=lower($1)
+             ) AS verified`,
+          [
+            transactionHash, expectedCycle.cycleId, expectedCycle.tokenAddress,
+            expectedData, expectedCycle.amountUsdGAtomic.toString(),
+          ],
+        );
+        return result.rows[0];
+      }
+      const result = await client.query<{ journaled: boolean; verified: boolean }>(
+        `SELECT
+           EXISTS (
+             SELECT 1 FROM abc_private.execution_journal j
+              WHERE lower(j.transaction_hash) = lower($1)
+           ) AS journaled,
+           EXISTS (
+             SELECT 1
+               FROM abc_private.execution_receipt_reconciliations r
+               JOIN abc_private.execution_journal j ON j.id = r.execution_journal_id
+              WHERE lower(r.transaction_hash) = lower($1)
+                AND lower(j.transaction_hash) = lower($1)
+                AND j.status = 'SUBMITTED'
+                AND r.receipt_evidence->>'status' = 'FINALIZED_SUCCESS'
+                AND lower(r.receipt_evidence->>'transactionHash') = lower($1)
+           ) AS verified`,
+        [transactionHash],
+      );
+      return result.rows[0];
     } finally { client.release(); }
+  };
+
+  const row = await readEvidence();
+  // Legacy manual settlements may rely on independent receipt verification.
+  // Participant-cycle payouts must be bound to their own immutable OKX request
+  // payload, not merely any journal entry with the same transaction hash.
+  if (row?.journaled !== true) return !requireJournal;
+  if (row.verified === true) return true;
+  if (rpc) {
+    await reconcileSubmittedExecutions(pool, rpc, 1, transactionHash);
+    const refreshed = await readEvidence();
+    return refreshed?.verified === true;
   }
   return false;
 }
@@ -741,7 +793,14 @@ export function createTreasurySettlementOperatorHandler(dependencies: TreasuryOp
         if (cycle.status !== "PAYOUT_QUEUED" && cycle.status !== "CANCEL_PENDING") {
           return json(409, { error: "PARTICIPANT_CYCLE_NOT_READY_FOR_PAYOUT" });
         }
-        if (!await executionReceiptEvidenceAllowsSettlement(dependencies.pool, body.payoutTxHash, dependencies.rpc, true)) {
+        if (!await executionReceiptEvidenceAllowsSettlement(
+          dependencies.pool, body.payoutTxHash, dependencies.rpc, true, {
+            cycleId: cycle.id,
+            participantWallet: cycle.wallet_address,
+            amountUsdGAtomic: BigInt(cycle.total_payout_usdg_atomic),
+            tokenAddress: ABC_PONS_V4_MARKET.quoteAssetAddress,
+          },
+        )) {
           return json(409, { error: "FINALIZED_EXECUTION_RECEIPT_EVIDENCE_REQUIRED" });
         }
         const payout = await dependencies.verifier.verifyTreasuryPayout({
