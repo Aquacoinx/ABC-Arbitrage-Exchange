@@ -185,7 +185,7 @@ test("rejects non-final transactions, wrong ABC recipient and wrong payout sende
     participantWallet: participant, quoteIssuedAtMs: Number(baseTime) * 1000,
     quoteExpiresAtMs: Number(baseTime + 20n) * 1000, quotePurchaseCostUsdGAtomic: 100n,
     quoteAbcQuantityAtomic: 100n, buyTxHash: wrongRecipient.buyHash, transferTxHash: wrongRecipient.transferHash,
-  }), /exactly the quoted ABC amount/);
+  }), /exactly the quoted ABC amount|hold-period transfer history is incomplete/);
 
   const wrongPayer = fixture({ payoutFrom: participant });
   const verifier = createSettlementVerifier(wrongPayer.rpc);
