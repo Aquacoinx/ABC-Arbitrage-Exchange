@@ -1684,14 +1684,16 @@ async function restoreCycleStatus() {
 }
 $("verify-cycle-purchase").addEventListener("click", async () => {
   const tx = $("cycle-purchase-tx").value.trim();
-  if (!/^0x[0-9a-fA-F]{64}$/.test(tx)) { $("cycle-hold-status").textContent = "Enter a valid finalized PonsFamily purchase transaction hash."; return; }
+  if (!/^0x[0-9a-fA-F]{64}$/.test(tx)) { $("cycle-hold-status").textContent = "Enter a valid Robinhood Chain transaction hash."; return; }
   const button = $("verify-cycle-purchase"); button.disabled = true;
-  $("cycle-hold-status").textContent = "Verifying finalized Robinhood Chain purchase, Pons pool and actual USDG spend…";
+  $("cycle-hold-status").textContent = "Checking the transaction receipt and verifying the PonsFamily ABC purchase (read-only)…";
   try {
-    const body = await submitCycleAction({ action: "purchase", purchaseTxHash: tx });
-    activeCycleId = body.cycleId;
-    localStorage.setItem("abc_active_cycle_id", activeCycleId);
-    $("cycle-hold-status").textContent = "Purchase verified. One-hour hold completes at " + new Date(body.holdEligibleAt).toLocaleString() + ".";
+    const body = await submitCycleAction({ action: "verify-purchase", purchaseTxHash: tx });
+    $("cycle-hold-status").textContent =
+      "On-chain purchase verified (read-only). USDG spent: " + body.purchaseCostUsdGAtomic +
+      " atomic units; ABC received: " + body.abcAcquiredAtomic +
+      " atomic units; block: " + body.purchaseBlockNumber +
+      ". No participant cycle was created and no hold, quote or payout was started.";
     $("cycle-request-quote").disabled = true;
     $("quote-result").hidden = true;
   } catch (error) {
