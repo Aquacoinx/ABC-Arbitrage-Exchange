@@ -213,6 +213,22 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
 
     if (action === "quote") {
       if (deps.quoteEnabled !== true) return json(503, { error: "CYCLE_QUOTE_ISSUANCE_DISABLED" });
+      if (cycle.status === "RETURN_QUOTED" && cycle.return_quote_expires_at &&
+          new Date(cycle.return_quote_expires_at).getTime() > now) {
+        if (cycle.selected_wait_band !== input.waitBand) return json(409, { error: "ACTIVE_CYCLE_QUOTE_ALREADY_EXISTS" });
+        return json(200, {
+          cycleId: cycle.id, status: "RETURN_QUOTED",
+          waitBand: WAIT_BANDS.find((band) => band.id === cycle.selected_wait_band)?.label,
+          estimatedSettlementWaitMs: cycle.estimated_settlement_wait_ms,
+          returnBps: cycle.return_bps?.toString(),
+          additionalReturnUsdGAtomic: cycle.additional_return_usdg_atomic,
+          totalPayoutUsdGAtomic: cycle.total_payout_usdg_atomic,
+          marketSellValueUsdGAtomic: cycle.market_sell_value_usdg_atomic,
+          abcQuantityAtomic: cycle.abc_acquired_atomic,
+          quoteExpiresAt: new Date(cycle.return_quote_expires_at).toISOString(),
+          conditions: "Existing reserved offer. Payout queue begins only after the exact ABC return is finalized.",
+        });
+      }
       if (cycle.status !== "PURCHASE_VERIFIED" && cycle.status !== "HOLD_ELIGIBLE" && !(cycle.status === "RETURN_QUOTED" && cycle.return_quote_expires_at && new Date(cycle.return_quote_expires_at).getTime() <= now)) {
         return json(409, { error: "CYCLE_NOT_READY_FOR_RETURN_QUOTE" });
       }
@@ -397,6 +413,16 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
     if (action === "return") {
       if (typeof input.returnTxHash !== "string" || !TX.test(input.returnTxHash)) {
         return json(400,{error:"VALID_ABC_RETURN_TRANSACTION_HASH_REQUIRED"});
+      }
+      if (cycle.status === "PAYOUT_QUEUED" && cycle.return_tx_hash?.toLowerCase() === input.returnTxHash.toLowerCase()) {
+        return json(200, {
+          cycleId: cycle.id, status: "PAYOUT_QUEUED",
+          payoutQueueEnteredAt: cycle.payout_queue_entered_at ? new Date(cycle.payout_queue_entered_at).toISOString() : null,
+          estimatedPayoutAt: cycle.estimated_payout_at ? new Date(cycle.estimated_payout_at).toISOString() : null,
+          waitBand: cycle.selected_wait_band, returnBps: cycle.return_bps,
+          totalPayoutUsdGAtomic: cycle.total_payout_usdg_atomic,
+          message: "This ABC return was already verified and queued.",
+        });
       }
       if (cycle.status !== "RETURN_QUOTED" || !cycle.return_quote_expires_at ||
           new Date(cycle.return_quote_expires_at).getTime() <= now) {
