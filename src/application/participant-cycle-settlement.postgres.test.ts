@@ -58,11 +58,17 @@ test("participant cycle payout finalization writes immutable settlement evidence
   assert.ok(originalTreasury, "treasury singleton must exist");
 
   let participantTraderId: string | null = null;
+  let referrerTraderId: string | null = null;
   let operatorTraderId: string | null = null;
   try {
-    const participant = await pool.query<{ id: string }>(
+    const referrer = await pool.query<{ id: string }>(
       "INSERT INTO abc_private.traders(wallet_address) VALUES ($1) RETURNING id",
-      [participantWallet],
+      ["0x" + randomBytes(20).toString("hex")],
+    );
+    referrerTraderId = referrer.rows[0]!.id;
+    const participant = await pool.query<{ id: string }>(
+      "INSERT INTO abc_private.traders(wallet_address,referred_by_trader_id) VALUES ($1,$2) RETURNING id",
+      [participantWallet, referrerTraderId],
     );
     participantTraderId = participant.rows[0]!.id;
     const operator = await pool.query<{ id: string }>(
@@ -188,6 +194,17 @@ test("participant cycle payout finalization writes immutable settlement evidence
     assert.equal(body.actualSpentUsdGAtomic, actualSpent.toString());
     assert.equal(body.realizedReturnUsdGAtomic, "1275000");
     assert.equal(body.realizedReturnBps, 255);
+    const referralReward = body.referralReward as Record<string, unknown>;
+    assert.equal(referralReward.accrued, true);
+    assert.equal(referralReward.rewardUsdGAtomic, "127500");
+    const savedReferral = await pool.query<{ reward_count: string; ledger_total: string }>(
+      `SELECT
+         (SELECT count(*)::text FROM abc_private.referral_rewards WHERE participant_cycle_id=$1) AS reward_count,
+         (SELECT COALESCE(sum(delta_usdg_atomic),0)::text FROM abc_private.referral_ledger WHERE referrer_trader_id=$2) AS ledger_total`,
+      [cycleId, referrerTraderId],
+    );
+    assert.equal(savedReferral.rows[0]?.reward_count, "1");
+    assert.equal(savedReferral.rows[0]?.ledger_total, "127500");
 
     const savedCycle = await pool.query<{
       status: string; payout_tx_hash: string; actual_payout_usdg_atomic: string;
@@ -254,6 +271,13 @@ test("participant cycle payout finalization writes immutable settlement evidence
     const repeatedBody = await repeated.json() as Record<string, unknown>;
     assert.equal(repeated.status, 200);
     assert.equal(repeatedBody.status, "SETTLED");
+    const repeatedReferral = repeatedBody.referralReward as Record<string, unknown>;
+    assert.equal(repeatedReferral.accrued, false);
+    const referralCountAfterRetry = await pool.query<{ count: string }>(
+      "SELECT count(*)::text AS count FROM abc_private.referral_rewards WHERE participant_cycle_id=$1",
+      [cycleId],
+    );
+    assert.equal(referralCountAfterRetry.rows[0]?.count, "1");
     const ledgerAfterRetry = await pool.query<{ count: string }>(
       "SELECT count(*)::text AS count FROM abc_private.treasury_ledger WHERE reference_id=$1",
       [cycleId],
@@ -270,8 +294,11 @@ test("participant cycle payout finalization writes immutable settlement evidence
     await pool.query("DELETE FROM abc_private.execution_receipt_reconciliations WHERE execution_journal_id=$1",[journalId]).catch(()=>{});
     await pool.query("DELETE FROM abc_private.execution_journal WHERE id=$1",[journalId]).catch(()=>{});
     await pool.query("DELETE FROM abc_private.treasury_ledger WHERE reference_id=$1",[cycleId]).catch(()=>{});
+    await pool.query("DELETE FROM abc_private.referral_ledger WHERE referrer_trader_id=$1",[referrerTraderId]).catch(()=>{});
+    await pool.query("DELETE FROM abc_private.referral_rewards WHERE participant_cycle_id=$1",[cycleId]).catch(()=>{});
     await pool.query("DELETE FROM abc_private.participant_cycles WHERE id=$1",[cycleId]).catch(()=>{});
     if (participantTraderId) await pool.query("DELETE FROM abc_private.traders WHERE id=$1",[participantTraderId]).catch(()=>{});
+    if (referrerTraderId) await pool.query("DELETE FROM abc_private.traders WHERE id=$1",[referrerTraderId]).catch(()=>{});
     if (operatorTraderId) await pool.query("DELETE FROM abc_private.traders WHERE id=$1",[operatorTraderId]).catch(()=>{});
     await pool.query(
       `UPDATE abc_private.treasury_state
