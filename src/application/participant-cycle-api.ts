@@ -184,12 +184,13 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
                 c.purchase_execution_cost_usdg_atomic::text,
                 c.estimated_settlement_wait_ms::text,c.return_block_number::text,
                 c.quote_evidence->>'expectedUsdGReturnAtomic' AS market_sell_value_usdg_atomic,
-                (SELECT count(*)::int + 1 FROM abc_private.participant_cycles p
-                  WHERE p.status IN ('PAYOUT_QUEUED','CANCEL_PENDING')
-                    AND p.payout_queue_entered_at IS NOT NULL
-                    AND (p.payout_queue_entered_at < c.payout_queue_entered_at
-                      OR (p.payout_queue_entered_at = c.payout_queue_entered_at AND p.id < c.id))
-                ) AS payout_queue_position
+                CASE WHEN c.payout_queue_entered_at IS NULL THEN NULL ELSE
+                  (SELECT count(*)::int + 1 FROM abc_private.participant_cycles p
+                    WHERE p.status IN ('PAYOUT_QUEUED','CANCEL_PENDING')
+                      AND p.payout_queue_entered_at IS NOT NULL
+                      AND (p.payout_queue_entered_at < c.payout_queue_entered_at
+                        OR (p.payout_queue_entered_at = c.payout_queue_entered_at AND p.id < c.id))
+                  ) END AS payout_queue_position
            FROM abc_private.participant_cycles c
            JOIN abc_private.traders t ON t.id=c.trader_id
           WHERE c.id=$1 AND t.auth_user_id=$2 AND t.status='ACTIVE'`,
@@ -529,6 +530,7 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
         return json(200, {
           cycleId: cycle.id, status: "PAYOUT_QUEUED",
           payoutQueueEnteredAt: cycle.payout_queue_entered_at ? new Date(cycle.payout_queue_entered_at).toISOString() : null,
+          payoutQueuePosition: cycle.payout_queue_position ?? null,
           estimatedPayoutAt: cycle.estimated_payout_at ? new Date(cycle.estimated_payout_at).toISOString() : null,
           waitBand: cycle.selected_wait_band, returnBps: cycle.return_bps,
           totalPayoutUsdGAtomic: cycle.total_payout_usdg_atomic,
