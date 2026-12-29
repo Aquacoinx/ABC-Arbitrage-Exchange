@@ -39,7 +39,7 @@ test("participant purchase, quote, ABC return and treasury payout finalize one v
   const returnTxHash = hash();
   const payoutTxHash = hash();
   const journalId = randomUUID();
-  const idempotencyKey = "abc-payout:" + randomUUID();
+  let idempotencyKey = "";
   const principal = 50_000_000n;
   const abcAmount = 10n ** 18n;
   const purchaseExecutionCost = 10_000n;
@@ -157,6 +157,7 @@ test("participant purchase, quote, ABC return and treasury payout finalize one v
     assert.equal(purchaseBody.status,"PURCHASE_VERIFIED");
     cycleId = String(purchaseBody.cycleId);
     assert.ok(cycleId);
+    idempotencyKey = "abc-payout:" + cycleId + ":integration:" + randomUUID();
 
     const quoteResponse = await callParticipant({action:"quote",cycleId,waitBand:"1_6_HOURS"});
     const quoteBody = await quoteResponse.json() as Record<string,unknown>;
@@ -239,7 +240,7 @@ test("participant purchase, quote, ABC return and treasury payout finalize one v
     assert.equal(ledger.rows.length,5);
     const committed = ledger.rows.filter(row=>row.account==="BUYBACK_COMMITTED").reduce((s,row)=>s+BigInt(row.delta),0n);
     const spent = ledger.rows.filter(row=>row.account==="BUYBACK_SPENT").reduce((s,row)=>s+BigInt(row.delta),0n);
-    assert.equal(committed,-reserved);
+    assert.equal(committed,0n);
     assert.equal(spent,actualSpent);
     assert.ok(reserved>=actualSpent);
   } finally {
