@@ -182,6 +182,10 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
     const action = input.action;
     const now = (deps.now ?? Date.now)();
     if (!Number.isSafeInteger(now) || now < 0) return json(503, { error: "CLOCK_UNAVAILABLE" });
+    if (action === "status" || action === "quote") {
+      try { await releaseExpiredParticipantCycleQuotes(deps.pool, 100, new Date(now)); }
+      catch { return json(503, { error: "CYCLE_RESERVATION_MAINTENANCE_UNAVAILABLE" }); }
+    }
 
     if (action === "purchase") {
       if (typeof input.purchaseTxHash !== "string" || !TX.test(input.purchaseTxHash)) {
@@ -362,56 +366,11 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
         if (!(dbNow instanceof Date) || dbNow.getTime() < new Date(current.hold_eligible_at).getTime()) {
           throw new Error("ONE_HOUR_ABC_HOLD_NOT_COMPLETE");
         }
-        const expiry = await client.query<{ id: string; reserved_usdg_atomic: string }>(
-          `WITH expired AS (
-             SELECT id,reserved_usdg_atomic
-               FROM abc_private.participant_cycles
-              WHERE trader_id=$1 AND status='RETURN_QUOTED'
-                AND return_quote_expires_at <= $2 - interval '30 minutes'
-              FOR UPDATE
-           ), reset AS (
-             UPDATE abc_private.participant_cycles c
-                SET status='HOLD_ELIGIBLE',reserved_usdg_atomic=NULL,
-                    return_quote_expires_at=NULL,selected_wait_band=NULL,
-                    estimated_settlement_wait_ms=NULL,return_bps=NULL,
-                    additional_return_usdg_atomic=NULL,total_payout_usdg_atomic=NULL,
-                    execution_cost_reserve_usdg_atomic=NULL,quote_evidence=NULL,
-                    updated_at=clock_timestamp()
-               FROM expired e
-              WHERE c.id=e.id
-              RETURNING c.id,e.reserved_usdg_atomic::text
-           )
-           SELECT id,reserved_usdg_atomic FROM reset`,
-          [trader.rows[0].id, dbNow],
-        );
-        if (expiry.rows.length) {
-          const release = expiry.rows.reduce((sum,row)=>sum+BigInt(row.reserved_usdg_atomic),0n);
-          const updated = await client.query(
-            `UPDATE abc_private.treasury_state
-                SET buyback_available_usdg=buyback_available_usdg+$1,
-                    buyback_committed_usdg=buyback_committed_usdg-$1,
-                    updated_at=clock_timestamp()
-              WHERE singleton=true AND buyback_committed_usdg >= $1 RETURNING singleton`,
-            [release.toString()],
-          );
-          if (updated.rowCount !== 1) throw new Error("EXPIRED_CYCLE_RESERVE_RELEASE_FAILED");
-          for (const expired of expiry.rows) {
-            const journalId = randomUUID();
-            await client.query(
-              `INSERT INTO abc_private.treasury_ledger(journal_id,account,delta_usdg_atomic,event_type,reference_id,idempotency_key)
-               VALUES ($1,'BUYBACK_AVAILABLE',$2,'RESERVATION_RELEASE',$3,$4),
-                      ($1,'BUYBACK_COMMITTED',$5,'RESERVATION_RELEASE',$3,$6)`,
-              [journalId,expired.reserved_usdg_atomic,expired.id,`cycle-expiry:${expired.id}:${journalId}:available`,
-               (-BigInt(expired.reserved_usdg_atomic)).toString(),`cycle-expiry:${expired.id}:${journalId}:committed`],
-            );
-          }
-        }
-
         const refreshedTreasury = await client.query<{
           buyback_available_usdg: string; buyback_committed_usdg: string; operations_retained_usdg: string;
         }>("SELECT buyback_available_usdg::text,buyback_committed_usdg::text,operations_retained_usdg::text FROM abc_private.treasury_state WHERE singleton=true");
         const currentReserves = refreshedTreasury.rows[0];
-        if (!currentReserves) throw new Error("TREASURY_STATE_UNAVAILABLE_AFTER_EXPIRY_RELEASE");
+        if (!currentReserves) throw new Error("TREASURY_STATE_UNAVAILABLE_AFTER_RESERVATION_CLEANUP");
 
         const queue = await client.query<{ ahead: string; completed: string }>(
           `SELECT
