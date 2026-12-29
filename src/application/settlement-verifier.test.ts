@@ -233,3 +233,45 @@ test("rejects synthetic receipts with the wrong token or payout amount", async (
     buybackAmountUsdGAtomic: 102n, payoutTxHash: wrongPayoutAmount.payoutHash,
   }), /exact central-to-participant USDG transfer/);
 });
+
+
+test("rejects return before the full one-hour ABC hold has elapsed", async () => {
+  const early = fixture({ transferTimestamp: baseTime + 3_604n });
+  await assert.rejects(createSettlementVerifier(early.rpc).verifyParticipantLegs({
+    participantWallet: participant,
+    quoteIssuedAtMs: Number(baseTime + 1n) * 1000,
+    quoteExpiresAtMs: Number(baseTime + 20n) * 1000,
+    quotePurchaseCostUsdGAtomic: 100n,
+    quoteAbcQuantityAtomic: 100n,
+    buyTxHash: early.buyHash,
+    transferTxHash: early.transferHash,
+  }), /at least one hour/);
+});
+
+test("rejects any intermediate outgoing ABC transfer during the hold interval", async () => {
+  const moved = fixture({ outgoingDuringHold: true });
+  await assert.rejects(createSettlementVerifier(moved.rpc).verifyParticipantLegs({
+    participantWallet: participant,
+    quoteIssuedAtMs: Number(baseTime + 1n) * 1000,
+    quoteExpiresAtMs: Number(baseTime + 20n) * 1000,
+    quotePurchaseCostUsdGAtomic: 100n,
+    quoteAbcQuantityAtomic: 100n,
+    buyTxHash: moved.buyHash,
+    transferTxHash: moved.transferHash,
+  }), /during the one-hour hold period/);
+});
+
+test("allows the one-hour hold and treasury return after the purchase quote expiry", async () => {
+  const held = fixture();
+  const legs = await createSettlementVerifier(held.rpc).verifyParticipantLegs({
+    participantWallet: participant,
+    quoteIssuedAtMs: Number(baseTime + 1n) * 1000,
+    quoteExpiresAtMs: Number(baseTime + 20n) * 1000,
+    quotePurchaseCostUsdGAtomic: 100n,
+    quoteAbcQuantityAtomic: 100n,
+    buyTxHash: held.buyHash,
+    transferTxHash: held.transferHash,
+  });
+  assert.equal(legs.actualAbcTransferredAtomic, 100n);
+  assert.ok(legs.transferBlockTimestamp - legs.buyBlockTimestamp >= 3_600);
+});
