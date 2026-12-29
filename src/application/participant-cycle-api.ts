@@ -307,7 +307,17 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
         if (/finalized|Pons|USDG|ABC|per-cycle limit|wrong chain|rolling_24h|RETURN_QUOTE_FINALITY_GRACE_ACTIVE/i.test(message)) {
           return json(409, { error: "PURCHASE_VERIFICATION_FAILED", reason: message });
         }
-        return json(503, { error: "PURCHASE_VERIFICATION_UNAVAILABLE" });
+        // Return a bounded diagnostic category for infrastructure failures. Never
+        // expose raw RPC/provider messages, request URLs, credentials, or headers.
+        const diagnostic = /receipt not found/i.test(message) ? "TRANSACTION_RECEIPT_NOT_FOUND"
+          : /finalized block|finality/i.test(message) ? "CHAIN_FINALITY_UNAVAILABLE"
+          : /gas price|gas cost/i.test(message) ? "TRANSACTION_GAS_DATA_UNAVAILABLE"
+          : /oracle|historical.*call|call.*historical|stale/i.test(message) ? "HISTORICAL_PRICE_FEED_UNAVAILABLE"
+          : /fetch failed|timeout|timed out|ECONN|ENOTFOUND|network|socket|HTTP [45]\d\d/i.test(message) ? "CHAIN_RPC_REQUEST_FAILED"
+          : /transaction.*unavailable|transaction.*incomplete/i.test(message) ? "TRANSACTION_DATA_UNAVAILABLE"
+          : "CHAIN_VERIFICATION_INTERNAL_ERROR";
+        console.error("[abc] read-only purchase verification failed", { diagnostic });
+        return json(503, { error: "PURCHASE_VERIFICATION_UNAVAILABLE", diagnostic });
       } finally { client.release(); }
     }
 
