@@ -1433,6 +1433,10 @@ async function returnAbcToProject() {
       throw new Error("Your reserved offer is about to expire. Request a fresh offer before returning ABC.");
     }
     const amount = BigInt(prepared.abcQuantityAtomic);
+    if (transaction.data.slice(10, 74).toLowerCase() !== abiAddressWord(ABC_CENTRAL_WALLET) ||
+        BigInt("0x" + transaction.data.slice(74)) !== amount) {
+      throw new Error("The ABC return transaction does not match the reserved wallet and exact token amount.");
+    }
     const balance = await walletCall(ABC_TOKEN_ADDRESS, "0x70a08231" + abiAddressWord(wallet));
     if (balance < amount) throw new Error("Your wallet does not hold the exact ABC amount required for this return.");
 
