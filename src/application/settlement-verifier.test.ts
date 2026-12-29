@@ -90,7 +90,22 @@ function fixture(overrides: {
         (!filter.topics?.[1] || log.topics[1]?.toLowerCase() === filter.topics[1].toLowerCase())
       );
     }
-    if (method === "eth_getTransactionByHash") return null;
+    if (method === "eth_getTransactionByHash") {
+      const txHash = String(params[0]).toLowerCase();
+      if (txHash === payoutHash.toLowerCase()) {
+        const amount = overrides.payoutAmount ?? 102n;
+        return {
+          hash: payoutHash,
+          from: overrides.payoutFrom ?? market.centralWallet,
+          to: market.quoteAssetAddress,
+          input: "0xa9059cbb" + addressWord(participant) + word(amount),
+          value: "0x0",
+          nonce: "0x1",
+          gasPrice: "0x1312d00",
+        };
+      }
+      return null;
+    }
     if (method === "eth_call") {
       const call = params[0] as { to: string; data: string };
       if (call.data === "0x313ce567") return "0x" + word(8n);
@@ -229,7 +244,7 @@ test("rejects synthetic receipts with the wrong token or payout amount", async (
     participantWallet: participant, minimumBlockNumber: 17n,
     participantTransferTxHash: wrongPayoutToken.transferHash,
     buybackAmountUsdGAtomic: 102n, payoutTxHash: wrongPayoutToken.payoutHash,
-  }), /exact central-to-participant USDG transfer/);
+  }), /exact central-to-participant USDG transfer|does not match the exact USDG token/);
 
   const wrongPayoutAmount = fixture({ payoutAmount: 101n });
   await assert.rejects(createSettlementVerifier(wrongPayoutAmount.rpc).verifyTreasuryPayout({
