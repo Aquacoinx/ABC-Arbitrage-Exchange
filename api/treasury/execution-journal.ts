@@ -109,7 +109,17 @@ export default async function handler(request: IncomingMessage, response: Server
             AND qr.status = 'ACTIVE'`,
         [payoutKey[1]],
       );
-      const pending = settlement.rows[0] as { participant_wallet?: string; payout_amount?: string } | undefined;
+      let pending = settlement.rows[0] as { participant_wallet?: string; payout_amount?: string } | undefined;
+      if (!pending) {
+        const cycle = await getPool().query(
+          `SELECT lower(wallet_address) AS participant_wallet,
+                  total_payout_usdg_atomic::text AS payout_amount
+             FROM abc_private.participant_cycles
+            WHERE id=$1 AND status IN ('PAYOUT_QUEUED','CANCEL_PENDING')`,
+          [payoutKey[1]],
+        );
+        pending = cycle.rows[0] as { participant_wallet?: string; payout_amount?: string } | undefined;
+      }
       if (!pending || pending.participant_wallet !== recipient.toLowerCase() ||
           pending.payout_amount !== amount.toString()) {
         return send(response, 409, { error: "PAYOUT_DOES_NOT_MATCH_PENDING_SETTLEMENT" });
