@@ -161,6 +161,181 @@ export function createSettlementVerifier(rpc: RpcTransport) {
   }
 
   return {
+    async verifyParticipantPurchase(input: {
+      participantWallet: string;
+      purchaseTxHash: string;
+      maximumPurchaseCostUsdGAtomic: bigint;
+    }): Promise<{
+      purchaseTxHash: string;
+      purchaseSwapLogIndex: number;
+      purchaseAbcLogIndex: number;
+      purchaseUsdGLogIndices: number[];
+      purchaseCostUsdGAtomic: bigint;
+      abcAcquiredAtomic: bigint;
+      purchaseGasCostWei: bigint;
+      purchaseExecutionCostUsdGAtomic: bigint;
+      purchaseBlockNumber: bigint;
+      purchaseBlockTimestamp: number;
+    }> {
+      const wallet = input.participantWallet.toLowerCase();
+      if (!/^0x[0-9a-f]{40}$/.test(wallet) ||
+          input.maximumPurchaseCostUsdGAtomic <= 0n) {
+        throw new Error("Invalid participant purchase identity or maximum amount");
+      }
+      const buy = await readFinalReceipt(input.purchaseTxHash);
+      if (buy.receipt.from.toLowerCase() !== wallet) {
+        throw new Error("ABC purchase transaction was not sent by the authenticated participant");
+      }
+      const swaps = buy.receipt.logs.filter((log) =>
+        log.address.toLowerCase() === market.poolManagerAddress &&
+        log.topics[0]?.toLowerCase() === SWAP_TOPIC &&
+        log.topics[1]?.toLowerCase() === market.poolId.toLowerCase()
+      );
+      const hookFees = buy.receipt.logs.filter((log) =>
+        log.address.toLowerCase() === market.hookAddress &&
+        log.topics[0]?.toLowerCase() === HOOK_FEE_TOPIC &&
+        log.topics[1]?.toLowerCase() === market.poolId.toLowerCase()
+      );
+      if (!swaps.length || !hookFees.length) {
+        throw new Error("Purchase receipt does not prove a Pons ABC/USDG pool swap");
+      }
+      let swapInputUsdG = 0n, swapOutputAbc = 0n;
+      for (const log of swaps) {
+        const amount0 = signedWord(log.data, 0), amount1 = signedWord(log.data, 1);
+        if (amount0 <= 0n || amount1 >= 0n) {
+          throw new Error("Pons swap was not in the USDG-to-ABC buy direction");
+        }
+        swapOutputAbc += amount0;
+        swapInputUsdG += -amount1;
+      }
+      for (const log of hookFees) {
+        const currency = "0x" + log.data.slice(2, 66).slice(24);
+        if (currency.toLowerCase() !== market.quoteAssetAddress) {
+          throw new Error("Pons purchase hook fee was not denominated in USDG");
+        }
+      }
+      const abcLogs = transferLogs(buy.receipt, market.tokenAddress);
+      const abcIn = abcLogs.filter((log) => topicAddress(log.topics[2]!).toLowerCase() === wallet);
+      const abcOut = abcLogs.filter((log) => topicAddress(log.topics[1]!).toLowerCase() === wallet);
+      const abcAcquiredAtomic = abcIn.reduce((sum, log) => sum + parseWord(log.data, 0), 0n) -
+        abcOut.reduce((sum, log) => sum + parseWord(log.data, 0), 0n);
+      if (abcAcquiredAtomic <= 0n || abcAcquiredAtomic < swapOutputAbc) {
+        throw new Error("Participant did not receive the ABC purchased in the Pons swap");
+      }
+      const usdgLogs = transferLogs(buy.receipt, market.quoteAssetAddress);
+      const usdgOut = usdgLogs.filter((log) => topicAddress(log.topics[1]!).toLowerCase() === wallet);
+      const usdgIn = usdgLogs.filter((log) => topicAddress(log.topics[2]!).toLowerCase() === wallet);
+      const purchaseCostUsdGAtomic = usdgOut.reduce((sum, log) => sum + parseWord(log.data, 0), 0n) -
+        usdgIn.reduce((sum, log) => sum + parseWord(log.data, 0), 0n);
+      if (purchaseCostUsdGAtomic <= 0n ||
+          purchaseCostUsdGAtomic < swapInputUsdG ||
+          purchaseCostUsdGAtomic > input.maximumPurchaseCostUsdGAtomic) {
+        throw new Error("Actual USDG purchase spend is outside the permitted per-cycle limit");
+      }
+      const swapLog = swaps[0], abcLog = abcIn[0];
+      if (!swapLog || !abcLog) throw new Error("Required Pons purchase evidence is missing");
+      return {
+        purchaseTxHash: input.purchaseTxHash.toLowerCase(),
+        purchaseSwapLogIndex: logIndex(swapLog),
+        purchaseAbcLogIndex: logIndex(abcLog),
+        purchaseUsdGLogIndices: usdgOut.map(logIndex),
+        purchaseCostUsdGAtomic, abcAcquiredAtomic,
+        purchaseGasCostWei: buy.gasWei,
+        purchaseExecutionCostUsdGAtomic: buy.gasUsdG,
+        purchaseBlockNumber: BigInt(buy.receipt.blockNumber),
+        purchaseBlockTimestamp: Number(BigInt(buy.block.timestamp)),
+      };
+    },
+
+    async verifyParticipantReturn(input: {
+      participantWallet: string;
+      purchaseTxHash: string;
+      purchaseBlockNumber: bigint;
+      purchaseBlockTimestamp: number;
+      abcQuantityAtomic: bigint;
+      returnTxHash: string;
+    }): Promise<{
+      returnTxHash: string;
+      returnLogIndex: number;
+      abcReturnedAtomic: bigint;
+      returnGasCostWei: bigint;
+      returnExecutionCostUsdGAtomic: bigint;
+      returnBlockNumber: bigint;
+      returnBlockTimestamp: number;
+    }> {
+      const wallet = input.participantWallet.toLowerCase();
+      if (!/^0x[0-9a-f]{40}$/.test(wallet) || input.purchaseBlockNumber <= 0n ||
+          !Number.isSafeInteger(input.purchaseBlockTimestamp) || input.purchaseBlockTimestamp <= 0 ||
+          input.abcQuantityAtomic <= 0n) {
+        throw new Error("Invalid participant ABC return identity");
+      }
+      const [purchase, returned] = await Promise.all([
+        readFinalReceipt(input.purchaseTxHash),
+        readFinalReceipt(input.returnTxHash),
+      ]);
+      if (purchase.receipt.from.toLowerCase() !== wallet ||
+          BigInt(purchase.receipt.blockNumber) !== input.purchaseBlockNumber ||
+          Number(BigInt(purchase.block.timestamp)) !== input.purchaseBlockTimestamp) {
+        throw new Error("Stored participant purchase evidence does not match finalized chain data");
+      }
+      if (returned.receipt.from.toLowerCase() !== wallet) {
+        throw new Error("ABC return transaction was not sent by the authenticated participant");
+      }
+      const purchaseTimestampMs = input.purchaseBlockTimestamp * 1_000;
+      const returnTimestampMs = Number(BigInt(returned.block.timestamp) * 1_000n);
+      const purchaseBlock = BigInt(purchase.receipt.blockNumber);
+      const returnBlock = BigInt(returned.receipt.blockNumber);
+      const sameBlockOutOfOrder = returnBlock === purchaseBlock &&
+        receiptTransactionIndex(returned.receipt) <= receiptTransactionIndex(purchase.receipt);
+      if (returnTimestampMs < purchaseTimestampMs + 60 * 60 * 1_000 ||
+          returnBlock < purchaseBlock || sameBlockOutOfOrder) {
+        throw new Error("ABC must remain in the participant wallet for at least one hour before treasury return");
+      }
+      const treasuryTransfers = transferLogs(returned.receipt, market.tokenAddress).filter((log) =>
+        topicAddress(log.topics[1]!).toLowerCase() === wallet &&
+        topicAddress(log.topics[2]!).toLowerCase() === market.centralWallet
+      );
+      const abcReturnedAtomic = treasuryTransfers.reduce((sum, log) => sum + parseWord(log.data, 0), 0n);
+      if (abcReturnedAtomic !== input.abcQuantityAtomic || treasuryTransfers.length !== 1) {
+        throw new Error("Participant must return exactly the ABC amount acquired in the verified purchase");
+      }
+      const outgoingLogsRaw = await rpc("eth_getLogs", [{
+        address: market.tokenAddress,
+        fromBlock: "0x" + purchaseBlock.toString(16),
+        toBlock: "0x" + returnBlock.toString(16),
+        topics: [TRANSFER_TOPIC, "0x" + wallet.slice(2).padStart(64, "0")],
+      }]);
+      if (!Array.isArray(outgoingLogsRaw)) {
+        throw new Error("ABC hold-period transfer history is unavailable");
+      }
+      const returnedLogIndex = logIndex(treasuryTransfers[0]!);
+      let verifiedReturnLog = false;
+      for (const log of outgoingLogsRaw as RpcLog[]) {
+        if (!log || typeof log.transactionHash !== "string" || !validTxHash(log.transactionHash)) {
+          throw new Error("ABC hold-period transfer history is incomplete");
+        }
+        if (log.transactionHash.toLowerCase() === input.returnTxHash.toLowerCase()) {
+          if (logIndex(log) !== returnedLogIndex ||
+              topicAddress(log.topics[2]!).toLowerCase() !== market.centralWallet) {
+            throw new Error("Final ABC return log does not match the exact treasury transfer");
+          }
+          verifiedReturnLog = true;
+          continue;
+        }
+        throw new Error("Participant transferred ABC out of their wallet during the one-hour hold period");
+      }
+      if (!verifiedReturnLog) throw new Error("Final ABC return is missing from complete hold-period transfer history");
+      return {
+        returnTxHash: input.returnTxHash.toLowerCase(),
+        returnLogIndex: returnedLogIndex,
+        abcReturnedAtomic,
+        returnGasCostWei: returned.gasWei,
+        returnExecutionCostUsdGAtomic: returned.gasUsdG,
+        returnBlockNumber: returnBlock,
+        returnBlockTimestamp: Number(BigInt(returned.block.timestamp)),
+      };
+    },
+
     async verifyParticipantLegs(input: {
       participantWallet: string;
       quoteIssuedAtMs: number;
