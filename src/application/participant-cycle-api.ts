@@ -477,12 +477,15 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
           }
         } finally { queueClient.release(); }
       }
+      const currentEstimatedWaitMs = !principalOnly && estimatedPayoutAt && cycle.payout_queue_entered_at
+        ? Math.max(0, new Date(estimatedPayoutAt).getTime() - new Date(cycle.payout_queue_entered_at).getTime())
+        : cycle.estimated_settlement_wait_ms;
       return json(200, {
         cycleId: cycle.id, status: cycle.status,
         holdEligibleAt: new Date(cycle.hold_eligible_at).toISOString(),
         holdRemainingMs: remaining,
         selectedWaitBand: principalOnly ? null : cycle.selected_wait_band,
-        estimatedSettlementWaitMs: principalOnly ? null : cycle.estimated_settlement_wait_ms,
+        estimatedSettlementWaitMs: principalOnly ? null : currentEstimatedWaitMs,
         returnBps: principalOnly ? 0 : cycle.return_bps,
         additionalReturnUsdGAtomic: principalOnly ? "0" : cycle.additional_return_usdg_atomic,
         totalPayoutUsdGAtomic: cycle.total_payout_usdg_atomic,
