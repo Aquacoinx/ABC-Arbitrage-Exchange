@@ -31,6 +31,7 @@ SQL
 "${PSQL[@]}" -f supabase/migrations/20261229025221_execution_journal_payload_immutable.sql
 "${PSQL[@]}" -f supabase/migrations/20261229025226_execution_receipt_reconciliations.sql
 "${PSQL[@]}" -f supabase/migrations/20261229025232_execution_receipt_evidence_immutable.sql
+"${PSQL[@]}" -f supabase/migrations/20261229030308_execution_receipt_security_search_path.sql
 "${PSQL[@]}" -f supabase/migrations/20261229014920_participant_cycle_lifecycle.sql
 "${PSQL[@]}" -f supabase/migrations/20261229015628_participant_cycle_economic_constraints.sql
 "${PSQL[@]}" -f supabase/migrations/20261229015913_participant_cycle_principal_only_cancellation.sql
