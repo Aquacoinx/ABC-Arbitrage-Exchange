@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { handleVercelParticipantEndpoint } from "../../../src/application/vercel-runtime.js";
+import { handleVercelParticipantEndpoint } from "../../src/application/vercel-runtime.js";
 
 const endpoints = {
   quote: "quote",
