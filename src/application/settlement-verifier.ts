@@ -11,6 +11,7 @@ interface RpcLog {
   topics: string[];
   data: string;
   logIndex: string;
+  transactionHash?: string;
 }
 interface TxReceipt {
   transactionHash: string;
@@ -234,9 +235,29 @@ export function createSettlementVerifier(rpc: RpcTransport) {
       const transferBlockNumber = BigInt(transfer.receipt.blockNumber);
       const sameBlockOutOfOrder = transferBlockNumber === buyBlockNumber &&
         receiptTransactionIndex(transfer.receipt) <= receiptTransactionIndex(buy.receipt);
-      if (transferTimestampMs < buyTimestampMs || transferTimestampMs > input.quoteExpiresAtMs ||
+      const minimumReturnTimestampMs = buyTimestampMs + 60 * 60 * 1_000;
+      if (transferTimestampMs < minimumReturnTimestampMs ||
           transferBlockNumber < buyBlockNumber || sameBlockOutOfOrder) {
-        throw new Error("ABC treasury transfer occurred outside the quote window or before purchase");
+        throw new Error("ABC must remain in the participant wallet for at least one hour before treasury return");
+      }
+      // ERC-20 balances are fungible. Require a complete token Transfer-log
+      // scan across the hold interval and reject every outgoing ABC transfer
+      // except the exact final return to the configured treasury. This is
+      // deliberately fail-closed when the RPC cannot identify log tx hashes.
+      const outgoingLogsRaw = await rpc("eth_getLogs", [{
+        address: market.tokenAddress,
+        fromBlock: "0x" + buyBlockNumber.toString(16),
+        toBlock: "0x" + transferBlockNumber.toString(16),
+        topics: [TRANSFER_TOPIC, "0x" + wallet.slice(2).padStart(64, "0")],
+      }]);
+      if (!Array.isArray(outgoingLogsRaw)) throw new Error("ABC hold-period transfer history is unavailable");
+      const outgoingLogs = outgoingLogsRaw as RpcLog[];
+      for (const log of outgoingLogs) {
+        if (!log || typeof log.transactionHash !== "string" || !validTxHash(log.transactionHash)) {
+          throw new Error("ABC hold-period transfer history is incomplete");
+        }
+        if (log.transactionHash.toLowerCase() === input.transferTxHash.toLowerCase()) continue;
+        throw new Error("Participant transferred ABC out of their wallet during the one-hour hold period");
       }
       const treasuryTransfers = transferLogs(transfer.receipt, market.tokenAddress).filter((log) =>
         topicAddress(log.topics[1]!).toLowerCase() === wallet &&
