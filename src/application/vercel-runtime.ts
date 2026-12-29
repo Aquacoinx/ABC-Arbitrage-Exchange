@@ -3,6 +3,7 @@ import { SUPABASE_ROOT_CA_PEM } from "./supabase-root-ca.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createParticipantStatusHandler, createSupabaseAccessTokenVerifier } from "./participant-api.js";
 import { createParticipantQuoteHandler, type QuoteApiPolicy } from "./participant-quote-api.js";
+import { createLeaderboardHandler } from "./leaderboard-api.js";
 import { issuePersistentQuote } from "./quote-issuer.js";
 import { ABC_PONS_V4_MARKET } from "./abc-pons-v4-market.js";
 import { createPonsV4ReadOnlyProvider, createRobinhoodRpcTransport } from "./pons-v4-readonly-provider.js";
@@ -26,6 +27,7 @@ let settlement: ReturnType<typeof createParticipantSettlementHandler> | undefine
 let treasurySettlements: ReturnType<typeof createTreasurySettlementOperatorHandler> | undefined;
 let creatorFees: ReturnType<typeof createCreatorFeeReconciliationHandler> | undefined;
 let referralRetry: ReturnType<typeof createReferralAccrualRetryHandler> | undefined;
+let leaderboard: ReturnType<typeof createLeaderboardHandler> | undefined;
 let treasuryMaintenance: ReturnType<typeof createTreasuryMaintenanceHandler> | undefined;
 let activeDatabaseHost = "NOT_INITIALIZED";
 let activeConnectionVariable = "NONE";
@@ -150,13 +152,14 @@ function getHandlers() {
     secret: process.env.CRON_SECRET ?? null,
     verifyIdentity: createSupabaseParticipantIdentityVerifier(supabaseUrl, anonKey),
   });
+  if (!leaderboard) leaderboard = createLeaderboardHandler(pool);
   if (!referralRetry) referralRetry = createReferralAccrualRetryHandler(
     pool, process.env.CRON_SECRET ?? null,
   );
   if (!treasuryMaintenance) treasuryMaintenance = createTreasuryMaintenanceHandler(
     pool, process.env.CRON_SECRET ?? null, rpcTransport,
   );
-  return { registration, status, referrals, quote, settlement, treasurySettlements, creatorFees, referralRetry, treasuryMaintenance };
+  return { registration, status, referrals, quote, settlement, treasurySettlements, creatorFees, referralRetry, treasuryMaintenance, leaderboard };
 }
 
 async function toRequest(incoming: IncomingMessage): Promise<Request | Response> {
@@ -195,7 +198,7 @@ async function toRequest(incoming: IncomingMessage): Promise<Request | Response>
 
 /** Vercel Node function adapter for the existing participant application handlers. */
 export async function handleVercelParticipantEndpoint(
-  endpoint: "register" | "status" | "referrals" | "quote" | "settlement" | "treasury-settlements" | "creator-fees" | "referral-retry" | "treasury-maintenance",
+  endpoint: "register" | "status" | "referrals" | "quote" | "settlement" | "treasury-settlements" | "creator-fees" | "referral-retry" | "treasury-maintenance" | "leaderboard",
   incoming: IncomingMessage,
   outgoing: ServerResponse,
 ): Promise<void> {
@@ -220,7 +223,9 @@ export async function handleVercelParticipantEndpoint(
                   ? await handlers.creatorFees(request)
                   : endpoint === "referral-retry"
                     ? await handlers.referralRetry(request)
-                    : await handlers.treasuryMaintenance(request);
+                    : endpoint === "leaderboard"
+                      ? await handlers.leaderboard(request)
+                      : await handlers.treasuryMaintenance(request);
     outgoing.writeHead(response.status, Object.fromEntries(response.headers.entries()));
     outgoing.end(Buffer.from(await response.arrayBuffer()));
   } catch (error) {

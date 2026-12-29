@@ -1,0 +1,91 @@
+import type { SqlPool } from "./quote-issuer.js";
+
+interface LeaderRow {
+  participant: string;
+  metric: string;
+}
+
+function json(status: number, body: Record<string, unknown>): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "public, max-age=60, stale-while-revalidate=60",
+      "x-content-type-options": "nosniff",
+    },
+  });
+}
+
+/** Public, privacy-preserving rankings. Only finalized settlements and accrued referral rewards count. */
+export function createLeaderboardHandler(pool: SqlPool) {
+  return async (request: Request): Promise<Response> => {
+    if (request.method !== "GET") return json(405, { error: "METHOD_NOT_ALLOWED" });
+    const client = await pool.connect();
+    try {
+      const [highestCycle, highestProfit, mostReferrals, highestReferralEarnings] = await Promise.all([
+        client.query<LeaderRow>(
+          `SELECT 'ABC Member • ' || upper(right(t.wallet_address,4)) AS participant,
+                  max(COALESCE(s.actual_purchase_cost_usdg_atomic,q.purchase_cost_usdg_atomic))::text AS metric
+             FROM abc_private.settlements s
+             JOIN abc_private.traders t ON t.id=s.trader_id
+             JOIN abc_private.quotes q ON q.id=s.quote_id
+            WHERE s.finalized=true
+            GROUP BY t.id,t.wallet_address
+            ORDER BY max(COALESCE(s.actual_purchase_cost_usdg_atomic,q.purchase_cost_usdg_atomic)) DESC,
+                     t.id
+            LIMIT 10`,
+        ),
+        client.query<LeaderRow>(
+          `SELECT 'ABC Member • ' || upper(right(t.wallet_address,4)) AS participant,
+                  sum(GREATEST(COALESCE(s.realized_return_usdg_atomic,0),0))::text AS metric
+             FROM abc_private.settlements s
+             JOIN abc_private.traders t ON t.id=s.trader_id
+            WHERE s.finalized=true
+            GROUP BY t.id,t.wallet_address
+           HAVING sum(GREATEST(COALESCE(s.realized_return_usdg_atomic,0),0)) > 0
+            ORDER BY sum(GREATEST(COALESCE(s.realized_return_usdg_atomic,0),0)) DESC,t.id
+            LIMIT 10`,
+        ),
+        client.query<LeaderRow>(
+          `SELECT 'ABC Member • ' || upper(right(t.wallet_address,4)) AS participant,
+                  count(DISTINCT rr.referred_trader_id)::text AS metric
+             FROM abc_private.referral_rewards rr
+             JOIN abc_private.settlements s ON s.id=rr.settlement_id AND s.finalized=true
+             JOIN abc_private.traders t ON t.id=rr.referrer_trader_id
+            GROUP BY t.id,t.wallet_address
+            ORDER BY count(DISTINCT rr.referred_trader_id) DESC,t.id
+            LIMIT 10`,
+        ),
+        client.query<LeaderRow>(
+          `SELECT 'ABC Member • ' || upper(right(t.wallet_address,4)) AS participant,
+                  sum(rr.reward_usdg_atomic)::text AS metric
+             FROM abc_private.referral_rewards rr
+             JOIN abc_private.settlements s ON s.id=rr.settlement_id AND s.finalized=true
+             JOIN abc_private.traders t ON t.id=rr.referrer_trader_id
+            GROUP BY t.id,t.wallet_address
+            ORDER BY sum(rr.reward_usdg_atomic) DESC,t.id
+            LIMIT 10`,
+        ),
+      ]);
+      const rows = (result: { rows: LeaderRow[] }) => result.rows.map((row, index) => ({
+        rank: index + 1,
+        participant: row.participant,
+        metric: row.metric,
+      }));
+      return json(200, {
+        updatedAt: new Date().toISOString(),
+        eligibility: "FINALIZED_SETTLEMENTS_ONLY",
+        categories: {
+          highestCycle: rows(highestCycle),
+          highestRealizedProfit: rows(highestProfit),
+          mostEligibleReferrals: rows(mostReferrals),
+          highestReferralEarnings: rows(highestReferralEarnings),
+        },
+      });
+    } catch {
+      return json(503, { error: "LEADERBOARD_TEMPORARILY_UNAVAILABLE" });
+    } finally {
+      client.release();
+    }
+  };
+}

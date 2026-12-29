@@ -37,12 +37,26 @@
 .referral-card{grid-column:1/-1}.referral-code-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;border:1px solid #30485b;border-radius:11px;background:#0b1522;margin:14px 0}.referral-code-row strong{font:700 15px ui-monospace,monospace;letter-spacing:1px;color:var(--mint);overflow-wrap:anywhere}.referral-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:14px 0}.referral-stats>div{padding:12px;border:1px solid #263b50;border-radius:11px;background:#101f2e}.referral-stats span{display:block;color:var(--muted);font-size:10px}.referral-stats b{display:block;margin-top:5px;font:700 16px Manrope}@media(max-width:620px){.referral-stats{grid-template-columns:repeat(2,1fr)}}
 .okx-wallet-status{margin-top:10px;min-height:18px;color:#a8b7c9;font-size:11px}.okx-wallet-status[data-state=error]{color:var(--red)}.okx-wallet-status[data-state=success]{color:var(--mint)}
 .queue-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:15px}.queue-actions .btn{min-width:170px}.queue-details{margin-top:12px;padding:10px 12px;border:1px solid #30485b;border-radius:10px;background:#101f2e;color:#c8d8e8;font-size:11px;line-height:1.7}.queue-details[hidden]{display:none}.queue-feedback{margin-top:10px;min-height:18px}.queue-feedback[data-state=error]{color:var(--red)}.queue-feedback[data-state=success]{color:var(--mint)}#join-queue:disabled{opacity:.5;cursor:not-allowed;transform:none}
+
+.leaderboard-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
+.leaderboard-card{min-width:0;padding:20px;border:1px solid var(--line);border-radius:18px;background:linear-gradient(145deg,#14243aee,#0e1726f7)}
+.leaderboard-card-head{display:flex;align-items:center;gap:11px;margin-bottom:14px}
+.leaderboard-card-head>span{display:grid;place-items:center;width:30px;height:30px;border-radius:10px;background:#183b37;color:var(--mint);font:800 11px Manrope}
+.leaderboard-card-head h3{font:700 14px Manrope;margin:0}
+.leaderboard-row{display:grid;grid-template-columns:27px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid #ffffff10;font-size:11px}
+.leaderboard-rank{color:#8296ab;font:700 11px ui-monospace,monospace}
+.leaderboard-name{color:#dce8f3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.leaderboard-metric{color:var(--mint);font:700 11px ui-monospace,monospace;white-space:nowrap}
+.leaderboard-empty,.leaderboard-loading{color:var(--muted);font-size:11px;padding:13px 0}
+.leaderboard-foot{margin-top:13px;color:#8294a9;font-size:10px}
+@media(max-width:700px){.leaderboard-grid{grid-template-columns:1fr}}
+
 </style>
 </head>
 <body>
 <header class="wrap top">
  <a class="brand" href="#home" aria-label="ABC home"><span class="brand-symbol"><img src="/assets/brand/abc-logo.png" alt="ABC logo"></span><span class="brand-name">ABC<small>ARBITRAGE PROGRAMME</small></span></a>
- <nav class="nav" aria-label="Main navigation"><a href="#programme">Programme</a><a href="#how">How it works</a><a href="#fees">Fees &amp; risks</a><a href="#access">Participant access</a></nav>
+ <nav class="nav" aria-label="Main navigation"><a href="#programme">Programme</a><a href="#how">How it works</a><a href="#fees">Fees &amp; risks</a><a href="#leaderboard">Leaderboard</a><a href="#access">Participant access</a></nav>
  <div class="top-actions"><span class="network"><i class="dot"></i> Robinhood Chain</span><a class="btn btn-ghost" href="#access">Sign in <span aria-hidden="true">↗</span></a></div>
 </header>
 <main>
@@ -94,6 +108,17 @@
  <p class="privacy">A fee-escrow balance is not spendable treasury cash; only finalized USDG received and reconciled by the central treasury can fund an offer. When an offer is made, any payout requires manual central-treasury verification and settlement. The portal does not automatically sign transactions or execute swaps. Participant terms and the privacy notice are programme information, not a legal opinion; the operator remains responsible for applicable local requirements.</p>
 </section>
 
+
+<section class="wrap section" id="leaderboard">
+ <div class="section-title"><div><div class="eyebrow">Verified programme activity</div><h2>ABC leaderboard.</h2></div><p>Compete on completed cycles, realized profit and referrals. Only finalized settlements and verified referral rewards count.</p></div>
+ <div class="leaderboard-grid" id="leaderboard-grid" aria-live="polite">
+  <article class="leaderboard-card"><div class="leaderboard-card-head"><span>01</span><h3>Largest completed cycle</h3></div><div class="leaderboard-loading">Loading verified rankings…</div></article>
+  <article class="leaderboard-card"><div class="leaderboard-card-head"><span>02</span><h3>Highest realized profit</h3></div><div class="leaderboard-loading">Loading verified rankings…</div></article>
+  <article class="leaderboard-card"><div class="leaderboard-card-head"><span>03</span><h3>Most eligible referrals</h3></div><div class="leaderboard-loading">Loading verified rankings…</div></article>
+  <article class="leaderboard-card"><div class="leaderboard-card-head"><span>04</span><h3>Highest referral earnings</h3></div><div class="leaderboard-loading">Loading verified rankings…</div></article>
+ </div>
+ <div class="leaderboard-foot" id="leaderboard-updated">Rankings update as verified records are finalized. Wallet addresses are never displayed in full.</div>
+</section>
 <section class="wrap section" id="access">
  <div class="section-title"><div><div class="eyebrow">Secure participant access</div><h2>Welcome to ABC.</h2></div><p>Create your wallet-based account or return to your existing account. Your wallet remains under your control.</p></div>
  <div class="access">
@@ -275,6 +300,48 @@
     }
   }, 9000);
 })();
+
+async function loadPublicLeaderboard() {
+  const grid = $("leaderboard-grid");
+  if (!grid) return;
+  const definitions = [
+    { key: "highestCycle", title: "Largest completed cycle", money: true },
+    { key: "highestRealizedProfit", title: "Highest realized profit", money: true },
+    { key: "mostEligibleReferrals", title: "Most eligible referrals", money: false },
+    { key: "highestReferralEarnings", title: "Highest referral earnings", money: true }
+  ];
+  const formatAtomic = (value) => {
+    try {
+      const amount = BigInt(value);
+      const whole = amount / 1000000n;
+      const fraction = (amount % 1000000n).toString().padStart(6, "0").replace(/0+$/, "");
+      return "$" + whole.toLocaleString("en-US") + (fraction ? "." + fraction : "") + " USDG";
+    } catch { return "—"; }
+  };
+  try {
+    const response = await fetch("/api/leaderboard", { headers: { accept: "application/json" }, cache: "no-store" });
+    if (!response.ok) throw new Error("Leaderboard unavailable");
+    const body = await response.json();
+    grid.innerHTML = definitions.map((definition, index) => {
+      const rows = body.categories?.[definition.key] || [];
+      const entries = rows.length ? rows.map((row) =>
+        '<div class="leaderboard-row"><span class="leaderboard-rank">#' + Number(row.rank) +
+        '</span><span class="leaderboard-name">' + String(row.participant).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])) +
+        '</span><strong class="leaderboard-metric">' + (definition.money ? formatAtomic(row.metric) : Number(row.metric).toLocaleString("en-US")) +
+        '</strong></div>').join("") : '<div class="leaderboard-empty">No verified entries yet. Be among the first.</div>';
+      return '<article class="leaderboard-card"><div class="leaderboard-card-head"><span>0' + (index + 1) +
+        '</span><h3>' + definition.title + '</h3></div>' + entries + '</article>';
+    }).join("");
+    const updated = $("leaderboard-updated");
+    if (updated) updated.textContent = "Updated " + new Date(body.updatedAt).toLocaleString() +
+      " · Only finalized settlements and verified referral rewards count · Wallet addresses are masked.";
+  } catch {
+    grid.querySelectorAll(".leaderboard-loading").forEach(node => { node.textContent = "Rankings will appear when verified activity is available."; });
+  }
+}
+loadPublicLeaderboard();
+setInterval(loadPublicLeaderboard, 60000);
+
 </script>
 <script type="module">
 window.__abcWalletDiagnostic && window.__abcWalletDiagnostic("module-started");

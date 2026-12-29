@@ -1,0 +1,72 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  MAX_DYNAMIC_WAIT_MS,
+  MIN_DYNAMIC_WAIT_MS,
+  calculateDynamicQuoteTerms,
+  returnBpsForWait,
+} from "./dynamic-quote.js";
+
+test("return schedule starts at 2% and reaches 5% at 24 hours", () => {
+  assert.equal(returnBpsForWait(MIN_DYNAMIC_WAIT_MS), 200n);
+  assert.equal(returnBpsForWait(MAX_DYNAMIC_WAIT_MS), 500n);
+  assert.ok(returnBpsForWait(12 * 60 * 60 * 1_000) > 200n);
+  assert.ok(returnBpsForWait(12 * 60 * 60 * 1_000) < 500n);
+});
+
+test("queue pressure can extend the estimate and increases the quoted return", () => {
+  const terms = calculateDynamicQuoteTerms({
+    principalUsdGAtomic: 100_000_000n,
+    executionCostsUsdGAtomic: 100_000n,
+    availableBuybackReserveUsdGAtomic: 1_000_000_000n,
+    selectedWaitMs: MIN_DYNAMIC_WAIT_MS,
+    queuedAheadCount: 4,
+    completedCyclesPerHour: 2,
+  });
+  assert.equal(terms.estimatedQueueDelayMs, 2 * 60 * 60 * 1_000);
+  assert.equal(terms.estimatedSettlementWaitMs, 2 * 60 * 60 * 1_000);
+  assert.ok(terms.returnBps! > 200n);
+  assert.equal(terms.available, true);
+});
+
+test("Treasury reserve is a hard availability gate, never a projected balance", () => {
+  const terms = calculateDynamicQuoteTerms({
+    principalUsdGAtomic: 100_000_000n,
+    executionCostsUsdGAtomic: 0n,
+    availableBuybackReserveUsdGAtomic: 1_000_000n,
+    selectedWaitMs: MIN_DYNAMIC_WAIT_MS,
+    queuedAheadCount: 0,
+    completedCyclesPerHour: 1,
+  });
+  assert.equal(terms.available, false);
+  assert.equal(terms.reason, "INSUFFICIENT_TREASURY_RESERVE");
+  assert.equal(terms.treasuryCapacityCycles, 0n);
+});
+
+test("queue cannot advertise a made-up wait when throughput is unknown", () => {
+  const terms = calculateDynamicQuoteTerms({
+    principalUsdGAtomic: 100_000_000n,
+    executionCostsUsdGAtomic: 0n,
+    availableBuybackReserveUsdGAtomic: 1_000_000_000n,
+    selectedWaitMs: MIN_DYNAMIC_WAIT_MS,
+    queuedAheadCount: 3,
+    completedCyclesPerHour: 0,
+  });
+  assert.equal(terms.available, false);
+  assert.equal(terms.reason, "QUEUE_ESTIMATE_UNAVAILABLE");
+  assert.equal(terms.estimatedSettlementWaitMs, null);
+});
+
+test("quote cannot promise a settlement window longer than 24 hours", () => {
+  const terms = calculateDynamicQuoteTerms({
+    principalUsdGAtomic: 100_000_000n,
+    executionCostsUsdGAtomic: 0n,
+    availableBuybackReserveUsdGAtomic: 1_000_000_000n,
+    selectedWaitMs: MAX_DYNAMIC_WAIT_MS,
+    queuedAheadCount: 25,
+    completedCyclesPerHour: 1,
+  });
+  assert.equal(terms.available, false);
+  assert.equal(terms.reason, "WAIT_EXCEEDS_24_HOURS");
+  assert.throws(() => returnBpsForWait(MAX_DYNAMIC_WAIT_MS + 1), /1_AND_24_HOURS/);
+});

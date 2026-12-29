@@ -1,0 +1,39 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createLeaderboardHandler } from "./leaderboard-api.js";
+
+test("leaderboard is public read-only and counts only finalized verified records", async () => {
+  const queries: string[] = [];
+  const pool = {
+    async connect() {
+      return {
+        async query(sql: string) {
+          queries.push(sql);
+          return { rows: [{ participant: "ABC Member • A1B2", metric: "123" }], rowCount: 1 };
+        },
+        release() {},
+      };
+    },
+  };
+  const handler = createLeaderboardHandler(pool as never);
+  const response = await handler(new Request("https://example.invalid/api/leaderboard"));
+  assert.equal(response.status, 200);
+  const body = await response.json() as {
+    eligibility: string;
+    categories: Record<string, { rank: number; participant: string; metric: string }[]>;
+  };
+  assert.equal(body.eligibility, "FINALIZED_SETTLEMENTS_ONLY");
+  assert.equal(Object.keys(body.categories).length, 4);
+  assert.equal(body.categories.highestCycle[0]?.rank, 1);
+  assert.equal(body.categories.highestCycle[0]?.participant, "ABC Member • A1B2");
+  assert.equal(queries.length, 4);
+  assert.ok(queries.every((sql) => sql.includes("s.finalized=true")));
+  assert.ok(queries.every((sql) => !sql.includes("wallet_address,") && !sql.includes("t.wallet_address AS")));
+});
+
+test("leaderboard rejects writes", async () => {
+  const pool = { async connect() { throw new Error("should not connect"); } };
+  const handler = createLeaderboardHandler(pool as never);
+  const response = await handler(new Request("https://example.invalid/api/leaderboard", { method: "POST" }));
+  assert.equal(response.status, 405);
+});
