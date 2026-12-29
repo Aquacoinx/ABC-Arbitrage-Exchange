@@ -544,7 +544,13 @@ function addWallet(info, provider) {
     (displayName && !displayName.startsWith("evm wallet ") &&
       typeof entry.info?.name === "string" && entry.info.name.trim().toLowerCase() === displayName)
   );
-  if (existing) return existing[0];
+  if (existing) {
+    if (existing[1].provider === provider && info && typeof info.name === "string") {
+      existing[1].info = { ...existing[1].info, ...info, ...(rdns ? { rdns } : {}) };
+      renderWallets();
+    }
+    return existing[0];
+  }
   const baseKey = rdns || info.uuid || info.name || "injected-wallet";
   let key = baseKey;
   let suffix = 2;
@@ -554,12 +560,12 @@ function addWallet(info, provider) {
   return key;
 }
 function injectedWalletInfo(provider, index) {
-  if (provider?.isMetaMask) return { name: "MetaMask", rdns: "io.metamask" };
   if (provider?.isRabby) return { name: "Rabby", rdns: "io.rabby" };
   if (provider?.isTrust || provider?.isTrustWallet) return { name: "Trust Wallet", rdns: "com.trustwallet.app" };
   if (provider?.isOKXWallet) return { name: "OKX Wallet", rdns: "com.okex.wallet" };
   if (provider?.isCoinbaseWallet) return { name: "Coinbase Wallet", rdns: "com.coinbase.wallet" };
   if (provider?.isBraveWallet) return { name: "Brave Wallet", rdns: "com.brave.wallet" };
+  if (provider?.isMetaMask) return { name: "MetaMask", rdns: "io.metamask" };
   return { name: "EVM wallet " + (index + 1) };
 }
 function renderWallets() {
