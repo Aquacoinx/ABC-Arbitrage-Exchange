@@ -377,7 +377,7 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
              (SELECT count(*)::text FROM abc_private.participant_cycles
                WHERE status='PAYOUT_QUEUED') AS ahead,
              (SELECT count(*)::text FROM abc_private.participant_cycles
-               WHERE status='SETTLED' AND settled_at > $1::timestamptz - interval '24 hours'
+               WHERE status IN ('SETTLED','CANCELLED') AND settled_at > $1::timestamptz - interval '24 hours'
                  AND settled_at <= $1::timestamptz) AS completed`,
           [dbNow],
         );
