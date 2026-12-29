@@ -4,8 +4,6 @@ const WORD_BYTES = 32;
 const EXECUTE_SELECTOR = "3593564c";
 const V4_SWAP_COMMAND = "10";
 const V4_ACTIONS = "060c0f"; // SWAP_EXACT_IN_SINGLE, SETTLE_ALL, TAKE_ALL
-const ONE_X36 = 10n ** 36n;
-
 function word(value: bigint): string {
   if (value < 0n) value = (1n << 256n) + value;
   if (value < 0n || value >= (1n << 256n)) throw new Error("ABI_UINT256_OUT_OF_RANGE");
@@ -55,7 +53,7 @@ function encodeExactInputSingle(
     word(0n), // zeroForOne=false: USDG (currency1) -> ABC (currency0)
     word(amountIn),
     word(minimumOutput),
-    word(minimumOutput * ONE_X36 / amountIn),
+    word(0n), // price limit disabled; amountOutMinimum and TAKE_ALL enforce the quoted floor
     word(10n * 32n), // offset to hookData
   ].join("");
   const tuple = tupleHead + encodeBytes(market.hookData);
