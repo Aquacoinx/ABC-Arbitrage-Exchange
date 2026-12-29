@@ -597,7 +597,7 @@ export function createCreatorFeeReconciliationHandler(dependencies: {
           }
           const client = await dependencies.pool.connect();
           try {
-            const [treasury, accrued, claimed, operationsReserved] = await Promise.all([
+            const [treasury, accrued, claimed, operationsReserved, firstClaim, programTransactions] = await Promise.all([
               client.query<{ creator_fees_received_usdg: string; buyback_available_usdg: string; buyback_committed_usdg: string; buyback_spent_usdg: string; operations_retained_usdg: string }>(
                 `SELECT creator_fees_received_usdg::text,buyback_available_usdg::text,
                         buyback_committed_usdg::text,buyback_spent_usdg::text,
@@ -607,6 +607,13 @@ export function createCreatorFeeReconciliationHandler(dependencies: {
               client.query<{ amount: string }>("SELECT COALESCE(sum(amount_usdg_atomic),0)::text AS amount FROM abc_private.creator_fee_receipts WHERE finalized=true"),
               client.query<{ amount: string }>("SELECT COALESCE(sum(amount_usdg_atomic),0)::text AS amount FROM abc_private.creator_fee_claim_receipts WHERE finalized=true"),
               client.query<{ amount: string }>("SELECT COALESCE(sum(amount_usdg_atomic),0)::text AS amount FROM abc_private.referral_withdrawals WHERE status='RESERVED_FOR_MANUAL_PAYOUT'"),
+              client.query<{ first_block: string | null }>("SELECT min(block_number)::text AS first_block FROM abc_private.creator_fee_claim_receipts WHERE finalized=true"),
+              client.query<{ transaction_hash: string }>(
+                `SELECT transaction_hash FROM abc_private.execution_journal WHERE transaction_hash IS NOT NULL
+                 UNION SELECT payout_tx_hash AS transaction_hash FROM abc_private.participant_cycles WHERE payout_tx_hash IS NOT NULL
+                 UNION SELECT transaction_hash FROM abc_private.settlements WHERE transaction_hash IS NOT NULL
+                 UNION SELECT payout_transaction_hash AS transaction_hash FROM abc_private.referral_withdrawals WHERE payout_transaction_hash IS NOT NULL`,
+              ),
             ]);
             const accruedAmount = BigInt(accrued.rows[0]?.amount ?? "0");
             const claimedAmount = BigInt(claimed.rows[0]?.amount ?? "0");
@@ -629,6 +636,38 @@ export function createCreatorFeeReconciliationHandler(dependencies: {
               : 0n;
             const shortfall = accountedLiquid > onchainBalance ? accountedLiquid - onchainBalance : 0n;
             const balanceCoversLedger = treasuryRow !== null && onchainBalance >= accountedLiquid;
+            const transferTopic = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
+            const centralTopic = "0x" + market.centralWallet.slice(2).toLowerCase().padStart(64, "0");
+            const firstClaimBlockNumber = firstClaim.rows[0]?.first_block ? BigInt(firstClaim.rows[0].first_block) : null;
+            const outgoingLogs = firstClaimBlockNumber === null || firstClaimBlockNumber > finalizedBlock
+              ? []
+              : await dependencies.rpc!("eth_getLogs", [{
+                  address: market.quoteAssetAddress,
+                  fromBlock: "0x" + firstClaimBlockNumber.toString(16),
+                  toBlock: "0x" + finalizedBlock.toString(16),
+                  topics: [transferTopic, centralTopic],
+                }]);
+            if (!Array.isArray(outgoingLogs)) throw new Error("Central treasury USDG outflow scan returned invalid log data");
+            const knownProgramTransactions = new Set(programTransactions.rows
+              .map((row) => row.transaction_hash.toLowerCase()));
+            const unmatchedOutgoingTransfers = outgoingLogs
+              .filter((log): log is { topics: string[]; data: string; transactionHash: string; blockNumber: string } =>
+                !!log && Array.isArray(log.topics) && log.topics.length >= 3 &&
+                log.topics[0]?.toLowerCase() === transferTopic &&
+                log.topics[1]?.toLowerCase() === centralTopic &&
+                typeof log.data === "string" && /^0x[0-9a-f]+$/i.test(log.data) &&
+                typeof log.transactionHash === "string" && /^0x[0-9a-f]{64}$/i.test(log.transactionHash) &&
+                typeof log.blockNumber === "string" && /^0x[0-9a-f]+$/i.test(log.blockNumber)
+              )
+              .filter((log) => !knownProgramTransactions.has(log.transactionHash.toLowerCase()));
+            const unmatchedOutgoingUsdG = unmatchedOutgoingTransfers.reduce((sum, log) => sum + BigInt(log.data), 0n);
+            const unmatchedOutgoingTransactionCount = new Set(unmatchedOutgoingTransfers.map((log) => log.transactionHash.toLowerCase())).size;
+            const unmatchedOutgoingSummary = unmatchedOutgoingTransfers.slice(-25).map((log) => ({
+              transactionHash: log.transactionHash,
+              blockNumber: BigInt(log.blockNumber).toString(),
+              recipient: "0x" + log.topics[2].slice(-40),
+              amountUsdGAtomic: BigInt(log.data).toString(),
+            }));
             return {
               status: "TREASURY_STATUS",
               finalizedBlockNumber: finalizedBlock.toString(),
@@ -642,6 +681,10 @@ export function createCreatorFeeReconciliationHandler(dependencies: {
               treasuryLiquidReservesUsdGAtomic: treasuryRow ? accountedLiquid.toString() : null,
               treasuryBalanceShortfallUsdGAtomic: treasuryRow ? shortfall.toString() : null,
               treasuryBalanceCoversLedger: balanceCoversLedger,
+              unmatchedOutgoingTransferCount: unmatchedOutgoingTransfers.length,
+              unmatchedOutgoingTransactionCount,
+              unmatchedOutgoingUsdGAtomic: unmatchedOutgoingUsdG.toString(),
+              unmatchedOutgoingTransfers: unmatchedOutgoingSummary,
             };
           } finally { client.release(); }
         }, (value) => ({ finalizedBlockNumber: value.finalizedBlockNumber,
