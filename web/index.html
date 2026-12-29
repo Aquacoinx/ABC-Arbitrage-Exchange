@@ -1220,8 +1220,18 @@ async function restoreCycleStatus() {
     $("cycle-hold-status").textContent = body.holdRemainingMs > 0
       ? "Purchase verified. Your one-hour hold completes at " + new Date(body.holdEligibleAt).toLocaleString() + ". Remaining: " + formatDuration(body.holdRemainingMs) + "."
       : "One-hour hold complete. You can request a live return offer.";
-    $("cycle-request-quote").disabled = body.holdRemainingMs > 0 || body.status === "PAYOUT_QUEUED" || body.status === "SETTLED";
-    if (body.status === "RETURN_QUOTED") $("cycle-return-form").hidden = false;
+    $("cycle-request-quote").disabled = body.holdRemainingMs > 0 || body.status === "RETURN_QUOTED" || body.status === "PAYOUT_QUEUED" || body.status === "SETTLED";
+    if (body.status === "RETURN_QUOTED") {
+      $("cycle-return-form").hidden = false;
+      $("quote-abc").textContent = formatAbc(body.abcQuantityAtomic) + " ABC";
+      $("quote-market-sell").textContent = usdG(body.marketSellValueUsdGAtomic) + " USDG";
+      $("quote-wait").textContent = body.selectedWaitBand + " / " + formatDuration(Number(body.estimatedSettlementWaitMs));
+      $("quote-rate").textContent = (Number(body.returnBps) / 100).toFixed(2) + "%";
+      $("quote-return").textContent = usdG(body.additionalReturnUsdGAtomic) + " USDG";
+      $("quote-buyback").textContent = usdG(body.totalPayoutUsdGAtomic) + " USDG";
+      $("quote-expiry").textContent = "Reserved offer expires: " + new Date(body.quoteExpiresAt).toLocaleString();
+      $("quote-result").hidden = false;
+    }
     if (body.status === "PAYOUT_QUEUED") {
       $("cycle-quote-status").textContent = "ABC return verified. Payout queue entered; estimated payout: " + (body.estimatedSettlementWaitMs ? formatDuration(Number(body.estimatedSettlementWaitMs)) : "estimate pending") + ".";
       $("cycle-return-form").hidden = true;
