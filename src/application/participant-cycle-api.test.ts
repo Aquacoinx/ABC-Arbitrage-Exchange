@@ -76,7 +76,7 @@ test("records only a finalized Pons purchase by the authenticated wallet", async
   });
   const handler = createParticipantCycleHandler({
     pool, verifyAccessToken: async () => ({ id: traderId }), verifier: v,
-    provider: null, configuration: null,
+    provider: null, configuration: null, quoteEnabled: true,
   });
   const response = await handler(makeRequest({ action: "purchase", purchaseTxHash: purchaseHash }));
   const body = await response.json() as Record<string, unknown>;
@@ -421,7 +421,7 @@ test("purchase registration enforces the rolling 24-hour wallet cap before recor
       purchaseExecutionCostUsdGAtomic: 10_000n, purchaseBlockNumber: 100n,
       purchaseBlockTimestamp: Math.floor(Date.now() / 1000),
     }) }),
-    provider: null, configuration: null,
+    provider: null, configuration: null, quoteEnabled: true,
   });
   const response = await handler(makeRequest({ action: "purchase", purchaseTxHash: purchaseHash }));
   const body = await response.json() as Record<string, unknown>;
