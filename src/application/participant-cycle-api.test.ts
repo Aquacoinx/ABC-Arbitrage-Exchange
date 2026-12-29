@@ -572,3 +572,25 @@ test("read-only purchase hash verification works while cycle quotes are disabled
   assert.equal(body.abcAcquiredAtomic, "1000000000000000000");
   assert.equal(writes, 0);
 });
+
+
+test("read-only purchase verification returns a safe RPC diagnostic without writing a cycle", async () => {
+  let cycleWrite = false;
+  const pool = poolWith((sql) => {
+    if (sql.includes("FROM abc_private.traders")) return { rows: [{ id: traderId, wallet_address: wallet }] };
+    if (sql.includes("INSERT INTO abc_private.participant_cycles")) cycleWrite = true;
+    return {};
+  });
+  const handler = createParticipantCycleHandler({
+    pool, verifyAccessToken: async () => ({ id: traderId }),
+    verifier: verifier({ verifyParticipantPurchase: async () => { throw new Error("fetch failed: https://rpc.example/private-key"); } }),
+    provider: null, configuration: null, quoteEnabled: false, purchaseEnabled: false,
+  });
+  const response = await handler(makeRequest({ action: "verify-purchase", purchaseTxHash: purchaseHash }));
+  const body = await response.json() as Record<string, unknown>;
+  assert.equal(response.status, 503);
+  assert.equal(body.error, "PURCHASE_VERIFICATION_UNAVAILABLE");
+  assert.equal(body.diagnostic, "CHAIN_RPC_REQUEST_FAILED");
+  assert.equal(JSON.stringify(body).includes("private-key"), false);
+  assert.equal(cycleWrite, false);
+});
