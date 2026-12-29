@@ -22,12 +22,14 @@ test("leaderboard is public read-only and counts only finalized verified records
     eligibility: string;
     categories: Record<string, { rank: number; participant: string; metric: string }[]>;
   };
-  assert.equal(body.eligibility, "FINALIZED_SETTLEMENTS_ONLY");
+  assert.equal(body.eligibility, "FINALIZED_SETTLEMENTS_AND_CYCLES_ONLY");
   assert.equal(Object.keys(body.categories).length, 4);
   assert.equal(body.categories.highestCycle[0]?.rank, 1);
   assert.equal(body.categories.highestCycle[0]?.participant, "ABC Member • A1B2");
   assert.equal(queries.length, 4);
   assert.ok(queries.every((sql) => sql.includes("s.finalized=true")));
+  assert.ok(queries.every((sql) => sql.includes("participant_cycles") || sql.includes("referral_rewards")));
+  assert.ok(queries.some((sql) => sql.includes("participant_cycle_id")));
   assert.ok(queries.every((sql) => sql.includes("upper(right(t.wallet_address,4))")));
   assert.ok(queries.every((sql) => !/SELECT\s+t\.wallet_address\s*(,|FROM)/i.test(sql)));
 });
