@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { encodeAbcPurchaseCalldata } from "./pons-v4-purchase-calldata.js";
+import { encodeAbcPurchaseCalldata, encodeAbcReturnTransferCalldata } from "./pons-v4-purchase-calldata.js";
 import { ABC_PONS_V4_MARKET as market } from "./abc-pons-v4-market.js";
 
 function readWord(data: string, byteOffset: number): bigint {
@@ -69,4 +69,15 @@ test("rejects zero, negative or out-of-range purchase amounts", () => {
   assert.throws(() => encodeAbcPurchaseCalldata({
     amountInUsdGAtomic: 1n, minimumAbcOutputAtomic: 0n, deadlineSeconds: 1n,
   }), /INVALID_ABC_PURCHASE_TERMS/);
+});
+
+
+test("encodes an exact ABC ERC-20 return to the configured central treasury", () => {
+  const amount = 123n;
+  const tx = encodeAbcReturnTransferCalldata(amount);
+  assert.equal(tx.to, market.tokenAddress);
+  assert.equal(tx.value, "0x0");
+  assert.equal(tx.data.slice(0, 10), "0xa9059cbb");
+  assert.equal(tx.data.slice(10, 74), market.centralWallet.slice(2).toLowerCase().padStart(64, "0"));
+  assert.equal(BigInt("0x" + tx.data.slice(74)), amount);
 });
