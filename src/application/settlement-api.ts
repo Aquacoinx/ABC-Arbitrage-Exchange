@@ -654,21 +654,34 @@ export function createTreasurySettlementOperatorHandler(dependencies: TreasuryOp
     if (request.method === "GET") {
       try {
         const pending = await queryTreasuryOperator<PendingOperatorSettlementRow>(dependencies.pool,
-          `SELECT q.id AS quote_id, t.wallet_address AS participant_wallet,
-                  q.purchase_cost_usdg_atomic::text, q.buyback_amount_usdg_atomic::text,
-                  q.abc_quantity_atomic::text,
-                  si.participant_buy_tx_hash, si.participant_transfer_tx_hash,
-                  si.participant_transfer_block_number::text,
-                  si.actual_abc_transferred_atomic::text, q.issued_at
-             FROM abc_private.settlement_intents si
-             JOIN abc_private.quotes q ON q.id = si.quote_id
-             JOIN abc_private.traders t ON t.id = q.trader_id
-             JOIN abc_private.quote_reservations qr ON qr.quote_id = q.id
-            WHERE si.status = 'AWAITING_TREASURY_PAYOUT'
-              AND q.status = 'ACCEPTED'
-              AND qr.status = 'ACTIVE'
-            ORDER BY q.issued_at ASC
-            LIMIT 100`,
+          `SELECT * FROM (
+             SELECT q.id AS quote_id, t.wallet_address AS participant_wallet,
+                    q.purchase_cost_usdg_atomic::text, q.buyback_amount_usdg_atomic::text,
+                    q.abc_quantity_atomic::text,
+                    si.participant_buy_tx_hash, si.participant_transfer_tx_hash,
+                    si.participant_transfer_block_number::text,
+                    si.actual_abc_transferred_atomic::text, q.issued_at
+               FROM abc_private.settlement_intents si
+               JOIN abc_private.quotes q ON q.id = si.quote_id
+               JOIN abc_private.traders t ON t.id = q.trader_id
+               JOIN abc_private.quote_reservations qr ON qr.quote_id = q.id
+              WHERE si.status = 'AWAITING_TREASURY_PAYOUT'
+                AND q.status = 'ACCEPTED'
+                AND qr.status = 'ACTIVE'
+             UNION ALL
+             SELECT c.id AS quote_id, c.wallet_address AS participant_wallet,
+                    c.purchase_cost_usdg_atomic::text, c.total_payout_usdg_atomic::text,
+                    c.abc_acquired_atomic::text,
+                    c.purchase_tx_hash AS participant_buy_tx_hash,
+                    c.return_tx_hash AS participant_transfer_tx_hash,
+                    c.return_block_number::text AS participant_transfer_block_number,
+                    c.abc_returned_atomic::text AS actual_abc_transferred_atomic,
+                    c.payout_queue_entered_at AS issued_at
+               FROM abc_private.participant_cycles c
+              WHERE c.status IN ('PAYOUT_QUEUED','CANCEL_PENDING')
+           ) pending_rows
+           ORDER BY issued_at ASC
+           LIMIT 100`,
         );
         return json(200, {
           pending: pending.rows.map((row) => ({
@@ -696,6 +709,34 @@ export function createTreasurySettlementOperatorHandler(dependencies: TreasuryOp
       return json(400, { error: "INVALID_PAYOUT_VERIFICATION_REQUEST" });
     }
     try {
+      const cycle = await getOperatorCycle(dependencies.pool, body.quoteId);
+      if (cycle) {
+        if (cycle.status === "SETTLED" || cycle.status === "CANCELLED") {
+          if (cycle.payout_tx_hash?.toLowerCase() !== body.payoutTxHash.toLowerCase()) {
+            return json(409, { error: "CYCLE_ALREADY_PAID_WITH_DIFFERENT_PAYOUT" });
+          }
+          return json(200, { status: cycle.status, cycleId: cycle.id });
+        }
+        if (cycle.status !== "PAYOUT_QUEUED" && cycle.status !== "CANCEL_PENDING") {
+          return json(409, { error: "PARTICIPANT_CYCLE_NOT_READY_FOR_PAYOUT" });
+        }
+        if (!await executionReceiptEvidenceAllowsSettlement(dependencies.pool, body.payoutTxHash, dependencies.rpc)) {
+          return json(409, { error: "FINALIZED_EXECUTION_RECEIPT_EVIDENCE_REQUIRED" });
+        }
+        const payout = await dependencies.verifier.verifyTreasuryPayout({
+          participantWallet: cycle.wallet_address,
+          minimumBlockNumber: BigInt(cycle.return_block_number),
+          participantTransferTxHash: cycle.return_tx_hash,
+          buybackAmountUsdGAtomic: BigInt(cycle.total_payout_usdg_atomic),
+          payoutTxHash: body.payoutTxHash,
+        });
+        const finalized = await finalizeParticipantCyclePayout(dependencies.pool, cycle, payout);
+        return json(200, {
+          status: finalized.status, cycleId: cycle.id,
+          actualSpentUsdGAtomic: finalized.actualSpentUsdGAtomic.toString(),
+          payoutAmountUsdGAtomic: payout.payoutAmountUsdGAtomic.toString(),
+        });
+      }
       const quote = await getOperatorQuote(dependencies.pool, body.quoteId);
       if (!quote) return json(404, { error: "QUOTE_NOT_FOUND" });
       const intent = await getIntent(dependencies.pool, body.quoteId);
