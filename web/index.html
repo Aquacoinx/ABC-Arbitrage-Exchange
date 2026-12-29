@@ -489,6 +489,7 @@ let activeQueueStatus = "";
 let quoteBusy = false;
 let lastQuoteView = null;
 let activeQuoteId = "";
+let activeCycleId = localStorage.getItem("abc_active_cycle_id") || "";
 
 function setStatus(message, state = "info") {
   status.textContent = message;
@@ -1200,6 +1201,92 @@ function parseUsdGInput(value) {
   if (atomic <= 0n) throw new Error("Enter a positive USDG amount.");
   return atomic.toString();
 }
+async function submitCycleAction(payload) {
+  const { data, error } = await supabase.auth.getSession();
+  if (error || !data.session?.access_token) throw new Error("Sign in again before continuing your ABC cycle.");
+  const response = await fetch("/api/cycle", {
+    method: "POST",
+    headers: { authorization: "Bearer " + data.session.access_token, "content-type": "application/json" },
+    body: JSON.stringify(payload), cache: "no-store"
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.reason || body.error || "ABC cycle request failed.");
+  return body;
+}
+async function restoreCycleStatus() {
+  if (!activeCycleId) return;
+  try {
+    const body = await submitCycleAction({ action: "status", cycleId: activeCycleId });
+    $("cycle-hold-status").textContent = body.holdRemainingMs > 0
+      ? "Purchase verified. Your one-hour hold completes at " + new Date(body.holdEligibleAt).toLocaleString() + ". Remaining: " + formatDuration(body.holdRemainingMs) + "."
+      : "One-hour hold complete. You can request a live return offer.";
+    $("cycle-request-quote").disabled = body.holdRemainingMs > 0 || body.status === "PAYOUT_QUEUED" || body.status === "SETTLED";
+    if (body.status === "RETURN_QUOTED") $("cycle-return-form").hidden = false;
+    if (body.status === "PAYOUT_QUEUED") {
+      $("cycle-quote-status").textContent = "ABC return verified. Payout queue entered; estimated payout: " + (body.estimatedSettlementWaitMs ? formatDuration(Number(body.estimatedSettlementWaitMs)) : "estimate pending") + ".";
+      $("cycle-return-form").hidden = true;
+    }
+  } catch (error) {
+    $("cycle-hold-status").textContent = error instanceof Error ? error.message : "Saved cycle status unavailable.";
+  }
+}
+$("verify-cycle-purchase").addEventListener("click", async () => {
+  const tx = $("cycle-purchase-tx").value.trim();
+  if (!/^0x[0-9a-fA-F]{64}$/.test(tx)) { $("cycle-hold-status").textContent = "Enter a valid finalized PonsFamily purchase transaction hash."; return; }
+  const button = $("verify-cycle-purchase"); button.disabled = true;
+  $("cycle-hold-status").textContent = "Verifying finalized Robinhood Chain purchase, Pons pool and actual USDG spend…";
+  try {
+    const body = await submitCycleAction({ action: "purchase", purchaseTxHash: tx });
+    activeCycleId = body.cycleId;
+    localStorage.setItem("abc_active_cycle_id", activeCycleId);
+    $("cycle-hold-status").textContent = "Purchase verified. One-hour hold completes at " + new Date(body.holdEligibleAt).toLocaleString() + ".";
+    $("cycle-request-quote").disabled = true;
+    $("quote-result").hidden = true;
+  } catch (error) {
+    $("cycle-hold-status").textContent = error instanceof Error ? error.message : "Purchase verification failed.";
+  } finally { button.disabled = false; }
+});
+$("cycle-request-quote").addEventListener("click", async () => {
+  if (!activeCycleId) { $("cycle-quote-status").textContent = "Verify your PonsFamily purchase first."; return; }
+  const button = $("cycle-request-quote"); button.disabled = true;
+  $("cycle-quote-status").textContent = "Checking the exact ABC sellback quote, queue demand and verified Treasury reserve…";
+  try {
+    const body = await submitCycleAction({
+      action: "quote", cycleId: activeCycleId, waitBand: $("cycle-wait-band").value
+    });
+    $("quote-abc").textContent = formatAbc(body.abcQuantityAtomic) + " ABC";
+    $("quote-market-sell").textContent = usdG(body.marketSellValueUsdGAtomic) + " USDG";
+    $("quote-wait").textContent = $("cycle-wait-band").selectedOptions[0].textContent.split(" · ")[0] + " / " + formatDuration(body.estimatedSettlementWaitMs);
+    $("quote-rate").textContent = (Number(body.returnBps) / 100).toFixed(2) + "%";
+    $("quote-return").textContent = usdG(body.additionalReturnUsdGAtomic) + " USDG";
+    $("quote-buyback").textContent = usdG(body.totalPayoutUsdGAtomic) + " USDG";
+    $("quote-expiry").textContent = "Reserved offer expires: " + new Date(body.quoteExpiresAt).toLocaleString() + ". Payout wait begins only after the ABC return is finalized.";
+    $("quote-result").hidden = false;
+    $("cycle-return-form").hidden = false;
+    $("cycle-quote-status").textContent = "Conditional offer reserved. Review the exact ABC amount and return terms before transferring.";
+  } catch (error) {
+    $("cycle-quote-status").textContent = error instanceof Error ? error.message : "Return offer unavailable.";
+    button.disabled = false;
+  }
+});
+$("verify-cycle-return").addEventListener("click", async () => {
+  if (!activeCycleId) { $("cycle-quote-status").textContent = "Cycle ID is unavailable."; return; }
+  const tx = $("cycle-return-tx").value.trim();
+  if (!/^0x[0-9a-fA-F]{64}$/.test(tx)) { $("cycle-quote-status").textContent = "Enter a valid ABC return transaction hash."; return; }
+  const button = $("verify-cycle-return"); button.disabled = true;
+  $("cycle-quote-status").textContent = "Verifying the finalized ABC return and one-hour wallet holding history…";
+  try {
+    const body = await submitCycleAction({ action: "return", cycleId: activeCycleId, returnTxHash: tx });
+    $("cycle-return-form").hidden = true;
+    $("cycle-quote-status").textContent = "ABC return verified. Your payout queue started at " + new Date(body.payoutQueueEnteredAt).toLocaleString() + ". Estimated payout: " + new Date(body.estimatedPayoutAt).toLocaleString() + ".";
+    $("cycle-request-quote").disabled = true;
+  } catch (error) {
+    $("cycle-quote-status").textContent = error instanceof Error ? error.message : "ABC return verification failed.";
+    button.disabled = false;
+  }
+});
+if (activeCycleId) restoreCycleStatus();
+
 async function requestParticipantQuote() {
   if (quoteBusy) return;
   if (!activeQueueEntryId || activeQueueStatus !== "ANALYSIS") {
