@@ -183,7 +183,10 @@ test("cron scanner requires the configured bearer secret and accepts its exact t
 test("central treasury wallet identity is required for treasury status and claim recording", async () => {
   const f = fixtures();
   const rpc: RpcTransport = async (method, params) => {
-    if (method === "eth_call") return "0x" + word(0n);
+    if (method === "eth_call") {
+      const call = params[0] as { data?: string };
+      return "0x" + word(call.data?.startsWith("0x70a08231") ? 1_000_000n : 0n);
+    }
     return f.rpc(method, params);
   };
   const handler = createCreatorFeeReconciliationHandler({
