@@ -30,7 +30,7 @@ function cycleRow(status = "PAYOUT_QUEUED") {
   };
 }
 
-function fakePool(status: string, treasuryValues: unknown[][]) {
+function fakePool(status: string, treasuryValues: unknown[][], payloadMatches = true) {
   const queries: string[] = [];
   const pool: SqlPool = {
     connect: async () => {
@@ -41,7 +41,17 @@ function fakePool(status: string, treasuryValues: unknown[][]) {
             return { rows: [{ allowed: 1 }] as Row[], rowCount: 1 };
           }
           if (sql.includes("FROM abc_private.execution_journal")) {
-            return { rows: [{ journaled: true, verified: true }] as Row[], rowCount: 1 };
+            const amount = status === "CANCEL_PENDING" ? "50000000" : "51100000";
+            const expectedData = "0xa9059cbb" +
+              wallet.slice(2).toLowerCase().padStart(64, "0") +
+              BigInt(amount).toString(16).padStart(64, "0");
+            assert.ok(sql.includes("request_payload->>'chainId'"));
+            assert.ok(sql.includes("request_payload->>'idempotencyKey'"));
+            assert.equal(values[1], cycleId);
+            assert.equal(values[2], ABC_PONS_V4_MARKET.quoteAssetAddress);
+            assert.equal(values[3], expectedData);
+            assert.equal(values[4], amount);
+            return { rows: [{ journaled: payloadMatches, verified: payloadMatches }] as Row[], rowCount: 1 };
           }
           if (sql.includes("FROM abc_private.participant_cycles c")) {
             return { rows: [cycleRow(status)] as Row[], rowCount: 1 };
@@ -128,4 +138,30 @@ test("cancellation payout finalizes as principal-only and records zero additiona
   assert.equal(body.payoutAmountUsdGAtomic, "50000000");
   assert.equal(body.realizedReturnUsdGAtomic, "0");
   assert.equal(body.realizedReturnBps, 0);
+});
+
+
+test("rejects a finalized payout receipt whose immutable execution payload belongs to different cycle terms", async () => {
+  const treasuryValues: unknown[][] = [];
+  const { pool } = fakePool("PAYOUT_QUEUED", treasuryValues, false);
+  let verifierCalled = false;
+  const payoutVerifier = {
+    verifyParticipantPurchase: async () => { throw new Error("not used"); },
+    verifyParticipantReturn: async () => { throw new Error("not used"); },
+    verifyParticipantLegs: async () => { throw new Error("not used"); },
+    verifyTreasuryPayout: async () => {
+      verifierCalled = true;
+      throw new Error("must not verify mismatched journal");
+    },
+  } as unknown as ReturnType<typeof createSettlementVerifier>;
+  const handler = createTreasurySettlementOperatorHandler({
+    pool, verifier: payoutVerifier, rpc: null,
+    verifyIdentity: async () => ({ id: traderId, walletAddress: ABC_PONS_V4_MARKET.centralWallet }),
+  });
+  const response = await handler(makeRequest());
+  const body = await response.json() as Record<string, unknown>;
+  assert.equal(response.status, 409);
+  assert.equal(body.error, "FINALIZED_EXECUTION_RECEIPT_EVIDENCE_REQUIRED");
+  assert.equal(verifierCalled, false);
+  assert.equal(treasuryValues.length, 0);
 });
