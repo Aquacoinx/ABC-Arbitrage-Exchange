@@ -275,3 +275,35 @@ test("allows the one-hour hold and treasury return after the purchase quote expi
   assert.equal(legs.actualAbcTransferredAtomic, 100n);
   assert.ok(legs.transferBlockTimestamp - legs.buyBlockTimestamp >= 3_600);
 });
+
+
+test("separately verifies a finalized Pons purchase and its one-hour-held ABC return", async () => {
+  const f = fixture();
+  const verifier = createSettlementVerifier(f.rpc);
+  const purchase = await verifier.verifyParticipantPurchase({
+    participantWallet: participant,
+    purchaseTxHash: f.buyHash,
+    maximumPurchaseCostUsdGAtomic: 100n,
+  });
+  assert.equal(purchase.purchaseCostUsdGAtomic, 100n);
+  assert.equal(purchase.abcAcquiredAtomic, 110n);
+  const returned = await verifier.verifyParticipantReturn({
+    participantWallet: participant,
+    purchaseTxHash: f.buyHash,
+    purchaseBlockNumber: purchase.purchaseBlockNumber,
+    purchaseBlockTimestamp: purchase.purchaseBlockTimestamp,
+    abcQuantityAtomic: purchase.abcAcquiredAtomic,
+    returnTxHash: f.transferHash,
+  });
+  assert.equal(returned.abcReturnedAtomic, purchase.abcAcquiredAtomic);
+  assert.ok(returned.returnBlockTimestamp - purchase.purchaseBlockTimestamp >= 3_600);
+});
+
+test("separate purchase verifier enforces the $100 per-cycle maximum from actual receipt spend", async () => {
+  const f = fixture();
+  await assert.rejects(createSettlementVerifier(f.rpc).verifyParticipantPurchase({
+    participantWallet: participant,
+    purchaseTxHash: f.buyHash,
+    maximumPurchaseCostUsdGAtomic: 99n,
+  }), /per-cycle limit/);
+});
