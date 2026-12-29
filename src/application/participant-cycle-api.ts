@@ -200,7 +200,7 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
     }
 
     if (action === "quote") {
-      if (cycle.status !== "PURCHASE_VERIFIED" && cycle.status !== "HOLD_ELIGIBLE") {
+      if (cycle.status !== "PURCHASE_VERIFIED" && cycle.status !== "HOLD_ELIGIBLE" && !(cycle.status === "RETURN_QUOTED" && cycle.return_quote_expires_at && new Date(cycle.return_quote_expires_at).getTime() <= now)) {
         return json(409, { error: "CYCLE_NOT_READY_FOR_RETURN_QUOTE" });
       }
       if (now < new Date(cycle.hold_eligible_at).getTime()) {
@@ -249,7 +249,7 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
         }
         const expiry = await client.query<{ id: string; reserved_usdg_atomic: string }>(
           `UPDATE abc_private.participant_cycles
-              SET status='HOLD_ELIGIBLE', reserved_usdg_atomic=NULL,
+              SET status='HOLD_ELIGIBLE',
                   return_quote_expires_at=NULL, selected_wait_band=NULL,
                   estimated_settlement_wait_ms=NULL, return_bps=NULL,
                   additional_return_usdg_atomic=NULL, total_payout_usdg_atomic=NULL,
@@ -281,6 +281,10 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
                (-BigInt(expired.reserved_usdg_atomic)).toString(),`cycle-expiry:${expired.id}:committed`],
             );
           }
+          await client.query(
+            "UPDATE abc_private.participant_cycles SET reserved_usdg_atomic=NULL WHERE id=ANY($1::uuid[])",
+            [expiry.rows.map((row) => row.id)],
+          );
         }
 
         const queue = await client.query<{ ahead: string; completed: string }>(
@@ -406,13 +410,15 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
           [cycle.id,trader.rows[0].id],
         );
         const current=locked.rows[0];
-        if(!current || current.status!=="RETURN_QUOTED" ||
-           !current.return_quote_expires_at || new Date(current.return_quote_expires_at).getTime()<=Date.now()) {
+        if(!current || current.status!=="RETURN_QUOTED" || !current.return_quote_expires_at) {
           throw new Error("ACTIVE_RETURN_QUOTE_REQUIRED");
         }
         const clock=await client.query<{now_at:Date}>("SELECT clock_timestamp() AS now_at");
         const dbNow=clock.rows[0]?.now_at;
         if(!(dbNow instanceof Date)) throw new Error("DATABASE_CLOCK_UNAVAILABLE");
+        if(new Date(current.return_quote_expires_at).getTime()<=dbNow.getTime()) {
+          throw new Error("ACTIVE_RETURN_QUOTE_REQUIRED");
+        }
         const queueAt=dbNow;
         const estimate=Number(current.estimated_settlement_wait_ms);
         const updated=await client.query(
