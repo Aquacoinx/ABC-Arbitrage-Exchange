@@ -360,3 +360,44 @@ test("cycle quote fails closed when verified buyback reserve cannot cover princi
   assert.equal(response.status, 409);
   assert.equal(reserved.length, 0);
 });
+
+
+test("direct purchase preparation returns protected Universal Router calldata only when enabled", async () => {
+  const now = Date.now();
+  let requestedWallet = "";
+  let requestedAmount = 0n;
+  const pool = poolWith((sql) => {
+    if (sql.includes("FROM abc_private.traders")) return { rows: [{ wallet_address: wallet }] };
+    return { rows: [] };
+  });
+  const handler = createParticipantCycleHandler({
+    pool, verifyAccessToken: async () => ({ id: traderId }), verifier: verifier(),
+    provider: { readCycleEvidence: async (_config, amount, participantWallet) => {
+      requestedWallet = participantWallet;
+      requestedAmount = amount;
+      return liveEvidence(amount, 10n ** 18n, now);
+    } },
+    configuration: marketConfig, purchaseEnabled: true, now: () => now,
+  });
+  const response = await handler(makeRequest({ action: "prepare-purchase", amountUsdGAtomic: "50000000" }));
+  const body = await response.json() as Record<string, any>;
+  assert.equal(response.status, 200);
+  assert.equal(requestedWallet, wallet);
+  assert.equal(requestedAmount, 50_000_000n);
+  assert.equal(body.transaction.to, "0x204faca1764b154221e35c0d20abb3c525710498");
+  assert.equal(body.transaction.data.slice(0, 10), "0x3593564c");
+  assert.equal(body.amountInUsdGAtomic, "50000000");
+  assert.equal(body.minimumAbcOutputAtomic, "990000000000000000");
+});
+
+test("direct purchase preparation remains disabled by default", async () => {
+  const pool = poolWith(() => ({ rows: [] }));
+  const handler = createParticipantCycleHandler({
+    pool, verifyAccessToken: async () => ({ id: traderId }), verifier: verifier(),
+    provider: null, configuration: null, purchaseEnabled: false,
+  });
+  const response = await handler(makeRequest({ action: "prepare-purchase", amountUsdGAtomic: "50000000" }));
+  const body = await response.json() as Record<string, unknown>;
+  assert.equal(response.status, 503);
+  assert.equal(body.error, "PARTICIPANT_PURCHASE_DISABLED");
+});
