@@ -2052,6 +2052,9 @@ supabase.auth.onAuthStateChange((event, session) => {
 });
 const walletDiscoveryReady = discoverWallets();
 restoreSession(walletDiscoveryReady);
+// Keep queue progression and the participant's displayed eligibility current
+// while the authenticated portal remains open.
+setInterval(() => { if (activeAddress) void loadQueueStatus(); }, 30_000);
 </script>
 </body>
 </html>
