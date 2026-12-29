@@ -318,7 +318,7 @@ test("cycle quote uses exact verified ABC amount, live queue throughput and Trea
   });
   const response = await handler(makeRequest({ action: "quote", cycleId, waitBand: "1_6_HOURS" }));
   const body = await response.json() as Record<string, unknown>;
-  assert.equal(response.status, 200);
+  assert.equal(response.status, 200, JSON.stringify(body));
   assert.equal(quotedAbc, 10n ** 18n);
   assert.equal(body.waitBand, "1–6 hours");
   assert.equal(body.estimatedSettlementWaitMs, 2 * 60 * 60 * 1_000);
