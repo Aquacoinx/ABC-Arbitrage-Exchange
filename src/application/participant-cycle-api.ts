@@ -204,12 +204,24 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
       }
       const client = await deps.pool.connect();
       try {
-        const traderResult = await client.query<{ wallet_address: string }>(
-          "SELECT wallet_address FROM abc_private.traders WHERE auth_user_id=$1 AND status='ACTIVE'",
+        const traderResult = await client.query<{ id: string; wallet_address: string }>(
+          "SELECT id,wallet_address FROM abc_private.traders WHERE auth_user_id=$1 AND status='ACTIVE'",
           [identity.id],
         );
         const trader = traderResult.rows[0];
         if (!trader) return json(404, { error: "ACTIVE_PARTICIPANT_NOT_FOUND" });
+        const usage = await client.query<{ used: string }>(
+          `SELECT COALESCE(sum(purchase_cost_usdg_atomic),0)::text AS used
+             FROM abc_private.participant_cycles
+            WHERE trader_id=$1 AND purchase_block_timestamp > clock_timestamp() - interval '24 hours'`,
+          [trader.id],
+        );
+        const used = BigInt(usage.rows[0]?.used ?? "0");
+        const remaining = MAX_ROLLING_24H_PURCHASE_USDG_ATOMIC > used
+          ? MAX_ROLLING_24H_PURCHASE_USDG_ATOMIC - used : 0n;
+        if (amount > remaining) {
+          return json(409,{error:"ROLLING_24H_PURCHASE_LIMIT_EXCEEDED",remainingRolling24hUsdGAtomic:remaining.toString()});
+        }
         const evidence = await deps.provider.readCycleEvidence(
           deps.configuration, amount, trader.wallet_address,
         );
@@ -226,6 +238,7 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
           transaction,
           chainId: 4663,
           amountInUsdGAtomic: amount.toString(),
+          remainingRolling24hUsdGAtomic: (remaining - amount).toString(),
           expectedAbcOutputAtomic: evidence.expectedAbcOutputAtomic.toString(),
           minimumAbcOutputAtomic: evidence.minimumAbcOutputAtomic.toString(),
           marketSellValueUsdGAtomic: evidence.expectedUsdGReturnAtomic.toString(),
