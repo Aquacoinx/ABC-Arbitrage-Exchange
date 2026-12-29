@@ -253,6 +253,7 @@ export function createSettlementVerifier(rpc: RpcTransport) {
       purchaseBlockNumber: bigint;
       purchaseBlockTimestamp: number;
       abcQuantityAtomic: bigint;
+      returnQuoteExpiresAtMs: number;
       returnTxHash: string;
     }): Promise<{
       returnTxHash: string;
@@ -266,6 +267,7 @@ export function createSettlementVerifier(rpc: RpcTransport) {
       const wallet = input.participantWallet.toLowerCase();
       if (!/^0x[0-9a-f]{40}$/.test(wallet) || input.purchaseBlockNumber <= 0n ||
           !Number.isSafeInteger(input.purchaseBlockTimestamp) || input.purchaseBlockTimestamp <= 0 ||
+          !Number.isSafeInteger(input.returnQuoteExpiresAtMs) || input.returnQuoteExpiresAtMs <= 0 ||
           input.abcQuantityAtomic <= 0n) {
         throw new Error("Invalid participant ABC return identity");
       }
@@ -288,6 +290,7 @@ export function createSettlementVerifier(rpc: RpcTransport) {
       const sameBlockOutOfOrder = returnBlock === purchaseBlock &&
         receiptTransactionIndex(returned.receipt) <= receiptTransactionIndex(purchase.receipt);
       if (returnTimestampMs < purchaseTimestampMs + 60 * 60 * 1_000 ||
+          returnTimestampMs > input.returnQuoteExpiresAtMs ||
           returnBlock < purchaseBlock || sameBlockOutOfOrder) {
         throw new Error("ABC must remain in the participant wallet for at least one hour before treasury return");
       }
