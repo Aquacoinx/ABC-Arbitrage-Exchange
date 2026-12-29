@@ -91,6 +91,8 @@ test("does not issue a return quote before the one-hour hold is complete", async
   let providerCalled = false;
   const holdEligibleAt = new Date(Date.now() + 30 * 60_000);
   const pool = poolWith((sql) => {
+    if (sql.includes("FROM abc_private.treasury_state")) return { rows: [{ singleton: true }] };
+    if (sql.includes("WITH expired AS")) return { rows: [] };
     if (sql.includes("FROM abc_private.participant_cycles c")) return {
       rows: [{
         id: cycleId, trader_id: traderId, wallet_address: wallet, status: "PURCHASE_VERIFIED",
