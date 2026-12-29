@@ -3,6 +3,7 @@ import { SUPABASE_ROOT_CA_PEM } from "./supabase-root-ca.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createParticipantStatusHandler, createSupabaseAccessTokenVerifier } from "./participant-api.js";
 import { createParticipantQuoteHandler, type QuoteApiPolicy } from "./participant-quote-api.js";
+import { createParticipantCycleHandler } from "./participant-cycle-api.js";
 import { createLeaderboardHandler } from "./leaderboard-api.js";
 import { issuePersistentQuote } from "./quote-issuer.js";
 import { ABC_PONS_V4_MARKET } from "./abc-pons-v4-market.js";
@@ -23,6 +24,7 @@ let registration: ReturnType<typeof createParticipantRegistrationHandler> | unde
 let status: ReturnType<typeof createParticipantStatusHandler> | undefined;
 let referrals: ReturnType<typeof createParticipantReferralHandler> | undefined;
 let quote: ReturnType<typeof createParticipantQuoteHandler> | undefined;
+let cycle: ReturnType<typeof createParticipantCycleHandler> | undefined;
 let settlement: ReturnType<typeof createParticipantSettlementHandler> | undefined;
 let treasurySettlements: ReturnType<typeof createTreasurySettlementOperatorHandler> | undefined;
 let creatorFees: ReturnType<typeof createCreatorFeeReconciliationHandler> | undefined;
@@ -134,6 +136,24 @@ function getHandlers() {
     policy: buildQuoteApiPolicyFromEnvironment(),
     issueQuote: (request, policy) => issuePersistentQuote(pool!, request, policy),
   });
+  if (!cycle) cycle = createParticipantCycleHandler({
+    pool,
+    verifyAccessToken: createSupabaseAccessTokenVerifier(supabaseUrl, anonKey),
+    verifier: rpcTransport ? createSettlementVerifier(rpcTransport) : null,
+    provider: rpcTransport ? createPonsV4ReadOnlyProvider(rpcTransport) : null,
+    configuration: {
+      chainId: ABC_PONS_V4_MARKET.chainId,
+      protocolVersion: "UNISWAP_V4_PONS_HOOK",
+      poolType: "UNISWAP_V4_SINGLETON",
+      tokenAddress: ABC_PONS_V4_MARKET.tokenAddress,
+      poolAddress: ABC_PONS_V4_MARKET.poolManagerAddress,
+      poolId: ABC_PONS_V4_MARKET.poolId,
+      hookAddress: ABC_PONS_V4_MARKET.hookAddress,
+      quoteAssetAddress: ABC_PONS_V4_MARKET.quoteAssetAddress,
+      tokenDecimals: ABC_PONS_V4_MARKET.expectedTokenDecimals,
+      quoteAssetDecimals: ABC_PONS_V4_MARKET.expectedQuoteDecimals,
+    },
+  });
   if (!settlement) settlement = createParticipantSettlementHandler({
     pool,
     verifyAccessToken: createSupabaseAccessTokenVerifier(supabaseUrl, anonKey),
@@ -159,7 +179,7 @@ function getHandlers() {
   if (!treasuryMaintenance) treasuryMaintenance = createTreasuryMaintenanceHandler(
     pool, process.env.CRON_SECRET ?? null, rpcTransport,
   );
-  return { registration, status, referrals, quote, settlement, treasurySettlements, creatorFees, referralRetry, treasuryMaintenance, leaderboard };
+  return { registration, status, referrals, quote, cycle, settlement, treasurySettlements, creatorFees, referralRetry, treasuryMaintenance, leaderboard };
 }
 
 async function toRequest(incoming: IncomingMessage): Promise<Request | Response> {
@@ -198,7 +218,7 @@ async function toRequest(incoming: IncomingMessage): Promise<Request | Response>
 
 /** Vercel Node function adapter for the existing participant application handlers. */
 export async function handleVercelParticipantEndpoint(
-  endpoint: "register" | "status" | "referrals" | "quote" | "settlement" | "treasury-settlements" | "creator-fees" | "referral-retry" | "treasury-maintenance" | "leaderboard",
+  endpoint: "register" | "status" | "referrals" | "quote" | "cycle" | "settlement" | "treasury-settlements" | "creator-fees" | "referral-retry" | "treasury-maintenance" | "leaderboard",
   incoming: IncomingMessage,
   outgoing: ServerResponse,
 ): Promise<void> {
@@ -215,8 +235,10 @@ export async function handleVercelParticipantEndpoint(
             ? await handlers.referrals(request)
             : endpoint === "quote"
               ? await handlers.quote(request)
-              : endpoint === "settlement"
-                ? await handlers.settlement(request)
+              : endpoint === "cycle"
+                ? await handlers.cycle(request)
+                : endpoint === "settlement"
+                  ? await handlers.settlement(request)
                 : endpoint === "treasury-settlements"
                   ? await handlers.treasurySettlements(request)
                   : endpoint === "creator-fees"
