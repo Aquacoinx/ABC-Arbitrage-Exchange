@@ -115,7 +115,7 @@ function fixture(overrides: {
       if (call.data === "0x313ce567") return "0x" + word(8n);
       if (call.data === "0xfeaf968c") {
         const block = blocks.get(params[1] as string);
-        const timestamp = block ? BigInt(block.timestamp) : baseTime + 30n;
+        const timestamp = block ? BigInt(block.timestamp) : BigInt(Math.floor(Date.now() / 1000));
         return round(call.to.toLowerCase() === market.ethUsdFeedAddress.toLowerCase() ? 157_650_558_944n : 99_999_000n, timestamp);
       }
     }
