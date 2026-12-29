@@ -470,7 +470,7 @@ test("direct ABC return preparation builds an exact treasury transfer only when 
   const response = await handler(makeRequest({ action: "prepare-return", cycleId }));
   const body = await response.json() as Record<string, any>;
   assert.equal(response.status, 200);
-  assert.equal(body.transaction.to, "0x31f557aaa9d3190501f7e55b8c6638e02dbd7fa");
+  assert.equal(body.transaction.to, "0x31f557aaa9d3190501f7e55b8c6638e02dbd7fa2");
   assert.equal(body.transaction.data.slice(0, 10), "0xa9059cbb");
   assert.equal(body.abcQuantityAtomic, "1000000000000000000");
   assert.equal(body.centralWallet, "0x7d2fdbd9d99287c866f97fa161469ce828f52dfa");
