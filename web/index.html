@@ -325,6 +325,14 @@
    </div>
    <div id="treasury-settlement-list" class="stacked-list" aria-live="polite"></div>
    <div class="quote-note" id="treasury-settlement-feedback" role="status" aria-live="polite"></div>
+   <div class="divider"></div>
+   <div class="eyebrow">Manual exceptions</div>
+   <h3>Administrator cycle controls</h3>
+   <p class="quote-note">Use only when necessary. Early approval changes eligibility, not Treasury availability. Cancellation is principal-only and remains pending until a verified payout completes. Every action requires a reason and is recorded.</p>
+   <div class="quote-form-row"><button class="btn btn-ghost" id="admin-cycle-refresh" type="button">Refresh participant cycles</button></div>
+   <div id="admin-cycle-list" class="stacked-list" aria-live="polite"></div>
+   <div class="quote-note" id="admin-cycle-feedback" role="status" aria-live="polite"></div>
+
   </article>
   <article class="dash-card"><div class="eyebrow">Account security</div><h3>Wallet verified</h3><p id="dash-address">Your wallet session is active.</p><div class="privacy">Your session is private. Treasury reserves, internal operating balances and other participants' information are never displayed here.</div></article>
  <article class="dash-card referral-card" id="referral-panel">
@@ -857,8 +865,109 @@ function renderTreasuryAdminVisibility(address) {
   if (isTreasury) {
     void loadTreasuryAdminStatus();
     void loadTreasuryPendingSettlements();
+    void loadAdminCycleControls();
   }
 }
+async function adminCycleRequest(payload) {
+  const { data, error } = await supabase.auth.getSession();
+  if (error || !data.session?.access_token) throw new Error("Sign in with the central treasury wallet.");
+  const response = await fetch("/api/admin-cycles", {
+    method: payload ? "POST" : "GET",
+    headers: {
+      authorization: "Bearer " + data.session.access_token,
+      ...(payload ? { "content-type": "application/json" } : {})
+    },
+    ...(payload ? { body: JSON.stringify(payload) } : {}),
+    cache: "no-store"
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.error || "Manual cycle control request failed.");
+  return body;
+}
+async function loadAdminCycleControls() {
+  const list = $("admin-cycle-list");
+  const feedback = $("admin-cycle-feedback");
+  if (!list || !feedback) return;
+  list.replaceChildren();
+  try {
+    const body = await adminCycleRequest(null);
+    for (const cycle of body.cycles || []) {
+      const card = document.createElement("div");
+      card.className = "queue-details";
+      const heading = document.createElement("strong");
+      heading.textContent = cycle.status + " · " + compact(cycle.participantWallet);
+      const detail = document.createElement("div");
+      detail.textContent = "Cycle " + cycle.cycleId + " · Hold eligible " +
+        new Date(cycle.holdEligibleAt).toLocaleString() + " · Purchase " +
+        usdG(cycle.purchaseCostUsdGAtomic) + " USDG";
+      card.append(heading, detail);
+      const reason = document.createElement("input");
+      reason.type = "text";
+      reason.maxLength = 500;
+      reason.placeholder = "Reason for this manual action (at least 10 characters)";
+      reason.setAttribute("aria-label", "Reason for manual action on cycle " + cycle.cycleId);
+      reason.style.width = "100%";
+      reason.style.marginTop = "10px";
+      reason.style.padding = "10px";
+      reason.style.borderRadius = "9px";
+      reason.style.background = "#0a1522";
+      reason.style.color = "#f5f7fb";
+      reason.style.border = "1px solid #34495d";
+      card.append(reason);
+      const actions = document.createElement("div");
+      actions.className = "queue-actions";
+      const addAction = (label, action, minutes) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "btn btn-ghost";
+        button.textContent = label;
+        button.addEventListener("click", async () => {
+          if (reason.value.trim().length < 10) {
+            feedback.textContent = "Enter a reason of at least 10 characters before approving this action.";
+            feedback.dataset.state = "error";
+            return;
+          }
+          button.disabled = true;
+          feedback.textContent = "Recording administrator action…";
+          try {
+            await adminCycleRequest({ cycleId: cycle.cycleId, action, minutes, reason: reason.value.trim() });
+            feedback.textContent = "Manual action recorded. Refreshing cycle queue…";
+            feedback.dataset.state = "success";
+            await loadAdminCycleControls();
+          } catch (error) {
+            feedback.textContent = error instanceof Error ? error.message : "Manual action failed.";
+            feedback.dataset.state = "error";
+            button.disabled = false;
+          }
+        });
+        actions.append(button);
+      };
+      if ((cycle.status === "PURCHASE_VERIFIED" || cycle.status === "HOLD_ELIGIBLE") &&
+          new Date(cycle.holdEligibleAt).getTime() > Date.now()) {
+        addAction("Approve early", "APPROVE_EARLY");
+        addAction("Extend 30 minutes", "EXTEND_WAIT", 30);
+      }
+      if (cycle.status === "PAYOUT_QUEUED" && !cycle.payoutSubmitted) {
+        addAction("Cancel · principal only", "CANCEL_PAYOUT");
+      }
+      if (actions.childElementCount) card.append(actions);
+      list.append(card);
+    }
+    if (!(body.cycles || []).length) {
+      const empty = document.createElement("p");
+      empty.className = "muted";
+      empty.textContent = "No active participant cycles require manual review.";
+      list.append(empty);
+    }
+    feedback.textContent = "Manual controls loaded. " + (body.recentActions || []).length + " recent audited actions available.";
+    feedback.dataset.state = "info";
+  } catch (error) {
+    feedback.textContent = error instanceof Error ? error.message : "Manual cycle controls unavailable.";
+    feedback.dataset.state = "error";
+  }
+}
+$("admin-cycle-refresh").addEventListener("click", loadAdminCycleControls);
+
 async function treasuryAdminRequest(payload) {
   const { data, error } = await supabase.auth.getSession();
   if (error || !data.session?.access_token) throw new Error("Sign in with the central treasury wallet.");
