@@ -22,8 +22,8 @@ export function createLeaderboardHandler(pool: SqlPool) {
     if (request.method !== "GET") return json(405, { error: "METHOD_NOT_ALLOWED" });
     const client = await pool.connect();
     try {
-      const [highestCycle, highestProfit, mostReferrals, highestReferralEarnings] = await Promise.all([
-        client.query<LeaderRow>(
+      const queryTasks = [
+        () => client.query<LeaderRow>(
           `SELECT 'ABC Member • ' || upper(right(t.wallet_address,4)) AS participant,
                   max(cycle_values.principal)::text AS metric
              FROM (
@@ -41,7 +41,7 @@ export function createLeaderboardHandler(pool: SqlPool) {
             ORDER BY max(cycle_values.principal) DESC,t.id
             LIMIT 10`,
         ),
-        client.query<LeaderRow>(
+        () => client.query<LeaderRow>(
           `SELECT 'ABC Member • ' || upper(right(t.wallet_address,4)) AS participant,
                   sum(GREATEST(profit_values.realized,0))::text AS metric
              FROM (
@@ -62,7 +62,7 @@ export function createLeaderboardHandler(pool: SqlPool) {
             ORDER BY sum(GREATEST(profit_values.realized,0)) DESC,t.id
             LIMIT 10`,
         ),
-        client.query<LeaderRow>(
+        () => client.query<LeaderRow>(
           `SELECT 'ABC Member • ' || upper(right(t.wallet_address,4)) AS participant,
                   count(DISTINCT rr.referred_trader_id)::text AS metric
              FROM abc_private.referral_rewards rr
@@ -77,7 +77,7 @@ export function createLeaderboardHandler(pool: SqlPool) {
             ORDER BY count(DISTINCT rr.referred_trader_id) DESC,t.id
             LIMIT 10`,
         ),
-        client.query<LeaderRow>(
+        () => client.query<LeaderRow>(
           `SELECT 'ABC Member • ' || upper(right(t.wallet_address,4)) AS participant,
                   sum(rr.reward_usdg_atomic)::text AS metric
              FROM abc_private.referral_rewards rr
@@ -92,7 +92,10 @@ export function createLeaderboardHandler(pool: SqlPool) {
             ORDER BY sum(rr.reward_usdg_atomic) DESC,t.id
             LIMIT 10`,
         ),
-      ]);
+      ];
+      const queryResults: Array<{ rows: LeaderRow[] }> = [];
+      for (const query of queryTasks) queryResults.push(await query());
+      const [highestCycle, highestProfit, mostReferrals, highestReferralEarnings] = queryResults;
       const rows = (result: { rows: LeaderRow[] }) => result.rows.map((row, index) => ({
         rank: index + 1,
         participant: row.participant,
