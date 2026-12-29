@@ -1245,19 +1245,30 @@ async function loadTreasuryAdminStatus() {
     $("treasury-fee-unclaimed").textContent = usdG(body.creatorFeeUnclaimedUsdGAtomic) + " USDG";
     $("treasury-buyback-available").textContent = usdG(body.treasury?.buyback_available_usdg || "0") + " USDG";
     $("treasury-operations-retained").textContent = usdG(body.treasury?.operations_retained_usdg || "0") + " USDG";
-    if (body.treasuryBalanceCoversLedger !== true) {
+    const unmatchedCount = Number(body.unmatchedOutgoingTransferCount || 0);
+    const unmatchedTransactions = Number(body.unmatchedOutgoingTransactionCount || 0);
+    const unmatchedAmount = usdG(body.unmatchedOutgoingUsdGAtomic || "0");
+    const unmatchedDetails = Array.isArray(body.unmatchedOutgoingTransfers)
+      ? body.unmatchedOutgoingTransfers.slice(-5).map((transfer) =>
+          transfer.transactionHash + " → " + transfer.recipient + " · " +
+          usdG(transfer.amountUsdGAtomic) + " USDG"
+        ).join(" | ")
+      : "";
+    if (body.treasuryBalanceCoversLedger !== true || unmatchedCount > 0) {
       const onchainBalance = usdG(body.treasuryOnchainUsdGBalanceAtomic || "0");
       const liquidReserves = usdG(body.treasuryLiquidReservesUsdGAtomic || "0");
       const shortfall = usdG(body.treasuryBalanceShortfallUsdGAtomic || "0");
       $("treasury-execution-policy-status").textContent =
-        "Safe mode — live central-wallet USDG is below the recorded liquid Treasury reserves. Quotes and payouts must remain disabled.";
+        "Safe mode — live central-wallet USDG or outgoing-transfer records do not reconcile. Quotes and payouts must remain disabled.";
       $("treasury-admin-feedback").textContent =
-        "TREASURY BALANCE MISMATCH. Central-wallet USDG on-chain: " + onchainBalance +
+        "TREASURY RECONCILIATION REQUIRED. On-chain central-wallet USDG: " + onchainBalance +
         "; accounted liquid reserves: " + liquidReserves + "; shortfall: " + shortfall +
-        " USDG. Investigate all external wallet movements and reconcile evidence before changing the ledger or enabling quotes.";
+        " USDG. Unmatched outgoing transfers: " + unmatchedCount + " events across " +
+        unmatchedTransactions + " transactions, totaling " + unmatchedAmount + " USDG. " +
+        unmatchedDetails + " Do not assign these outflows to buyback or operations without verified purpose and an audited administrator decision.";
     } else {
       $("treasury-admin-feedback").textContent =
-        "Treasury status refreshed. Live central-wallet USDG covers the recorded liquid reserves. Accrued escrow fees remain unavailable until a finalized claim reaches the central wallet.";
+        "Treasury status refreshed. Live central-wallet USDG covers the recorded liquid reserves and no unmatched outgoing transfers were found. Accrued escrow fees remain unavailable until a finalized claim reaches the central wallet.";
     }
   } catch (error) {
     $("treasury-execution-policy-status").textContent = "Execution policy status unavailable. Payout execution remains fail-closed.";
