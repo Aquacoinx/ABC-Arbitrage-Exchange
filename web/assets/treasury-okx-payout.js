@@ -77,6 +77,16 @@ export function createTreasuryOkxPayoutAdapter(input) {
         throw new Error("Switch OKX Wallet to Robinhood Chain (4663) before authorizing a payout");
       }
 
+      const balanceOfData = "0x70a08231" + from.slice(2).toLowerCase().padStart(64, "0");
+      const balanceRaw = await provider.request({
+        method: "eth_call",
+        params: [{ to: token, data: balanceOfData }, "latest"]
+      });
+      const treasuryUsdGBalance = BigInt(String(balanceRaw));
+      if (treasuryUsdGBalance < amount) {
+        throw new Error("Central treasury USDG balance does not cover this exact payout amount");
+      }
+
       const recipient = String(inputQuote.participantWallet).toLowerCase();
       const data = "0xa9059cbb" + recipient.slice(2).padStart(64, "0") +
         amount.toString(16).padStart(64, "0");
