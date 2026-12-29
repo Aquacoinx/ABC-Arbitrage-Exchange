@@ -528,20 +528,11 @@ $("signin-tab").addEventListener("click", () => setMode("signin"));
 
 function addWallet(info, provider) {
   if (!provider || typeof provider.request !== "function") return;
-  const isOkx = Boolean(provider.isOKXWallet || provider.isOkxWallet ||
-    /okx|okex/i.test(String(info.name || "") + " " + String(info.rdns || "")));
-  const normalizedInfo = isOkx ? { ...info, name: "EVM wallet", rdns: info.rdns || "com.okex.wallet" } : info;
   const existing = [...discovered.entries()].find(([, entry]) => entry.provider === provider);
-  if (existing) {
-    if (isOkx && existing[1].info.name !== "EVM wallet") {
-      discovered.set(existing[0], { info: normalizedInfo, provider });
-      renderWallets();
-    }
-    return;
-  }
-  const key = normalizedInfo.uuid || normalizedInfo.rdns || normalizedInfo.name || "injected-" + discovered.size;
+  if (existing) return;
+  const key = info.uuid || info.rdns || info.name || "injected-" + discovered.size;
   if (discovered.has(key)) return;
-  discovered.set(key, { info: normalizedInfo, provider });
+  discovered.set(key, { info, provider });
   renderWallets();
 }
 function renderWallets() {
@@ -994,8 +985,8 @@ function renderTreasuryPendingSettlements(pending) {
       }
     });
     copyActions.append(copyWallet, copyAmount);
-    const okxButton = document.createElement("button");
-    okxButton.type = "button";
+    const walletButton = document.createElement("button");
+    walletButton.type = "button";
     okxButton.className = "btn btn-soft";
     okxButton.textContent = "Send USDG with EVM wallet";
     okxButton.addEventListener("click", async () => {
@@ -1641,7 +1632,7 @@ async function submitSettlement(payload, stage) {
   if (!response.ok) throw new Error(body.detail || body.error || "Settlement verification failed.");
   if (stage === "participant") {
     renderActiveQuote({ ...lastQuoteView, status: "ACCEPTED", settlementIntentStatus: body.status });
-    $("settlement-status").textContent = "Participant purchase and treasury transfer verified. The central treasury can now authorize the quoted USDG payout with EVM wallet, or submit an existing payout hash for verification.";
+    $("settlement-status").textContent = "Participant purchase and treasury transfer verified. The central treasury can now authorize the quoted USDG payout with the connected EVM wallet, or submit an existing payout hash for verification.";
   } else {
     renderActiveQuote({
       ...lastQuoteView,
