@@ -208,7 +208,12 @@
     </div>
     <div class="cycle-flow" id="cycle-flow">
      <h4>Step 1 · Verify your PonsFamily ABC purchase</h4>
-     <p>Buy ABC through the PonsFamily market using your connected wallet, then submit the finalized transaction hash. Each cycle is limited to 100 USDG.</p>
+     <p>Each cycle is limited to 100 USDG. Direct purchase from this site uses your connected wallet and requires explicit USDG approval for Permit2; sign-in itself never requests token approval. You can also buy on PonsFamily and submit the finalized transaction hash below.</p>
+     <div class="quote-form-row">
+      <div class="field"><label for="cycle-buy-amount">Direct ABC purchase · USDG amount</label><input id="cycle-buy-amount" type="number" min="1" max="100" step="0.01" value="10"></div>
+      <button class="btn btn-main" id="cycle-buy-abc" type="button">Buy ABC with USDG →</button>
+     </div>
+     <div class="quote-note" id="cycle-buy-status">Direct purchase is not enabled in this deployment. The external PonsFamily purchase verification path remains available below.</div>
      <div class="quote-form-row">
       <div class="field"><label for="cycle-purchase-tx">PonsFamily ABC purchase transaction hash</label><input id="cycle-purchase-tx" type="text" maxlength="66" placeholder="0x…" autocomplete="off"></div>
       <button class="btn btn-main" id="verify-cycle-purchase" type="button">Verify purchase →</button>
