@@ -1,13 +1,13 @@
-import { createOkxWalletExecutionAdapter, getInjectedOkxWalletProvider, type OkxEip1193Provider } from "./okx-wallet-execution.js";
+import { createEvmWalletExecutionAdapter, getInjectedEvmWalletProvider, type Eip1193WalletProvider } from "./okx-wallet-execution.js";
 import type { ExecutionPolicy } from "./execution-controller.js";
 import { createHttpExecutionJournal, type ExecutionJournalFetch } from "./http-execution-journal.js";
 
-/** Fully composes the injected OKX provider with the private PostgreSQL journal API. */
-export function createBrowserOkxWalletExecutionAdapter(input: {
+/** Fully composes the selected injected EIP-1193 provider with the private PostgreSQL journal API. */
+export function createBrowserEvmWalletExecutionAdapter(input: {
   getPolicy: () => Promise<ExecutionPolicy>;
   getAccessToken: () => Promise<string | null>;
   treasuryAddress: string;
-  provider?: OkxEip1193Provider;
+  provider?: Eip1193WalletProvider;
   endpoint?: string;
   request?: ExecutionJournalFetch;
   now?: () => number;
@@ -17,11 +17,13 @@ export function createBrowserOkxWalletExecutionAdapter(input: {
     getAccessToken: input.getAccessToken,
     ...(input.request ? { request: input.request } : {}),
   });
-  return createOkxWalletExecutionAdapter({
-    provider: input.provider ?? getInjectedOkxWalletProvider(),
+  return createEvmWalletExecutionAdapter({
+    provider: input.provider ?? getInjectedEvmWalletProvider(input.provider),
     getPolicy: input.getPolicy,
     journal,
     treasuryAddress: input.treasuryAddress,
     ...(input.now ? { now: input.now } : {}),
   });
 }
+// Backwards-compatible alias for existing imports.
+export const createBrowserOkxWalletExecutionAdapter = createBrowserEvmWalletExecutionAdapter;
