@@ -3,6 +3,7 @@ import type { SqlPool } from "./quote-issuer.js";
 import { releaseExpiredQuoteReservations } from "./quote-expiry-worker.js";
 import { readTreasuryReconciliation } from "./treasury-audit.js";
 import { reconcileSubmittedExecutions } from "./execution-reconciliation-worker.js";
+import { releaseExpiredParticipantCycleQuotes } from "./participant-cycle-api.js";
 import type { RpcTransport } from "./pons-v4-readonly-provider.js";
 
 function authorized(request: Request, secret: string | null): boolean {
@@ -28,13 +29,15 @@ export function createTreasuryMaintenanceHandler(pool: SqlPool, secret: string |
       });
     }
     try {
-      if (!rpc) throw new Error("Read-only Robinhood RPC is not configured");
       const expiry = await releaseExpiredQuoteReservations(pool, 100);
+      const cycleExpiry = await releaseExpiredParticipantCycleQuotes(pool, 100);
+      if (!rpc) throw new Error("Read-only Robinhood RPC is not configured");
       const receiptReconciliation = await reconcileSubmittedExecutions(pool, rpc, 50);
       const reconciliation = await readTreasuryReconciliation(pool);
       const body = JSON.stringify({
         status: reconciliation.reconciled ? "RECONCILED" : "RECONCILIATION_MISMATCH",
         expiry,
+        cycleExpiry,
         receiptReconciliation,
         reconciliation,
       }, (_key, value) => typeof value === "bigint" ? value.toString() : value);
