@@ -536,12 +536,28 @@ $("signin-tab").addEventListener("click", () => setMode("signin"));
 
 function addWallet(info, provider) {
   if (!provider || typeof provider.request !== "function") return;
-  const existing = [...discovered.entries()].find(([, entry]) => entry.provider === provider);
-  if (existing) return;
-  const key = info.uuid || info.rdns || info.name || "injected-" + discovered.size;
-  if (discovered.has(key)) return;
-  discovered.set(key, { info, provider });
+  const rdns = typeof info?.rdns === "string" ? info.rdns.trim().toLowerCase() : "";
+  const existing = [...discovered.entries()].find(([, entry]) =>
+    entry.provider === provider ||
+    (rdns && typeof entry.info?.rdns === "string" && entry.info.rdns.trim().toLowerCase() === rdns)
+  );
+  if (existing) return existing[0];
+  const baseKey = rdns || info.uuid || info.name || "injected-wallet";
+  let key = baseKey;
+  let suffix = 2;
+  while (discovered.has(key)) key = baseKey + "#" + suffix++;
+  discovered.set(key, { info: { ...info, ...(rdns ? { rdns } : {}) }, provider });
   renderWallets();
+  return key;
+}
+function injectedWalletInfo(provider, index) {
+  if (provider?.isMetaMask) return { name: "MetaMask", rdns: "io.metamask" };
+  if (provider?.isRabby) return { name: "Rabby", rdns: "io.rabby" };
+  if (provider?.isTrust || provider?.isTrustWallet) return { name: "Trust Wallet", rdns: "com.trustwallet.app" };
+  if (provider?.isOKXWallet) return { name: "OKX Wallet", rdns: "com.okex.wallet" };
+  if (provider?.isCoinbaseWallet) return { name: "Coinbase Wallet", rdns: "com.coinbase.wallet" };
+  if (provider?.isBraveWallet) return { name: "Brave Wallet", rdns: "com.brave.wallet" };
+  return { name: "EVM wallet " + (index + 1) };
 }
 function renderWallets() {
   walletList.replaceChildren();
@@ -582,22 +598,42 @@ function discoverWallets() {
     if (detail && detail.info && detail.provider) addWallet(detail.info, detail.provider);
   });
   window.dispatchEvent(new Event("eip6963:requestProvider"));
-  if (window.okxwallet) addWallet({ name: "OKX Wallet", rdns: "com.okex.wallet" }, window.okxwallet);
+
+  // EIP-6963 is the preferred multi-wallet discovery standard. Legacy injected
+  // providers remain supported as a fallback; registry de-duplication by RDNS
+  // prevents an EIP-6963 announcement and window.okxwallet from showing twice.
   const injected = window.ethereum;
-  if (injected && Array.isArray(injected.providers)) {
-    injected.providers.forEach((provider, index) => addWallet({ name: provider.isMetaMask ? "MetaMask" : "EVM wallet " + (index + 1), rdns: "injected-" + index }, provider));
-  } else if (injected) {
-    addWallet({ name: injected.isMetaMask ? "MetaMask" : "Browser EVM wallet", rdns: "injected-default" }, injected);
-  }
+  const providers = injected && Array.isArray(injected.providers)
+    ? injected.providers
+    : injected ? [injected] : [];
+  providers.forEach((provider, index) => addWallet(injectedWalletInfo(provider, index), provider));
+  if (window.okxwallet) addWallet({ name: "OKX Wallet", rdns: "com.okex.wallet" }, window.okxwallet);
+
   setTimeout(() => {
     if (!discovered.size) {
       renderWallets();
-      setStatus("No compatible EVM wallet was found. Install or open a supported wallet, then refresh.");
+      setStatus("No compatible EVM wallet was found. Open this page in a browser with an EIP-1193 wallet, then refresh.");
     } else {
-      setStatus(discovered.size + " compatible wallet" + (discovered.size === 1 ? "" : "s") + " found. Choose one to continue.");
+      setStatus(discovered.size + " compatible EVM wallet" + (discovered.size === 1 ? "" : "s") + " found. Choose your wallet to continue.");
     }
   }, 900);
   setTimeout(() => window.__abcWalletDiagnostic && window.__abcWalletDiagnostic("wallet-discovery-complete", discovered.size), 1000);
+}
+const activeWalletListeners = new WeakSet();
+function watchActiveWallet(provider) {
+  if (!provider || typeof provider.on !== "function" || activeWalletListeners.has(provider)) return;
+  activeWalletListeners.add(provider);
+  provider.on("accountsChanged", async (accounts) => {
+    const next = Array.isArray(accounts) && typeof accounts[0] === "string" ? accounts[0] : "";
+    if (next && activeAddress && next.toLowerCase() === activeAddress.toLowerCase()) return;
+    // A changed account is a different Web3 identity. Invalidate the session
+    // rather than letting the old Supabase identity authorize the new account.
+    await supabase.auth.signOut().catch(() => undefined);
+    activeProvider = null;
+    activeWalletInfo = null;
+    activeAddress = "";
+    setStatus("Your wallet account changed. Sign in again with the account you intend to use.", "error");
+  });
 }
 async function walletAddress(provider) {
   const accounts = await provider.request({ method: "eth_accounts" });
@@ -621,6 +657,8 @@ async function authenticate(key) {
     if (error) throw error;
     if (!data.session) throw new Error("Supabase did not return an authenticated session.");
     activeAddress = await walletAddress(entry.provider).catch(() => "");
+    if (!/^0x[0-9a-f]{40}$/i.test(activeAddress)) throw new Error("The selected EVM wallet did not expose an authenticated account.");
+    watchActiveWallet(entry.provider);
     renderAuthenticated(data.user, activeAddress);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Wallet authentication failed.";
