@@ -5,6 +5,7 @@ import type { createSettlementVerifier } from "./settlement-verifier.js";
 import type { QuoteMarketConfiguration, TrustedCycleQuoteProvider, TrustedCycleQuoteEvidence } from "./participant-quote-api.js";
 import { calculateDynamicQuoteTerms } from "../domain/dynamic-quote.js";
 import { WAIT_BANDS, type WaitBandId } from "../domain/wait-bands.js";
+import { encodeAbcPurchaseCalldata } from "./pons-v4-purchase-calldata.js";
 import { MAX_CYCLE_PURCHASE_USDG_ATOMIC } from "../domain/participant-cycle.js";
 
 type CycleVerifier = ReturnType<typeof createSettlementVerifier>;
@@ -31,6 +32,7 @@ export interface ParticipantCycleApiDependencies {
   provider: TrustedCycleQuoteProvider | null;
   configuration: QuoteMarketConfiguration | null;
   quoteEnabled?: boolean;
+  purchaseEnabled?: boolean;
   now?: () => number;
 }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -185,6 +187,56 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
     if (action === "status" || action === "quote") {
       try { await releaseExpiredParticipantCycleQuotes(deps.pool, 100, new Date(now)); }
       catch { return json(503, { error: "CYCLE_RESERVATION_MAINTENANCE_UNAVAILABLE" }); }
+    }
+
+    if (action === "prepare-purchase") {
+      if (deps.purchaseEnabled !== true) return json(503, { error: "PARTICIPANT_PURCHASE_DISABLED" });
+      if (!deps.provider || !deps.configuration) return json(503, { error: "TRUSTED_PONS_QUOTE_PROVIDER_UNAVAILABLE" });
+      if (typeof input.amountUsdGAtomic !== "string" || !/^\\d{1,78}$/.test(input.amountUsdGAtomic)) {
+        return json(400, { error: "VALID_USDG_PURCHASE_AMOUNT_REQUIRED" });
+      }
+      const amount = BigInt(input.amountUsdGAtomic);
+      if (amount <= 0n || amount > MAX_CYCLE_PURCHASE_USDG_ATOMIC) {
+        return json(400, { error: "PURCHASE_AMOUNT_MUST_BE_WITHIN_100_USDG" });
+      }
+      const client = await deps.pool.connect();
+      try {
+        const traderResult = await client.query<{ wallet_address: string }>(
+          "SELECT wallet_address FROM abc_private.traders WHERE auth_user_id=$1 AND status='ACTIVE'",
+          [identity.id],
+        );
+        const trader = traderResult.rows[0];
+        if (!trader) return json(404, { error: "ACTIVE_PARTICIPANT_NOT_FOUND" });
+        const evidence = await deps.provider.readCycleEvidence(
+          deps.configuration, amount, trader.wallet_address,
+        );
+        if (!evidenceIsTrusted(evidence,deps.configuration,amount,evidence.expectedAbcOutputAtomic,now)) {
+          return json(503,{error:"LIVE_PONS_PURCHASE_QUOTE_UNTRUSTED"});
+        }
+        const deadlineSeconds = BigInt(Math.floor(now / 1_000) + 600);
+        const transaction = encodeAbcPurchaseCalldata({
+          amountInUsdGAtomic: amount,
+          minimumAbcOutputAtomic: evidence.minimumAbcOutputAtomic,
+          deadlineSeconds,
+        });
+        return json(200,{
+          transaction,
+          chainId: 4663,
+          amountInUsdGAtomic: amount.toString(),
+          expectedAbcOutputAtomic: evidence.expectedAbcOutputAtomic.toString(),
+          minimumAbcOutputAtomic: evidence.minimumAbcOutputAtomic.toString(),
+          marketSellValueUsdGAtomic: evidence.expectedUsdGReturnAtomic.toString(),
+          priceImpactBps: evidence.priceImpactBps.toString(),
+          quoteEvidenceExpiresAt: new Date(evidence.expiresAtMs).toISOString(),
+          deadlineSeconds: deadlineSeconds.toString(),
+          tokenAddress: deps.configuration.tokenAddress,
+          quoteAssetAddress: deps.configuration.quoteAssetAddress,
+          permit2Address: market.permit2Address,
+          routerAddress: market.universalRouterAddress,
+        });
+      } catch {
+        return json(503,{error:"LIVE_PONS_PURCHASE_QUOTE_UNAVAILABLE"});
+      } finally { client.release(); }
     }
 
     if (action === "purchase") {
