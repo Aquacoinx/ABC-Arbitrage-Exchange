@@ -1223,7 +1223,14 @@ async function submitCycleAction(payload) {
     body: JSON.stringify(payload), cache: "no-store"
   });
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.reason || body.error || "ABC cycle request failed.");
+  if (!response.ok) {
+    let message = body.reason || body.error || "ABC cycle request failed.";
+    if (body.error === "ROLLING_24H_PURCHASE_LIMIT_EXCEEDED" && body.remainingRolling24hUsdGAtomic !== undefined) {
+      message = "Rolling 24-hour USDG purchase limit reached. Remaining capacity: " +
+        usdG(body.remainingRolling24hUsdGAtomic) + " USDG.";
+    }
+    throw new Error(message);
+  }
   return body;
 }
 const ABC_UNIVERSAL_ROUTER = "0x204faca1764b154221e35c0d20abb3c525710498";
