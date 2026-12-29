@@ -119,7 +119,6 @@ function getHandlers() {
     pool,
     verifyAccessToken: createSupabaseAccessTokenVerifier(supabaseUrl, anonKey),
     provider: rpcTransport ? createPonsV4ReadOnlyProvider(rpcTransport) : null,
-    quoteEnabled: process.env.ABC_QUOTE_POLICY_ENABLED === "true",
     configuration: {
       chainId: ABC_PONS_V4_MARKET.chainId,
       protocolVersion: "UNISWAP_V4_PONS_HOOK",
@@ -142,6 +141,7 @@ function getHandlers() {
     verifyAccessToken: createSupabaseAccessTokenVerifier(supabaseUrl, anonKey),
     verifier: rpcTransport ? createSettlementVerifier(rpcTransport) : null,
     provider: rpcTransport ? createPonsV4ReadOnlyProvider(rpcTransport) : null,
+    quoteEnabled: process.env.ABC_QUOTE_POLICY_ENABLED === "true",
     configuration: {
       chainId: ABC_PONS_V4_MARKET.chainId,
       protocolVersion: "UNISWAP_V4_PONS_HOOK",
