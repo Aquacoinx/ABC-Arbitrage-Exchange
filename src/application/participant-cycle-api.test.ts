@@ -128,6 +128,8 @@ test("cycle endpoint requires authentication and a valid action", async () => {
 
 test("cycle quote issuance remains disabled unless explicitly enabled by production policy", async () => {
   const pool = poolWith((sql) => {
+    if (sql.includes("FROM abc_private.treasury_state")) return { rows: [{ singleton: true }] };
+    if (sql.includes("WITH expired AS")) return { rows: [] };
     if (sql.includes("FROM abc_private.participant_cycles c")) return {
       rows: [{
         id: cycleId, trader_id: traderId, wallet_address: wallet, status: "PURCHASE_VERIFIED",
