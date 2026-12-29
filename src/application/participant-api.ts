@@ -1,5 +1,6 @@
 import type { SqlClient, SqlPool } from "./quote-issuer.js";
 import { estimateParticipantWait, type QueueStatus } from "../domain/queue.js";
+import { startNextQueueEntry, advanceQueueEntryToAnalysis } from "./queue-service.js";
 
 export interface SupabaseIdentity { id: string; }
 export type AccessTokenVerifier = (token: string) => Promise<SupabaseIdentity | null>;
@@ -86,6 +87,23 @@ export function createParticipantStatusHandler(pool: SqlPool, verifyAccessToken:
     if (!identity) return json(401, { error: "INVALID_SESSION" });
     const client = await pool.connect();
     try {
+      // The status poll is also the queue's lightweight scheduler. Queue-service
+      // transitions are row-locked and idempotent, so concurrent participant
+      // refreshes cannot start the same entry twice. This keeps queue progress
+      // alive on plans where frequent scheduled jobs are unavailable.
+      await startNextQueueEntry(pool);
+      const currentQueue = await client.query<{ id: string; status: QueueStatus }>(
+        "SELECT q.id::text AS id,q.status FROM abc_private.traders t " +
+        "JOIN abc_private.queue_entries q ON q.trader_id=t.id " +
+        "WHERE t.auth_user_id=$1 AND t.status='ACTIVE' " +
+        "AND q.status IN ('QUEUED','WAITING','ANALYSIS','QUOTED') " +
+        "ORDER BY q.enqueued_at DESC,q.id DESC LIMIT 1",
+        [identity.id],
+      );
+      const current = currentQueue.rows[0];
+      if (current?.status === "WAITING") {
+        await advanceQueueEntryToAnalysis(pool, current.id);
+      }
       const result = await client.query<ParticipantQueueRow>(
         "SELECT q.id::text AS queue_entry_id, q.status AS queue_status, " +
         "(SELECT count(*)::integer + 1 FROM abc_private.queue_entries ahead " +
