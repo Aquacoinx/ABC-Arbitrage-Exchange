@@ -93,7 +93,7 @@ function asReceipt(value: unknown, txHash: string): TxReceipt {
 interface RpcTransaction {
   hash: string;
   from: string;
-  to: string | null;
+  to: string;
   input: string;
   value: string;
   gasPrice?: string;
@@ -102,7 +102,7 @@ function asTransaction(value: unknown, txHash: string): RpcTransaction {
   if (!value || typeof value !== "object") throw new Error("Treasury payout transaction is unavailable");
   const tx = value as RpcTransaction;
   if (tx.hash?.toLowerCase() !== txHash.toLowerCase() ||
-      !tx.from || !tx.to || !/^0x[0-9a-f]*$/i.test(tx.input ?? "") ||
+      typeof tx.from !== "string" || !tx.from || typeof tx.to !== "string" || !tx.to || !/^0x[0-9a-f]*$/i.test(tx.input ?? "") ||
       typeof tx.value !== "string") {
     throw new Error("Treasury payout transaction fields are incomplete");
   }
