@@ -239,7 +239,12 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
           [cycle.id, trader.rows[0].id],
         );
         const current = lockedCycle.rows[0];
-        if (!current || (current.status !== "PURCHASE_VERIFIED" && current.status !== "HOLD_ELIGIBLE")) {
+        if (!current || (
+          current.status !== "PURCHASE_VERIFIED" &&
+          current.status !== "HOLD_ELIGIBLE" &&
+          !(current.status === "RETURN_QUOTED" && current.return_quote_expires_at &&
+            new Date(current.return_quote_expires_at).getTime() <= now)
+        )) {
           throw new Error("CYCLE_STATE_CHANGED");
         }
         const clock = await client.query<{ now_at: Date }>("SELECT clock_timestamp() AS now_at");
