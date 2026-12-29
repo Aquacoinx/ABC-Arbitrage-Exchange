@@ -803,6 +803,7 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
     }
 
     if (action === "return") {
+      if (deps.returnEnabled !== true) return json(503,{error:"PARTICIPANT_RETURN_DISABLED"});
       if (typeof input.returnTxHash !== "string" || !TX.test(input.returnTxHash)) {
         return json(400,{error:"VALID_ABC_RETURN_TRANSACTION_HASH_REQUIRED"});
       }
