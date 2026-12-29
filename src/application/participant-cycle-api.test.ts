@@ -401,3 +401,32 @@ test("direct purchase preparation remains disabled by default", async () => {
   assert.equal(response.status, 503);
   assert.equal(body.error, "PARTICIPANT_PURCHASE_DISABLED");
 });
+
+
+test("purchase registration enforces the rolling 24-hour wallet cap before recording a new cycle", async () => {
+  let inserted = false;
+  const pool = poolWith((sql) => {
+    if (sql.includes("FROM abc_private.traders")) return { rows: [{ id: traderId, wallet_address: wallet }] };
+    if (sql.includes("FROM abc_private.participant_cycles WHERE purchase_tx_hash")) return { rows: [] };
+    if (sql.includes("COALESCE(sum(purchase_cost_usdg_atomic)")) return { rows: [{ used: "90000000" }] };
+    if (sql.includes("INSERT INTO abc_private.participant_cycles")) { inserted = true; return { rows: [{ id: cycleId }] }; }
+    return { rows: [] };
+  });
+  const handler = createParticipantCycleHandler({
+    pool, verifyAccessToken: async () => ({ id: traderId }),
+    verifier: verifier({ verifyParticipantPurchase: async () => ({
+      purchaseTxHash: purchaseHash, purchaseSwapLogIndex: 1, purchaseAbcLogIndex: 3,
+      purchaseUsdGLogIndices: [4], purchaseCostUsdGAtomic: 20_000_000n,
+      abcAcquiredAtomic: 10n ** 18n, purchaseGasCostWei: 1n,
+      purchaseExecutionCostUsdGAtomic: 10_000n, purchaseBlockNumber: 100n,
+      purchaseBlockTimestamp: Math.floor(Date.now() / 1000),
+    }) }),
+    provider: null, configuration: null,
+  });
+  const response = await handler(makeRequest({ action: "purchase", purchaseTxHash: purchaseHash }));
+  const body = await response.json() as Record<string, unknown>;
+  assert.equal(response.status, 409);
+  assert.equal(body.error, "ROLLING_24H_PURCHASE_LIMIT_EXCEEDED");
+  assert.equal(body.remainingRolling24hUsdGAtomic, "10000000");
+  assert.equal(inserted, false);
+});
