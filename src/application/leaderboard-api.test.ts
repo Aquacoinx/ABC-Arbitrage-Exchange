@@ -28,7 +28,8 @@ test("leaderboard is public read-only and counts only finalized verified records
   assert.equal(body.categories.highestCycle[0]?.participant, "ABC Member • A1B2");
   assert.equal(queries.length, 4);
   assert.ok(queries.every((sql) => sql.includes("s.finalized=true")));
-  assert.ok(queries.every((sql) => !sql.includes("wallet_address,") && !sql.includes("t.wallet_address AS")));
+  assert.ok(queries.every((sql) => sql.includes("upper(right(t.wallet_address,4))")));
+  assert.ok(queries.every((sql) => !/SELECT\s+t\.wallet_address\s*(,|FROM)/i.test(sql)));
 });
 
 test("leaderboard rejects writes", async () => {

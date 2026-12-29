@@ -51,6 +51,30 @@
 .leaderboard-foot{margin-top:13px;color:#8294a9;font-size:10px}
 @media(max-width:700px){.leaderboard-grid{grid-template-columns:1fr}}
 
+
+.leaderboard-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
+.leaderboard-card{min-width:0;padding:20px;border:1px solid var(--line);border-radius:18px;background:linear-gradient(145deg,#14243aee,#0e1726f7)}
+.leaderboard-card-head{display:flex;align-items:center;gap:11px;margin-bottom:14px}
+.leaderboard-card-head>span{display:grid;place-items:center;width:30px;height:30px;border-radius:10px;background:#183b37;color:var(--mint);font:800 11px Manrope}
+.leaderboard-card-head h3{font:700 14px Manrope;margin:0}
+.leaderboard-row{display:grid;grid-template-columns:27px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid #ffffff10;font-size:11px}
+.leaderboard-rank{color:#8296ab;font:700 11px ui-monospace,monospace}
+.leaderboard-name{color:#dce8f3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.leaderboard-metric{color:var(--mint);font:700 11px ui-monospace,monospace;white-space:nowrap}
+.leaderboard-empty,.leaderboard-loading{color:var(--muted);font-size:11px;padding:13px 0}
+.leaderboard-foot{margin-top:13px;color:#8294a9;font-size:10px}
+.quote-rate-guide{margin:15px 0;padding:16px;border:1px solid #31534e;border-radius:14px;background:linear-gradient(145deg,#102820,#102033)}
+.quote-rate-heading{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:12px}
+.quote-rate-heading strong{font:700 12px Manrope;color:#dff8ef}
+.quote-rate-heading span{font-size:9px;color:#92adab;text-transform:uppercase;letter-spacing:1px}
+.quote-rate-steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}
+.quote-rate-steps>div{padding:9px 5px;text-align:center;border:1px solid #ffffff16;border-radius:9px;background:#ffffff08}
+.quote-rate-steps b{display:block;color:#a6b9c8;font-size:9px}
+.quote-rate-steps strong{display:block;margin-top:3px;color:var(--mint);font:800 14px Manrope}
+.quote-rate-guide p{margin:11px 0 0;color:#9aafa9;font-size:10px;line-height:1.65}
+@media(max-width:700px){.leaderboard-grid{grid-template-columns:1fr}}
+@media(max-width:620px){.quote-rate-steps{grid-template-columns:repeat(3,minmax(0,1fr))}.quote-rate-heading{align-items:flex-start;flex-direction:column}}
+
 </style>
 </head>
 <body>
@@ -108,6 +132,17 @@
  <p class="privacy">A fee-escrow balance is not spendable treasury cash; only finalized USDG received and reconciled by the central treasury can fund an offer. When an offer is made, any payout requires manual central-treasury verification and settlement. The portal does not automatically sign transactions or execute swaps. Participant terms and the privacy notice are programme information, not a legal opinion; the operator remains responsible for applicable local requirements.</p>
 </section>
 
+
+<section class="wrap section" id="leaderboard">
+ <div class="section-title"><div><div class="eyebrow">Verified programme activity</div><h2>ABC leaderboard.</h2></div><p>Compete on completed cycles, realized profit and referrals. Only finalized settlements and verified referral rewards count.</p></div>
+ <div class="leaderboard-grid" id="leaderboard-grid" aria-live="polite">
+  <article class="leaderboard-card"><div class="leaderboard-card-head"><span>01</span><h3>Largest completed cycle</h3></div><div class="leaderboard-loading">Loading verified rankings…</div></article>
+  <article class="leaderboard-card"><div class="leaderboard-card-head"><span>02</span><h3>Highest realized profit</h3></div><div class="leaderboard-loading">Loading verified rankings…</div></article>
+  <article class="leaderboard-card"><div class="leaderboard-card-head"><span>03</span><h3>Most eligible referrals</h3></div><div class="leaderboard-loading">Loading verified rankings…</div></article>
+  <article class="leaderboard-card"><div class="leaderboard-card-head"><span>04</span><h3>Highest referral earnings</h3></div><div class="leaderboard-loading">Loading verified rankings…</div></article>
+ </div>
+ <div class="leaderboard-foot" id="leaderboard-updated">Rankings update as verified records are finalized. Wallet addresses are never displayed in full.</div>
+</section>
 
 <section class="wrap section" id="leaderboard">
  <div class="section-title"><div><div class="eyebrow">Verified programme activity</div><h2>ABC leaderboard.</h2></div><p>Compete on completed cycles, realized profit and referrals. Only finalized settlements and verified referral rewards count.</p></div>
@@ -182,7 +217,13 @@
     <div class="quote-note" id="quote-expiry"></div>
     <div id="settlement-buy-form" hidden>
      <p class="quote-note">After buying ABC on the Pons open market, transfer exactly the quoted ABC amount to the central wallet. Submit both finalized transaction hashes here. This page will only verify receipts; it will not trade or transfer.</p>
-     <div class="quote-form-row">
+ 
+    <div class="quote-rate-guide">
+     <div class="quote-rate-heading"><strong>Wait longer. Qualify for a higher quoted return.</strong><span>Illustrative rate schedule</span></div>
+     <div class="quote-rate-steps"><div><b>1 hour</b><strong>2.00%</strong></div><div><b>6 hours</b><strong>2.65%</strong></div><div><b>12 hours</b><strong>3.43%</strong></div><div><b>18 hours</b><strong>4.22%</strong></div><div><b>24 hours</b><strong>5.00%</strong></div></div>
+     <p>The final quote will show your selected wait, queue-adjusted estimate, exact return rate, additional USDG, and total USDG payout. Queue demand can affect the available wait. An offer is issued only when verified, uncommitted Treasury funds can cover it; no balance or future fee income is assumed.</p>
+    </div>
+    <div class="quote-form-row">
       <div class="field"><label for="participant-buy-tx">Pons ABC purchase transaction hash</label><input id="participant-buy-tx" type="text" maxlength="66" placeholder="0x…" autocomplete="off"></div>
       <div class="field"><label for="participant-transfer-tx">ABC transfer to treasury transaction hash</label><input id="participant-transfer-tx" type="text" maxlength="66" placeholder="0x…" autocomplete="off"></div>
       <button class="btn btn-main" id="verify-participant-legs" type="button">Verify participant legs →</button>
@@ -300,6 +341,48 @@
     }
   }, 9000);
 })();
+
+async function loadPublicLeaderboard() {
+  const grid = $("leaderboard-grid");
+  if (!grid) return;
+  const definitions = [
+    { key: "highestCycle", title: "Largest completed cycle", money: true },
+    { key: "highestRealizedProfit", title: "Highest realized profit", money: true },
+    { key: "mostEligibleReferrals", title: "Most eligible referrals", money: false },
+    { key: "highestReferralEarnings", title: "Highest referral earnings", money: true }
+  ];
+  const formatAtomic = (value) => {
+    try {
+      const amount = BigInt(value);
+      const whole = amount / 1000000n;
+      const fraction = (amount % 1000000n).toString().padStart(6, "0").replace(/0+$/, "");
+      return "$" + whole.toLocaleString("en-US") + (fraction ? "." + fraction : "") + " USDG";
+    } catch { return "—"; }
+  };
+  try {
+    const response = await fetch("/api/leaderboard", { headers: { accept: "application/json" }, cache: "no-store" });
+    if (!response.ok) throw new Error("Leaderboard unavailable");
+    const body = await response.json();
+    grid.innerHTML = definitions.map((definition, index) => {
+      const rows = body.categories?.[definition.key] || [];
+      const entries = rows.length ? rows.map((row) =>
+        '<div class="leaderboard-row"><span class="leaderboard-rank">#' + Number(row.rank) +
+        '</span><span class="leaderboard-name">' + String(row.participant).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])) +
+        '</span><strong class="leaderboard-metric">' + (definition.money ? formatAtomic(row.metric) : Number(row.metric).toLocaleString("en-US")) +
+        '</strong></div>').join("") : '<div class="leaderboard-empty">No verified entries yet. Be among the first.</div>';
+      return '<article class="leaderboard-card"><div class="leaderboard-card-head"><span>0' + (index + 1) +
+        '</span><h3>' + definition.title + '</h3></div>' + entries + '</article>';
+    }).join("");
+    const updated = $("leaderboard-updated");
+    if (updated) updated.textContent = "Updated " + new Date(body.updatedAt).toLocaleString() +
+      " · Only finalized settlements and verified referral rewards count · Wallet addresses are masked.";
+  } catch {
+    grid.querySelectorAll(".leaderboard-loading").forEach(node => { node.textContent = "Rankings will appear when verified activity is available."; });
+  }
+}
+loadPublicLeaderboard();
+setInterval(loadPublicLeaderboard, 60000);
+
 
 async function loadPublicLeaderboard() {
   const grid = $("leaderboard-grid");
