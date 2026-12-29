@@ -26,6 +26,7 @@ export interface ParticipantCycleApiDependencies {
   verifier: CycleVerifier | null;
   provider: TrustedCycleQuoteProvider | null;
   configuration: QuoteMarketConfiguration | null;
+  quoteEnabled?: boolean;
   now?: () => number;
 }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -201,6 +202,7 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
     }
 
     if (action === "quote") {
+      if (deps.quoteEnabled !== true) return json(503, { error: "CYCLE_QUOTE_ISSUANCE_DISABLED" });
       if (cycle.status !== "PURCHASE_VERIFIED" && cycle.status !== "HOLD_ELIGIBLE" && !(cycle.status === "RETURN_QUOTED" && cycle.return_quote_expires_at && new Date(cycle.return_quote_expires_at).getTime() <= now)) {
         return json(409, { error: "CYCLE_NOT_READY_FOR_RETURN_QUOTE" });
       }
