@@ -260,6 +260,7 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
         return json(400, { error: "VALID_PURCHASE_TRANSACTION_HASH_REQUIRED" });
       }
       const client = await deps.pool.connect();
+      let open = false;
       try {
         const traderResult = await client.query<{ id: string; wallet_address: string }>(
           "SELECT id,wallet_address FROM abc_private.traders WHERE auth_user_id=$1 AND status='ACTIVE'",
@@ -272,6 +273,60 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
           purchaseTxHash: input.purchaseTxHash,
           maximumPurchaseCostUsdGAtomic: MAX_CYCLE_PURCHASE_USDG_ATOMIC,
         });
+
+        await client.query("BEGIN ISOLATION LEVEL READ COMMITTED"); open = true;
+        const lockedTrader = await client.query<{ id: string; wallet_address: string }>(
+          `SELECT id,wallet_address FROM abc_private.traders
+            WHERE id=$1 AND auth_user_id=$2 AND status='ACTIVE' FOR UPDATE`,
+          [trader.id,identity.id],
+        );
+        if (!lockedTrader.rows[0] || lockedTrader.rows[0].wallet_address.toLowerCase() !== trader.wallet_address.toLowerCase()) {
+          await client.query("ROLLBACK"); open = false;
+          return json(404,{error:"ACTIVE_PARTICIPANT_NOT_FOUND"});
+        }
+
+        const existing = await client.query<{
+          id: string; trader_id: string; status: string; hold_eligible_at: Date;
+          purchase_cost_usdg_atomic: string; abc_acquired_atomic: string;
+        }>(
+          `SELECT id,trader_id,status,hold_eligible_at,
+                  purchase_cost_usdg_atomic::text,abc_acquired_atomic::text
+             FROM abc_private.participant_cycles WHERE purchase_tx_hash=$1`,
+          [verified.purchaseTxHash],
+        );
+        if (existing.rows[0]) {
+          const row = existing.rows[0];
+          if (row.trader_id !== trader.id) {
+            await client.query("ROLLBACK"); open = false;
+            return json(409,{error:"PURCHASE_TRANSACTION_ALREADY_CLAIMED"});
+          }
+          await client.query("COMMIT"); open = false;
+          return json(200,{
+            cycleId:row.id,status:row.status,
+            purchaseCostUsdGAtomic:row.purchase_cost_usdg_atomic,
+            abcAcquiredAtomic:row.abc_acquired_atomic,
+            holdEligibleAt:new Date(row.hold_eligible_at).toISOString(),
+            minimumHoldMs:3_600_000,
+          });
+        }
+
+        const usage = await client.query<{ used: string }>(
+          `SELECT COALESCE(sum(purchase_cost_usdg_atomic),0)::text AS used
+             FROM abc_private.participant_cycles
+            WHERE trader_id=$1 AND purchase_block_timestamp > clock_timestamp() - interval '24 hours'`,
+          [trader.id],
+        );
+        const used = BigInt(usage.rows[0]?.used ?? "0");
+        const remaining = MAX_ROLLING_24H_PURCHASE_USDG_ATOMIC > used
+          ? MAX_ROLLING_24H_PURCHASE_USDG_ATOMIC - used : 0n;
+        if (verified.purchaseCostUsdGAtomic > remaining) {
+          await client.query("ROLLBACK"); open = false;
+          return json(409,{
+            error:"ROLLING_24H_PURCHASE_LIMIT_EXCEEDED",
+            remainingRolling24hUsdGAtomic:remaining.toString(),
+          });
+        }
+
         const inserted = await client.query<{ id: string }>(
           `INSERT INTO abc_private.participant_cycles (
              trader_id,wallet_address,status,purchase_tx_hash,purchase_block_number,purchase_block_timestamp,
@@ -282,34 +337,39 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
                      $5::timestamptz + interval '1 hour')
            ON CONFLICT (purchase_tx_hash) DO NOTHING RETURNING id`,
           [
-            trader.id, trader.wallet_address.toLowerCase(), verified.purchaseTxHash,
-            verified.purchaseBlockNumber.toString(), new Date(verified.purchaseBlockTimestamp * 1000),
-            verified.purchaseSwapLogIndex, verified.purchaseAbcLogIndex, verified.purchaseUsdGLogIndices,
-            verified.purchaseCostUsdGAtomic.toString(), verified.abcAcquiredAtomic.toString(),
-            verified.purchaseGasCostWei.toString(), verified.purchaseExecutionCostUsdGAtomic.toString(),
+            trader.id,trader.wallet_address.toLowerCase(),verified.purchaseTxHash,
+            verified.purchaseBlockNumber.toString(),new Date(verified.purchaseBlockTimestamp*1000),
+            verified.purchaseSwapLogIndex,verified.purchaseAbcLogIndex,verified.purchaseUsdGLogIndices,
+            verified.purchaseCostUsdGAtomic.toString(),verified.abcAcquiredAtomic.toString(),
+            verified.purchaseGasCostWei.toString(),verified.purchaseExecutionCostUsdGAtomic.toString(),
           ],
         );
         let cycleId = inserted.rows[0]?.id;
         if (!cycleId) {
-          const existing = await client.query<{ id: string; trader_id: string }>(
+          const conflict = await client.query<{ id: string; trader_id: string }>(
             "SELECT id,trader_id FROM abc_private.participant_cycles WHERE purchase_tx_hash=$1",
             [verified.purchaseTxHash],
           );
-          if (existing.rows[0]?.trader_id !== trader.id) return json(409, { error: "PURCHASE_TRANSACTION_ALREADY_CLAIMED" });
-          cycleId = existing.rows[0]?.id;
+          if (conflict.rows[0]?.trader_id !== trader.id) {
+            await client.query("ROLLBACK"); open = false;
+            return json(409,{error:"PURCHASE_TRANSACTION_ALREADY_CLAIMED"});
+          }
+          cycleId = conflict.rows[0]?.id;
         }
-        if (!cycleId) return json(503, { error: "CYCLE_RECORD_FAILED" });
-        const eligibleAt = new Date(verified.purchaseBlockTimestamp * 1000 + 3_600_000);
-        return json(200, {
-          cycleId, status: "PURCHASE_VERIFIED",
-          purchaseCostUsdGAtomic: verified.purchaseCostUsdGAtomic.toString(),
-          abcAcquiredAtomic: verified.abcAcquiredAtomic.toString(),
-          holdEligibleAt: eligibleAt.toISOString(),
-          minimumHoldMs: 3_600_000,
+        if (!cycleId) throw new Error("CYCLE_RECORD_FAILED");
+        await client.query("COMMIT"); open = false;
+        const eligibleAt = new Date(verified.purchaseBlockTimestamp*1000+3_600_000);
+        return json(200,{
+          cycleId,status:"PURCHASE_VERIFIED",
+          purchaseCostUsdGAtomic:verified.purchaseCostUsdGAtomic.toString(),
+          abcAcquiredAtomic:verified.abcAcquiredAtomic.toString(),
+          holdEligibleAt:eligibleAt.toISOString(),minimumHoldMs:3_600_000,
+          remainingRolling24hUsdGAtomic:(remaining-verified.purchaseCostUsdGAtomic).toString(),
         });
       } catch (error) {
+        if(open){try{await client.query("ROLLBACK");}catch{/* preserve original */}}
         const message = error instanceof Error ? error.message : "";
-        if (/finalized|Pons|USDG|ABC|per-cycle limit|wrong chain/i.test(message)) return json(409, { error: "PURCHASE_VERIFICATION_FAILED", reason: message });
+        if (/finalized|Pons|USDG|ABC|per-cycle limit|wrong chain|rolling_24h/i.test(message)) return json(409, { error: "PURCHASE_VERIFICATION_FAILED", reason: message });
         return json(503, { error: "PURCHASE_VERIFICATION_UNAVAILABLE" });
       } finally { client.release(); }
     }
