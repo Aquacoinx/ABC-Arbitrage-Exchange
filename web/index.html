@@ -206,7 +206,37 @@
      <div class="quote-rate-steps"><div><b>1 hour</b><strong>2.00%</strong></div><div><b>6 hours</b><strong>2.65%</strong></div><div><b>12 hours</b><strong>3.43%</strong></div><div><b>18 hours</b><strong>4.22%</strong></div><div><b>24 hours</b><strong>5.00%</strong></div></div>
      <p>The final quote will show your selected wait, queue-adjusted estimate, exact return rate, additional USDG, and total USDG payout. Queue demand can affect the available wait. An offer is issued only when verified, uncommitted Treasury funds can cover it; no balance or future fee income is assumed.</p>
     </div>
-    <div class="quote-form-row">
+    <div class="cycle-flow" id="cycle-flow">
+     <h4>Step 1 · Verify your PonsFamily ABC purchase</h4>
+     <p>Buy ABC through the PonsFamily market using your connected wallet, then submit the finalized transaction hash. Each cycle is limited to 100 USDG.</p>
+     <div class="quote-form-row">
+      <div class="field"><label for="cycle-purchase-tx">PonsFamily ABC purchase transaction hash</label><input id="cycle-purchase-tx" type="text" maxlength="66" placeholder="0x…" autocomplete="off"></div>
+      <button class="btn btn-main" id="verify-cycle-purchase" type="button">Verify purchase →</button>
+     </div>
+     <div class="quote-note" id="cycle-hold-status">The one-hour hold begins only after the purchase is finalized and verified.</div>
+     <h4>Step 2 · Select your payout window after the hold</h4>
+     <div class="quote-form-row">
+      <div class="field"><label for="cycle-wait-band">Estimated payout window</label>
+       <select id="cycle-wait-band">
+        <option value="1_6_HOURS">1–6 hours · 2.00%–2.65%</option>
+        <option value="6_12_HOURS">6–12 hours · 2.65%–3.43%</option>
+        <option value="12_18_HOURS">12–18 hours · 3.43%–4.22%</option>
+        <option value="18_24_HOURS">18–24 hours · 4.22%–5.00%</option>
+       </select>
+      </div>
+      <button class="btn btn-main" id="cycle-request-quote" type="button" disabled>Check return offer →</button>
+     </div>
+     <div class="quote-note" id="cycle-quote-status">The return offer is conditional on live pool evidence, queue demand and verified uncommitted Treasury reserve.</div>
+     <div id="cycle-return-form" hidden>
+      <h4>Step 3 · Return ABC to the project</h4>
+      <p>After the one-hour hold and a valid reserved offer, transfer exactly the verified ABC amount to the project treasury. Your 1–24 hour payout wait starts only after this return is finalized.</p>
+      <div class="quote-form-row">
+       <div class="field"><label for="cycle-return-tx">ABC return transaction hash</label><input id="cycle-return-tx" type="text" maxlength="66" placeholder="0x…" autocomplete="off"></div>
+       <button class="btn btn-main" id="verify-cycle-return" type="button">Verify ABC return →</button>
+      </div>
+     </div>
+    </div>
+    <div class="quote-form-row" hidden>
     <div class="field"><label for="quote-amount">Market purchase amount (USDG)</label><input id="quote-amount" type="number" min="0.000001" step="0.000001" value="10" inputmode="decimal"></div>
     <button class="btn btn-main" id="request-quote" type="button" disabled>Request quote →</button>
    </div>
