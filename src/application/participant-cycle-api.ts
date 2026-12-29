@@ -421,6 +421,89 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
       } finally {client.release();}
     }
 
+    if (action === "cancel") {
+      if (cycle.status === "CANCEL_PENDING") {
+        return json(200, {
+          cycleId: cycle.id, status: "CANCEL_PENDING",
+          principalOnlyPayoutUsdGAtomic: cycle.purchase_cost_usdg_atomic,
+          message: "Cancellation is already recorded. Only principal is reserved for payout.",
+        });
+      }
+      if (cycle.status !== "PAYOUT_QUEUED") return json(409, { error: "CYCLE_NOT_ELIGIBLE_FOR_CANCELLATION" });
+      const client = await deps.pool.connect();
+      let open = false;
+      try {
+        await client.query("BEGIN ISOLATION LEVEL READ COMMITTED"); open = true;
+        const trader = await client.query<{ id: string }>(
+          "SELECT id FROM abc_private.traders WHERE auth_user_id=$1 AND wallet_address=$2 AND status='ACTIVE' FOR UPDATE",
+          [identity.id, cycle.wallet_address],
+        );
+        if (!trader.rows[0]) throw new Error("PARTICIPANT_NOT_ACTIVE");
+        const treasury = await client.query("SELECT singleton FROM abc_private.treasury_state WHERE singleton=true FOR UPDATE");
+        if (!treasury.rows[0]) throw new Error("TREASURY_STATE_UNAVAILABLE");
+        const locked = await client.query<CycleRow>(
+          "SELECT * FROM abc_private.participant_cycles WHERE id=$1 AND trader_id=$2 FOR UPDATE",
+          [cycle.id, trader.rows[0].id],
+        );
+        const current = locked.rows[0];
+        if (current?.status === "CANCEL_PENDING") {
+          await client.query("COMMIT"); open = false;
+          return json(200, { cycleId: current.id, status: "CANCEL_PENDING", principalOnlyPayoutUsdGAtomic: current.purchase_cost_usdg_atomic });
+        }
+        if (!current || current.status !== "PAYOUT_QUEUED" ||
+            !current.reserved_usdg_atomic || !current.execution_cost_reserve_usdg_atomic) {
+          throw new Error("CYCLE_NOT_ELIGIBLE_FOR_CANCELLATION");
+        }
+        const principal = BigInt(current.purchase_cost_usdg_atomic);
+        const oldReserve = BigInt(current.reserved_usdg_atomic);
+        const newReserve = principal + BigInt(current.execution_cost_reserve_usdg_atomic);
+        if (newReserve > oldReserve) throw new Error("CANCELLATION_RESERVE_INVARIANT_FAILED");
+        const releasedPremium = oldReserve - newReserve;
+        const clock = await client.query<{ now_at: Date }>("SELECT clock_timestamp() AS now_at");
+        const dbNow = clock.rows[0]?.now_at;
+        if (!(dbNow instanceof Date)) throw new Error("DATABASE_CLOCK_UNAVAILABLE");
+        if (releasedPremium > 0n) {
+          const updated = await client.query(
+            `UPDATE abc_private.treasury_state
+                SET buyback_available_usdg=buyback_available_usdg+$1,
+                    buyback_committed_usdg=buyback_committed_usdg-$1,
+                    updated_at=clock_timestamp()
+              WHERE singleton=true AND buyback_committed_usdg >= $1 RETURNING singleton`,
+            [releasedPremium.toString()],
+          );
+          if (updated.rowCount !== 1) throw new Error("CANCELLATION_PREMIUM_RELEASE_FAILED");
+          const journalId = randomUUID();
+          await client.query(
+            `INSERT INTO abc_private.treasury_ledger(journal_id,account,delta_usdg_atomic,event_type,reference_id,idempotency_key)
+             VALUES ($1,'BUYBACK_AVAILABLE',$2,'RESERVATION_RELEASE',$3,$4),
+                    ($1,'BUYBACK_COMMITTED',$5,'RESERVATION_RELEASE',$3,$6)`,
+            [journalId,releasedPremium.toString(),current.id,`cycle-cancel:${current.id}:${journalId}:available`,
+             (-releasedPremium).toString(),`cycle-cancel:${current.id}:${journalId}:committed`],
+          );
+        }
+        const updatedCycle = await client.query(
+          `UPDATE abc_private.participant_cycles
+              SET status='CANCEL_PENDING',additional_return_usdg_atomic=0,
+                  total_payout_usdg_atomic=$2,reserved_usdg_atomic=$3,
+                  cancel_requested_at=$4,updated_at=clock_timestamp()
+            WHERE id=$1 AND status='PAYOUT_QUEUED' RETURNING id`,
+          [current.id,principal.toString(),newReserve.toString(),dbNow],
+        );
+        if (updatedCycle.rowCount !== 1) throw new Error("CYCLE_CANCELLATION_STATE_CHANGED");
+        await client.query("COMMIT"); open = false;
+        return json(200,{
+          cycleId:current.id,status:"CANCEL_PENDING",
+          principalOnlyPayoutUsdGAtomic:principal.toString(),
+          message:"Cancellation recorded. The additional return has been released; only principal remains reserved for payout.",
+        });
+      } catch(error) {
+        if(open){try{await client.query("ROLLBACK");}catch{/* keep original */}}
+        const reason=error instanceof Error?error.message:"";
+        if(/NOT_ELIGIBLE|STATE_CHANGED|INVARIANT/.test(reason)) return json(409,{error:reason});
+        return json(503,{error:"CYCLE_CANCELLATION_UNAVAILABLE"});
+      } finally {client.release();}
+    }
+
     if (action === "return") {
       if (typeof input.returnTxHash !== "string" || !TX.test(input.returnTxHash)) {
         return json(400,{error:"VALID_ABC_RETURN_TRANSACTION_HASH_REQUIRED"});
