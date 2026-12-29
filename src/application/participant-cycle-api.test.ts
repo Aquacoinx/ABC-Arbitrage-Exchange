@@ -487,3 +487,26 @@ test("direct ABC return remains disabled by default", async () => {
   assert.equal(response.status, 503);
   assert.equal(body.error, "PARTICIPANT_RETURN_DISABLED");
 });
+
+
+test("direct purchase preflight blocks overlapping wallet hold cycles", async () => {
+  let providerCalled = false;
+  const pool = poolWith((sql) => {
+    if (sql.includes("FROM abc_private.traders")) return { rows: [{ id: traderId, wallet_address: wallet }] };
+    if (sql.includes("status IN ('PURCHASE_VERIFIED','HOLD_ELIGIBLE','RETURN_QUOTED')")) {
+      return { rows: [{ id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", status: "HOLD_ELIGIBLE" }] };
+    }
+    return { rows: [] };
+  });
+  const handler = createParticipantCycleHandler({
+    pool, verifyAccessToken: async () => ({ id: traderId }), verifier: verifier(),
+    provider: { readCycleEvidence: async () => { providerCalled = true; throw new Error("must not quote"); } },
+    configuration: marketConfig, purchaseEnabled: true, quoteEnabled: true,
+  });
+  const response = await handler(makeRequest({ action: "prepare-purchase", amountUsdGAtomic: "10000000" }));
+  const body = await response.json() as Record<string, unknown>;
+  assert.equal(response.status, 409);
+  assert.equal(body.error, "ACTIVE_CYCLE_HOLD_MUST_RETURN_FIRST");
+  assert.equal(body.activeCycleStatus, "HOLD_ELIGIBLE");
+  assert.equal(providerCalled, false);
+});
