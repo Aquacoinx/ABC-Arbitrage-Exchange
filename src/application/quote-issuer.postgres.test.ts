@@ -455,14 +455,24 @@ test("read-only treasury audit reconciles verified fee receipts, ledger and bala
   assert.equal(valid.checks.availableMatchesLedger, true);
   assert.equal(valid.referralWithdrawalLedgerMismatches, 0);
 
-  const maintenance = createTreasuryMaintenanceHandler(pool, "audit-cron-secret", async () => null);
+  const maintenanceRpc = async (method: string) => {
+    if (method === "eth_chainId") return "0x1237";
+    if (method === "eth_call") return "0x" + (270000000n).toString(16).padStart(64, "0");
+    return null;
+  };
+  const maintenance = createTreasuryMaintenanceHandler(pool, "audit-cron-secret", maintenanceRpc);
   const unauthorized = await maintenance(new Request("https://abc.test/api/cron/treasury-maintenance"));
   assert.equal(unauthorized.status, 401);
   const authorized = await maintenance(new Request("https://abc.test/api/cron/treasury-maintenance", {
     headers: { authorization: "Bearer audit-cron-secret" },
   }));
   assert.equal(authorized.status, 200);
-  assert.equal((await authorized.json() as { status: string }).status, "RECONCILED");
+  const maintenanceBody = await authorized.json() as {
+    status: string;
+    reconciliation: { checks: { onchainBalanceCoversAccountedTreasury: boolean } };
+  };
+  assert.equal(maintenanceBody.status, "RECONCILED");
+  assert.equal(maintenanceBody.reconciliation.checks.onchainBalanceCoversAccountedTreasury, true);
 
   await pool.query(
     "UPDATE abc_private.treasury_state SET buyback_available_usdg = buyback_available_usdg + 1 WHERE singleton = true",
