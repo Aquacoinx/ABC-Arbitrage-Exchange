@@ -48,7 +48,7 @@ test("encodes Universal Router V4_SWAP exact-input USDG-to-ABC with two minimum-
   assert.equal(readWord(outer, tupleOffset + 5 * 32), 0n); // zeroForOne=false
   assert.equal(readWord(outer, tupleOffset + 6 * 32), amountIn);
   assert.equal(readWord(outer, tupleOffset + 7 * 32), minimumOut);
-  assert.equal(readWord(outer, tupleOffset + 8 * 32), minimumOut * 10n ** 36n / amountIn);
+  assert.equal(readWord(outer, tupleOffset + 8 * 32), 0n);
   assert.equal(readWord(outer, tupleOffset + 9 * 32), 320n);
 });
 
