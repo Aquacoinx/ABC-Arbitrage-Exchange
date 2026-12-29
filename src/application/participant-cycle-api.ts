@@ -21,6 +21,7 @@ interface CycleRow {
   return_quote_expires_at: Date | null; return_tx_hash: string | null;
   market_sell_value_usdg_atomic?: string | null;
   payout_queue_entered_at?: Date | null; estimated_payout_at?: Date | null;
+  payout_queue_position?: number | null;
   return_block_number: string | null; return_block_timestamp: Date | null;
 }
 export interface ParticipantCycleApiDependencies {
@@ -182,7 +183,13 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
                 c.abc_acquired_atomic::text,c.purchase_gas_cost_wei::text,
                 c.purchase_execution_cost_usdg_atomic::text,
                 c.estimated_settlement_wait_ms::text,c.return_block_number::text,
-                c.quote_evidence->>'expectedUsdGReturnAtomic' AS market_sell_value_usdg_atomic
+                c.quote_evidence->>'expectedUsdGReturnAtomic' AS market_sell_value_usdg_atomic,
+                (SELECT count(*)::int + 1 FROM abc_private.participant_cycles p
+                  WHERE p.status IN ('PAYOUT_QUEUED','CANCEL_PENDING')
+                    AND p.payout_queue_entered_at IS NOT NULL
+                    AND (p.payout_queue_entered_at < c.payout_queue_entered_at
+                      OR (p.payout_queue_entered_at = c.payout_queue_entered_at AND p.id < c.id))
+                ) AS payout_queue_position
            FROM abc_private.participant_cycles c
            JOIN abc_private.traders t ON t.id=c.trader_id
           WHERE c.id=$1 AND t.auth_user_id=$2 AND t.status='ACTIVE'`,
@@ -208,6 +215,7 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
         abcQuantityAtomic: cycle.abc_acquired_atomic,
         payoutQueueEnteredAt: cycle.payout_queue_entered_at,
         estimatedPayoutAt: cycle.estimated_payout_at,
+        payoutQueuePosition: cycle.payout_queue_position,
         returnTxHash: cycle.return_tx_hash,
       });
     }
@@ -587,10 +595,20 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
            queueAt,estimate],
         );
         if(updated.rowCount!==1) throw new Error("CYCLE_RETURN_STATE_CHANGED");
+        const positionResult = await client.query<{ position: number }>(
+          `SELECT count(*)::int + 1 AS position
+             FROM abc_private.participant_cycles
+            WHERE status IN ('PAYOUT_QUEUED','CANCEL_PENDING')
+              AND (payout_queue_entered_at < $1 OR
+                   (payout_queue_entered_at = $1 AND id < $2))`,
+          [queueAt,current.id],
+        );
+        const payoutQueuePosition = Number(positionResult.rows[0]?.position ?? 1);
         await client.query("COMMIT");open=false;
         return json(200,{
           cycleId:current.id,status:"PAYOUT_QUEUED",
           payoutQueueEnteredAt:queueAt.toISOString(),
+          payoutQueuePosition,
           estimatedPayoutAt:new Date(queueAt.getTime()+estimate).toISOString(),
           waitBand:current.selected_wait_band,
           returnBps:current.return_bps,
