@@ -97,6 +97,76 @@ function evidenceForStorage(e: TrustedCycleQuoteEvidence): Record<string, unknow
   };
 }
 
+/** Releases expired pre-return reservations. No ABC has been transferred at this stage. */
+export async function releaseExpiredParticipantCycleQuotes(
+  pool: SqlPool,
+  limit = 100,
+  now = new Date(),
+): Promise<{ releasedCycles: number; releasedUsdGAtomic: bigint }> {
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1_000) throw new Error("INVALID_CYCLE_EXPIRY_BATCH");
+  const client = await pool.connect();
+  let open = false;
+  try {
+    await client.query("BEGIN ISOLATION LEVEL READ COMMITTED"); open = true;
+    const treasury = await client.query("SELECT singleton FROM abc_private.treasury_state WHERE singleton=true FOR UPDATE");
+    if (!treasury.rows[0]) throw new Error("TREASURY_STATE_UNAVAILABLE");
+    const expired = await client.query<{ id: string; reserved_usdg_atomic: string }>(
+      `WITH expired AS (
+         SELECT id,reserved_usdg_atomic
+           FROM abc_private.participant_cycles
+          WHERE status='RETURN_QUOTED' AND reserved_usdg_atomic IS NOT NULL
+            AND return_quote_expires_at <= $1 - interval '30 minutes'
+          ORDER BY return_quote_expires_at,id
+          LIMIT $2
+          FOR UPDATE SKIP LOCKED
+       ), reset AS (
+         UPDATE abc_private.participant_cycles c
+            SET status='HOLD_ELIGIBLE',reserved_usdg_atomic=NULL,
+                return_quote_expires_at=NULL,selected_wait_band=NULL,
+                estimated_settlement_wait_ms=NULL,return_bps=NULL,
+                additional_return_usdg_atomic=NULL,total_payout_usdg_atomic=NULL,
+                execution_cost_reserve_usdg_atomic=NULL,quote_evidence=NULL,
+                updated_at=clock_timestamp()
+           FROM expired e
+          WHERE c.id=e.id
+          RETURNING c.id,e.reserved_usdg_atomic::text
+       )
+       SELECT id,reserved_usdg_atomic FROM reset`,
+      [now,limit],
+    );
+    const released = expired.rows.reduce((sum,row)=>sum+BigInt(row.reserved_usdg_atomic),0n);
+    if (released > 0n) {
+      const update = await client.query(
+        `UPDATE abc_private.treasury_state
+            SET buyback_available_usdg=buyback_available_usdg+$1,
+                buyback_committed_usdg=buyback_committed_usdg-$1,
+                updated_at=clock_timestamp()
+          WHERE singleton=true AND buyback_committed_usdg >= $1
+          RETURNING singleton`,
+        [released.toString()],
+      );
+      if (update.rowCount !== 1) throw new Error("EXPIRED_CYCLE_RESERVE_RELEASE_FAILED");
+      for (const row of expired.rows) {
+        const journalId = randomUUID();
+        await client.query(
+          `INSERT INTO abc_private.treasury_ledger
+             (journal_id,account,delta_usdg_atomic,event_type,reference_id,idempotency_key)
+           VALUES
+             ($1,'BUYBACK_AVAILABLE',$2,'RESERVATION_RELEASE',$3,$4),
+             ($1,'BUYBACK_COMMITTED',$5,'RESERVATION_RELEASE',$3,$6)`,
+          [journalId,row.reserved_usdg_atomic,row.id,`cycle-expiry:${row.id}:${journalId}:available`,
+           (-BigInt(row.reserved_usdg_atomic)).toString(),`cycle-expiry:${row.id}:${journalId}:committed`],
+        );
+      }
+    }
+    await client.query("COMMIT"); open = false;
+    return { releasedCycles: expired.rows.length, releasedUsdGAtomic: released };
+  } catch(error) {
+    if(open){try{await client.query("ROLLBACK");}catch{/* preserve original */}}
+    throw error;
+  } finally { client.release(); }
+}
+
 export function createParticipantCycleHandler(deps: ParticipantCycleApiDependencies) {
   return async (request: Request): Promise<Response> => {
     if (request.method !== "POST") return json(405, { error: "METHOD_NOT_ALLOWED" });
