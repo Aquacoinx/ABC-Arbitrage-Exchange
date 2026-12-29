@@ -617,12 +617,12 @@ async function finalizeParticipantCyclePayout(
     const updated = await client.query(
       `UPDATE abc_private.participant_cycles
           SET status=$2,payout_tx_hash=$3,payout_log_index=$4,
-              actual_payout_usdg_atomic=$5,settled_at=clock_timestamp(),
-              reserved_usdg_atomic=NULL,updated_at=clock_timestamp()
+              actual_payout_usdg_atomic=$5,actual_payout_execution_cost_usdg_atomic=$6,
+              settled_at=clock_timestamp(),reserved_usdg_atomic=NULL,updated_at=clock_timestamp()
         WHERE id=$1 AND status IN ('PAYOUT_QUEUED','CANCEL_PENDING')
         RETURNING id`,
       [cycle.id,finalStatus,payout.payoutTxHash,payout.payoutLogIndex,
-       payout.payoutAmountUsdGAtomic.toString()],
+       payout.payoutAmountUsdGAtomic.toString(),payout.payoutExecutionCostUsdGAtomic.toString()],
     );
     if (updated.rowCount !== 1) throw new Error("PARTICIPANT_CYCLE_FINALIZATION_STATE_CHANGED");
     await client.query("COMMIT"); open = false;
