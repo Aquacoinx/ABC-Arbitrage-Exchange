@@ -287,6 +287,7 @@ function quotePool(queueAhead: number, completed: number, reserve = "1000000000"
       return { rows: [{ buyback_available_usdg: reserve, buyback_committed_usdg: "0", operations_retained_usdg: "0", singleton: true }] };
     }
     if (sql.includes("FROM abc_private.participant_cycles WHERE id=$1")) return { rows: [quoteCycleRow()] };
+    if (sql.includes("clock_timestamp() AS now_at")) return { rows: [{ now_at: new Date() }] };
     if (sql.includes("WITH expired AS")) return { rows: [] };
     if (sql.startsWith("SELECT buyback_available_usdg::text")) {
       return { rows: [{ buyback_available_usdg: reserve, buyback_committed_usdg: "0", operations_retained_usdg: "0" }] };
