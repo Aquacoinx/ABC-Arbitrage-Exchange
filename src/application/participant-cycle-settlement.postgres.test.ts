@@ -29,7 +29,7 @@ test("participant cycle payout finalization writes immutable settlement evidence
   const journalId = randomUUID();
   const idempotencyKey = `abc-payout:${cycleId}:test-${randomUUID()}`;
   const principal = 50_000_000n;
-  const additionalReturn = 1_100_000n;
+  const additionalReturn = 1_325_000n;
   const payoutAmount = principal + additionalReturn;
   const executionReserve = 100_000n;
   const reserved = payoutAmount + executionReserve;
@@ -73,11 +73,11 @@ test("participant cycle payout finalization writes immutable settlement evidence
 
     await pool.query(
       `UPDATE abc_private.treasury_state
-          SET creator_fees_received_usdg=64000000,
+          SET creator_fees_received_usdg=65000000,
               buyback_available_usdg=0,
               buyback_committed_usdg=$1,
               buyback_spent_usdg=0,
-              operations_retained_usdg=12800000,
+              operations_retained_usdg=13000000,
               updated_at=clock_timestamp()
         WHERE singleton=true`,
       [reserved.toString()],
@@ -105,7 +105,7 @@ test("participant cycle payout finalization writes immutable settlement evidence
          $1,$2,$3,'PAYOUT_QUEUED',
          $4,100,$5,0,0,'{}',
          $6,1000000000000000000,1000000,$7,$8,
-         '6_12_HOURS',21600000,220,$9,$10,$11,$12,
+         '6_12_HOURS',21600000,265,$9,$10,$11,$12,
          '{"source":"postgres-cycle-settlement-test"}'::jsonb,
          $13,0,1000000000000000000,200,$14,1000000,$15,$16,$17
        )`,
@@ -186,8 +186,8 @@ test("participant cycle payout finalization writes immutable settlement evidence
     assert.equal(body.cycleId, cycleId);
     assert.equal(body.payoutAmountUsdGAtomic, payoutAmount.toString());
     assert.equal(body.actualSpentUsdGAtomic, actualSpent.toString());
-    assert.equal(body.realizedReturnUsdGAtomic, "1050000");
-    assert.equal(body.realizedReturnBps, 210);
+    assert.equal(body.realizedReturnUsdGAtomic, "1275000");
+    assert.equal(body.realizedReturnBps, 255);
 
     const savedCycle = await pool.query<{
       status: string; payout_tx_hash: string; actual_payout_usdg_atomic: string;
@@ -214,8 +214,8 @@ test("participant cycle payout finalization writes immutable settlement evidence
               buyback_available_usdg::text,buyback_committed_usdg::text,buyback_spent_usdg::text
          FROM abc_private.treasury_state WHERE singleton=true`,
     );
-    assert.equal(treasuryAfter.rows[0]?.creator_fees_received_usdg, "64000000");
-    assert.equal(treasuryAfter.rows[0]?.operations_retained_usdg, "12800000");
+    assert.equal(treasuryAfter.rows[0]?.creator_fees_received_usdg, "65000000");
+    assert.equal(treasuryAfter.rows[0]?.operations_retained_usdg, "13000000");
     assert.equal(treasuryAfter.rows[0]?.buyback_available_usdg, availableRelease.toString());
     assert.equal(treasuryAfter.rows[0]?.buyback_committed_usdg, "0");
     assert.equal(treasuryAfter.rows[0]?.buyback_spent_usdg, actualSpent.toString());
