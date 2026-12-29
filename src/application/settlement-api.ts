@@ -492,6 +492,8 @@ interface PendingOperatorSettlementRow {
   participant_transfer_block_number: string;
   actual_abc_transferred_atomic: string;
   issued_at: Date;
+  is_cycle?: boolean;
+  cycle_status?: string | null;
 }
 async function getOperatorQuote(pool: SqlPool, quoteId: string): Promise<OwnedQuoteRow | null> {
   const client = await pool.connect();
@@ -668,7 +670,8 @@ export function createTreasurySettlementOperatorHandler(dependencies: TreasuryOp
                     q.abc_quantity_atomic::text,
                     si.participant_buy_tx_hash, si.participant_transfer_tx_hash,
                     si.participant_transfer_block_number::text,
-                    si.actual_abc_transferred_atomic::text, q.issued_at
+                    si.actual_abc_transferred_atomic::text, q.issued_at,
+                    false AS is_cycle, NULL::text AS cycle_status
                FROM abc_private.settlement_intents si
                JOIN abc_private.quotes q ON q.id = si.quote_id
                JOIN abc_private.traders t ON t.id = q.trader_id
@@ -684,7 +687,8 @@ export function createTreasurySettlementOperatorHandler(dependencies: TreasuryOp
                     c.return_tx_hash AS participant_transfer_tx_hash,
                     c.return_block_number::text AS participant_transfer_block_number,
                     c.abc_returned_atomic::text AS actual_abc_transferred_atomic,
-                    c.payout_queue_entered_at AS issued_at
+                    c.payout_queue_entered_at AS issued_at,
+                    true AS is_cycle,c.status AS cycle_status
                FROM abc_private.participant_cycles c
               WHERE c.status IN ('PAYOUT_QUEUED','CANCEL_PENDING')
            ) pending_rows
@@ -703,6 +707,8 @@ export function createTreasurySettlementOperatorHandler(dependencies: TreasuryOp
             participantTransferTxHash: row.participant_transfer_tx_hash,
             participantTransferBlockNumber: row.participant_transfer_block_number,
             quoteIssuedAt: row.issued_at.toISOString(),
+            isCycle: row.is_cycle === true,
+            cycleStatus: row.cycle_status ?? null,
           })),
         });
       } catch {
