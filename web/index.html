@@ -1247,6 +1247,21 @@ async function walletCall(to, data) {
   const raw = await activeProvider.request({ method: "eth_call", params: [{ to, data }, "latest"] });
   return BigInt(String(raw));
 }
+async function readPermit2Allowance(wallet) {
+  const raw = String(await activeProvider.request({
+    method: "eth_call",
+    params: [{
+      to: ABC_PERMIT2,
+      data: "0x927da105" + abiAddressWord(wallet) + abiAddressWord(ABC_USDG) + abiAddressWord(ABC_UNIVERSAL_ROUTER)
+    }, "latest"]
+  }));
+  const hex = raw.startsWith("0x") ? raw.slice(2) : raw;
+  if (hex.length < 192) throw new Error("Permit2 returned incomplete allowance data.");
+  return {
+    amount: BigInt("0x" + hex.slice(0, 64)),
+    expiration: BigInt("0x" + hex.slice(64, 128))
+  };
+}
 async function waitForWalletReceipt(hash, label) {
   for (let attempt = 0; attempt < 120; attempt++) {
     const receipt = await activeProvider.request({ method: "eth_getTransactionReceipt", params: [hash] });
@@ -1299,19 +1314,13 @@ async function buyAbcFromSite() {
         await sendParticipantWalletTransaction(ABC_USDG, "0x095ea7b3" + abiAddressWord(ABC_PERMIT2) + abiUintWord(0), "USDG approval reset");
       }
       await sendParticipantWalletTransaction(ABC_USDG, "0x095ea7b3" + abiAddressWord(ABC_PERMIT2) + abiUintWord(amount), "USDG approval");
+      const verifiedAllowance = await walletCall(ABC_USDG, "0xdd62ed3e" + abiAddressWord(wallet) + abiAddressWord(ABC_PERMIT2));
+      if (verifiedAllowance < amount) throw new Error("USDG approval was not reflected on-chain; no purchase was sent.");
     }
 
-    const allowanceRaw = String(await activeProvider.request({
-      method: "eth_call",
-      params: [{
-        to: ABC_PERMIT2,
-        data: "0x927da105" + abiAddressWord(wallet) + abiAddressWord(ABC_USDG) + abiAddressWord(ABC_UNIVERSAL_ROUTER)
-      }, "latest"]
-    }));
-    const allowanceHex = allowanceRaw.startsWith("0x") ? allowanceRaw.slice(2) : allowanceRaw;
-    if (allowanceHex.length < 192) throw new Error("Permit2 returned incomplete allowance data.");
-    const permitAllowance = BigInt("0x" + allowanceHex.slice(0, 64));
-    const permitExpiry = BigInt("0x" + allowanceHex.slice(64, 128));
+    const permitState = await readPermit2Allowance(wallet);
+    const permitAllowance = permitState.amount;
+    const permitExpiry = permitState.expiration;
     const nowSeconds = BigInt(Math.floor(Date.now() / 1000));
     const approvalExpiry = nowSeconds + 900n;
     if (permitAllowance < amount || permitExpiry < nowSeconds + 60n) {
@@ -1319,13 +1328,19 @@ async function buyAbcFromSite() {
       const permitData = "0x87517c45" + abiAddressWord(ABC_USDG) +
         abiAddressWord(ABC_UNIVERSAL_ROUTER) + abiUintWord(amount) + abiUintWord(approvalExpiry);
       await sendParticipantWalletTransaction(ABC_PERMIT2, permitData, "Permit2 router approval");
+      const verifiedPermit = await readPermit2Allowance(wallet);
+      if (verifiedPermit.amount < amount || verifiedPermit.expiration < approvalExpiry) {
+        throw new Error("Permit2 router approval was not reflected on-chain; no purchase was sent.");
+      }
     }
 
     output.textContent = "Fetching a fresh PonsFamily quote and preparing the protected ABC purchase…";
     const prepared = await submitCycleAction({ action: "prepare-purchase", amountUsdGAtomic: amount.toString() });
     const transaction = prepared.transaction;
     if (!transaction || String(transaction.to).toLowerCase() !== ABC_UNIVERSAL_ROUTER ||
-        String(transaction.value).toLowerCase() !== "0x0" || typeof transaction.data !== "string") {
+        String(transaction.value).toLowerCase() !== "0x0" || typeof transaction.data !== "string" ||
+        transaction.data.slice(0, 10).toLowerCase() !== "0x3593564c" ||
+        BigInt(prepared.minimumAbcOutputAtomic || "0") <= 0n) {
       throw new Error("The server returned an invalid ABC purchase transaction.");
     }
     output.textContent = "Quoted " + formatAbc(prepared.expectedAbcOutputAtomic) +
