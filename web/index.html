@@ -574,7 +574,7 @@ function discoverWallets() {
     if (detail && detail.info && detail.provider) addWallet(detail.info, detail.provider);
   });
   window.dispatchEvent(new Event("eip6963:requestProvider"));
-  if (window.okxwallet) addWallet({ name: "EVM wallet", rdns: "com.okex.wallet" }, window.okxwallet);
+  if (window.okxwallet) addWallet({ name: "OKX Wallet", rdns: "com.okex.wallet" }, window.okxwallet);
   const injected = window.ethereum;
   if (injected && Array.isArray(injected.providers)) {
     injected.providers.forEach((provider, index) => addWallet({ name: provider.isMetaMask ? "MetaMask" : "EVM wallet " + (index + 1), rdns: "injected-" + index }, provider));
