@@ -1574,7 +1574,11 @@ $("cycle-cancel").addEventListener("click", async () => {
   try {
     const body = await submitCycleAction({ action: "cancel", cycleId: activeCycleId });
     $("cycle-cancel-form").hidden = true;
-    $("cycle-quote-status").textContent = "Cancellation recorded. Principal-only payout: " + usdG(body.principalOnlyPayoutUsdGAtomic) + " USDG. The additional return has been released.";
+    $("cycle-quote-status").textContent = "Priority principal-only payout recorded: " +
+      usdG(body.principalOnlyPayoutUsdGAtomic) + " USDG. Queue position: #" +
+      (body.payoutQueuePosition ?? "pending") + ". " +
+      (body.estimatedPayoutAt ? "Estimated processing: " + new Date(body.estimatedPayoutAt).toLocaleString() + ". " : "Processing estimate unavailable until verified throughput is available. ") +
+      "The additional return has been released; principal-only payouts are prioritized ahead of profit-bearing cycles.";
   } catch (error) {
     $("cycle-quote-status").textContent = error instanceof Error ? error.message : "Cancellation failed.";
     button.disabled = false;
