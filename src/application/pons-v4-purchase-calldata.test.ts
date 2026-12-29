@@ -30,20 +30,21 @@ test("encodes Universal Router V4_SWAP exact-input USDG-to-ABC with two minimum-
   assert.equal(readWord(outer, 68), deadline);
   assert.equal(readBytes(outer, 100), "0x10");
 
-  const inputArrayOffset = Number(readWord(outer, 36));
+  const inputArrayOffset = 4 + Number(readWord(outer, 36));
   assert.equal(readWord(outer, inputArrayOffset), 1n);
-  const v4InputOffset = inputArrayOffset + Number(readWord(outer, inputArrayOffset + 32));
-  const actionsOffset = Number(readWord(outer, v4InputOffset));
-  const paramsOffset = Number(readWord(outer, v4InputOffset + 32));
-  assert.equal(readBytes(outer, v4InputOffset + actionsOffset), "0x060c0f");
+  const v4InputBytesOffset = inputArrayOffset + 32 + Number(readWord(outer, inputArrayOffset + 32));
+  const v4InputDataOffset = v4InputBytesOffset + 32;
+  const actionsOffset = Number(readWord(outer, v4InputDataOffset));
+  const paramsOffset = Number(readWord(outer, v4InputDataOffset + 32));
+  assert.equal(readBytes(outer, v4InputDataOffset + actionsOffset), "0x060c0f");
 
-  const paramsArrayOffset = v4InputOffset + paramsOffset;
+  const paramsArrayOffset = v4InputDataOffset + paramsOffset;
   assert.equal(readWord(outer, paramsArrayOffset), 3n);
-  const firstParamOffset = paramsArrayOffset + Number(readWord(outer, paramsArrayOffset + 32));
-  const exactInputParamOffset = firstParamOffset + 32;
-  assert.equal(readWord(outer, exactInputParamOffset), 32n);
-  const tupleOffset = exactInputParamOffset + 32;
-  assert.equal("0x" + outer.slice(2 + tupleOffset * 2, 2 + (tupleOffset + 32) * 2).slice(26), market.currency0);
+  const firstParamBytesOffset = paramsArrayOffset + 32 + Number(readWord(outer, paramsArrayOffset + 32));
+  const exactInputParamDataOffset = firstParamBytesOffset + 32;
+  assert.equal(readWord(outer, exactInputParamDataOffset), 32n);
+  const tupleOffset = exactInputParamDataOffset + 32;
+  assert.equal("0x" + outer.slice(2 + tupleOffset * 2, 2 + (tupleOffset + 32) * 2).slice(24), market.currency0);
   assert.equal(readWord(outer, tupleOffset + 5 * 32), 0n); // zeroForOne=false
   assert.equal(readWord(outer, tupleOffset + 6 * 32), amountIn);
   assert.equal(readWord(outer, tupleOffset + 7 * 32), minimumOut);
