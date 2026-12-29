@@ -1241,7 +1241,7 @@ async function restoreCycleStatus() {
       $("quote-result").hidden = false;
     }
     if (body.status === "PAYOUT_QUEUED") {
-      $("cycle-quote-status").textContent = "ABC return verified. Payout queue entered at " + (body.payoutQueueEnteredAt ? new Date(body.payoutQueueEnteredAt).toLocaleString() : "—") + ". Estimated payout: " + (body.estimatedPayoutAt ? new Date(body.estimatedPayoutAt).toLocaleString() : "estimate pending") + ".";
+      $("cycle-quote-status").textContent = "ABC return verified. Payout queue position: #" + (body.payoutQueuePosition ?? "—") + ". Entered at " + (body.payoutQueueEnteredAt ? new Date(body.payoutQueueEnteredAt).toLocaleString() : "—") + ". Estimated payout: " + (body.estimatedPayoutAt ? new Date(body.estimatedPayoutAt).toLocaleString() : "estimate pending") + ".";
       $("cycle-return-form").hidden = true;
       $("cycle-cancel-form").hidden = false;
     }
@@ -1301,7 +1301,7 @@ $("verify-cycle-return").addEventListener("click", async () => {
   try {
     const body = await submitCycleAction({ action: "return", cycleId: activeCycleId, returnTxHash: tx });
     $("cycle-return-form").hidden = true;
-    $("cycle-quote-status").textContent = "ABC return verified. Your payout queue started at " + new Date(body.payoutQueueEnteredAt).toLocaleString() + ". Estimated payout: " + new Date(body.estimatedPayoutAt).toLocaleString() + ".";
+    $("cycle-quote-status").textContent = "ABC return verified. Payout queue position: #" + body.payoutQueuePosition + ". Queue started at " + new Date(body.payoutQueueEnteredAt).toLocaleString() + ". Estimated payout: " + new Date(body.estimatedPayoutAt).toLocaleString() + ".";
     $("cycle-cancel-form").hidden = false;
     $("cycle-request-quote").disabled = true;
   } catch (error) {
