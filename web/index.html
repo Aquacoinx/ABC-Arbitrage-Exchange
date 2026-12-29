@@ -1304,6 +1304,8 @@ async function buyAbcFromSite() {
     if (amount < 1n || amount > 100_000_000n) throw new Error("Each cycle purchase must be above zero and no more than 100 USDG.");
     const balance = await walletCall(ABC_USDG, "0x70a08231" + abiAddressWord(wallet));
     if (balance < amount) throw new Error("Your wallet does not have enough USDG for this purchase.");
+    output.textContent = "Checking whether a trusted PonsFamily purchase quote is available…";
+    await submitCycleAction({ action: "prepare-purchase", amountUsdGAtomic: amount.toString() });
 
     const erc20Allowance = await walletCall(
       ABC_USDG, "0xdd62ed3e" + abiAddressWord(wallet) + abiAddressWord(ABC_PERMIT2)
