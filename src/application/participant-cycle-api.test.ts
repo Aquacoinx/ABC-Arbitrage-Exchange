@@ -451,3 +451,39 @@ test("direct purchase quote rejects an amount above remaining rolling 24-hour ca
   assert.equal(body.remainingRolling24hUsdGAtomic, "5000000");
   assert.equal(providerCalled, false);
 });
+
+
+test("direct ABC return preparation builds an exact treasury transfer only when enabled", async () => {
+  const now = Date.now();
+  const pool = poolWith((sql) => {
+    if (sql.includes("FROM abc_private.participant_cycles c")) return { rows: [{
+      id: cycleId, status: "RETURN_QUOTED", wallet_address: wallet,
+      abc_acquired_atomic: "1000000000000000000",
+      return_quote_expires_at: new Date(now + 10 * 60_000),
+    }] };
+    return { rows: [] };
+  });
+  const handler = createParticipantCycleHandler({
+    pool, verifyAccessToken: async () => ({ id: traderId }), verifier: verifier(),
+    provider: null, configuration: null, returnEnabled: true, now: () => now,
+  });
+  const response = await handler(makeRequest({ action: "prepare-return", cycleId }));
+  const body = await response.json() as Record<string, any>;
+  assert.equal(response.status, 200);
+  assert.equal(body.transaction.to, "0x31f557aaa9d3190501f7e55b8c6638e02dbd7fa");
+  assert.equal(body.transaction.data.slice(0, 10), "0xa9059cbb");
+  assert.equal(body.abcQuantityAtomic, "1000000000000000000");
+  assert.equal(body.centralWallet, "0x7d2fdbd9d99287c866f97fa161469ce828f52dfa");
+});
+
+test("direct ABC return remains disabled by default", async () => {
+  const handler = createParticipantCycleHandler({
+    pool: poolWith(() => ({ rows: [] })),
+    verifyAccessToken: async () => ({ id: traderId }), verifier: verifier(),
+    provider: null, configuration: null, returnEnabled: false,
+  });
+  const response = await handler(makeRequest({ action: "prepare-return", cycleId }));
+  const body = await response.json() as Record<string, unknown>;
+  assert.equal(response.status, 503);
+  assert.equal(body.error, "PARTICIPANT_RETURN_DISABLED");
+});
