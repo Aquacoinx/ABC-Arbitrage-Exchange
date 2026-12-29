@@ -518,6 +518,7 @@ interface OperatorCycleRow {
   abc_acquired_atomic: string; abc_returned_atomic: string;
   return_tx_hash: string; return_block_number: string;
   reserved_usdg_atomic: string; payout_tx_hash: string | null;
+  purchase_execution_cost_usdg_atomic: string; return_execution_cost_usdg_atomic: string;
 }
 async function getOperatorCycle(pool: SqlPool, cycleId: string): Promise<OperatorCycleRow | null> {
   const client = await pool.connect();
@@ -527,7 +528,8 @@ async function getOperatorCycle(pool: SqlPool, cycleId: string): Promise<Operato
               c.purchase_cost_usdg_atomic::text,c.total_payout_usdg_atomic::text,
               c.abc_acquired_atomic::text,c.abc_returned_atomic::text,
               c.return_tx_hash,c.return_block_number::text,
-              c.reserved_usdg_atomic::text,c.payout_tx_hash
+              c.reserved_usdg_atomic::text,c.payout_tx_hash,
+              c.purchase_execution_cost_usdg_atomic::text,c.return_execution_cost_usdg_atomic::text
          FROM abc_private.participant_cycles c
          JOIN abc_private.traders t ON t.id=c.trader_id
         WHERE c.id=$1 AND lower(t.wallet_address)=lower(c.wallet_address)`,
@@ -541,9 +543,15 @@ async function finalizeParticipantCyclePayout(
   pool: SqlPool,
   cycle: OperatorCycleRow,
   payout: Awaited<ReturnType<SettlementVerifier["verifyTreasuryPayout"]>>,
-): Promise<{ status: "SETTLED" | "CANCELLED"; actualSpentUsdGAtomic: bigint }> {
+): Promise<{ status: "SETTLED" | "CANCELLED"; actualSpentUsdGAtomic: bigint; realizedReturnUsdGAtomic: bigint; realizedReturnBps: number }> {
   const reserved = BigInt(cycle.reserved_usdg_atomic);
   const actualSpent = payout.payoutAmountUsdGAtomic + payout.payoutExecutionCostUsdGAtomic;
+  const realizedReturn = cycle.status === "CANCEL_PENDING" ? 0n :
+    payout.payoutAmountUsdGAtomic - BigInt(cycle.purchase_cost_usdg_atomic) -
+    BigInt(cycle.purchase_execution_cost_usdg_atomic) -
+    BigInt(cycle.return_execution_cost_usdg_atomic) - payout.payoutExecutionCostUsdGAtomic;
+  const realizedReturnBps = cycle.status === "CANCEL_PENDING" ? 0 :
+    Number(realizedReturn * 10_000n / BigInt(cycle.purchase_cost_usdg_atomic));
   const availableDelta = reserved - actualSpent;
   const finalStatus = cycle.status === "CANCEL_PENDING" ? "CANCELLED" : "SETTLED";
   const client = await pool.connect();
@@ -553,7 +561,7 @@ async function finalizeParticipantCyclePayout(
     await client.query("SELECT id FROM abc_private.traders WHERE id=$1 FOR UPDATE", [cycle.trader_id]);
     await client.query("SELECT singleton FROM abc_private.treasury_state WHERE singleton=true FOR UPDATE");
     const locked = await client.query<OperatorCycleRow>(
-      "SELECT id,trader_id,wallet_address,status,purchase_cost_usdg_atomic::text,total_payout_usdg_atomic::text,abc_acquired_atomic::text,abc_returned_atomic::text,return_tx_hash,return_block_number::text,reserved_usdg_atomic::text,payout_tx_hash FROM abc_private.participant_cycles WHERE id=$1 AND trader_id=$2 FOR UPDATE",
+      "SELECT id,trader_id,wallet_address,status,purchase_cost_usdg_atomic::text,total_payout_usdg_atomic::text,abc_acquired_atomic::text,abc_returned_atomic::text,return_tx_hash,return_block_number::text,reserved_usdg_atomic::text,payout_tx_hash,purchase_execution_cost_usdg_atomic::text,return_execution_cost_usdg_atomic::text FROM abc_private.participant_cycles WHERE id=$1 AND trader_id=$2 FOR UPDATE",
       [cycle.id, cycle.trader_id],
     );
     const current = locked.rows[0];
@@ -563,7 +571,7 @@ async function finalizeParticipantCyclePayout(
         throw new Error("CYCLE_ALREADY_PAID_WITH_DIFFERENT_TRANSACTION");
       }
       await client.query("COMMIT"); open = false;
-      return { status: current.status, actualSpentUsdGAtomic: actualSpent };
+      return { status: current.status, actualSpentUsdGAtomic: actualSpent, realizedReturnUsdGAtomic: realizedReturn, realizedReturnBps };
     }
     if (current.status !== "PAYOUT_QUEUED" && current.status !== "CANCEL_PENDING") {
       throw new Error("PARTICIPANT_CYCLE_NOT_READY_FOR_PAYOUT");
@@ -616,7 +624,7 @@ async function finalizeParticipantCyclePayout(
     );
     if (updated.rowCount !== 1) throw new Error("PARTICIPANT_CYCLE_FINALIZATION_STATE_CHANGED");
     await client.query("COMMIT"); open = false;
-    return { status: finalStatus, actualSpentUsdGAtomic: actualSpent };
+    return { status: finalStatus, actualSpentUsdGAtomic: actualSpent, realizedReturnUsdGAtomic: realizedReturn, realizedReturnBps };
   } catch(error) {
     if(open){try{await client.query("ROLLBACK");}catch{/* preserve original */}}
     throw error;
@@ -735,6 +743,9 @@ export function createTreasurySettlementOperatorHandler(dependencies: TreasuryOp
           status: finalized.status, cycleId: cycle.id,
           actualSpentUsdGAtomic: finalized.actualSpentUsdGAtomic.toString(),
           payoutAmountUsdGAtomic: payout.payoutAmountUsdGAtomic.toString(),
+          realizedReturnUsdGAtomic: finalized.realizedReturnUsdGAtomic.toString(),
+          realizedReturnBps: finalized.realizedReturnBps,
+          referralReward: { accrued: false, rewardUsdGAtomic: "0" },
         });
       }
       const quote = await getOperatorQuote(dependencies.pool, body.quoteId);
