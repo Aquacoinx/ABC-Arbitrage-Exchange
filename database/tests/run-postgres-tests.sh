@@ -31,6 +31,10 @@ SQL
 "${PSQL[@]}" -f supabase/migrations/20261228111500_execution_journal_payload_immutable.sql
 "${PSQL[@]}" -f supabase/migrations/20261228190000_execution_receipt_reconciliations.sql
 "${PSQL[@]}" -f supabase/migrations/20261228193000_execution_receipt_evidence_immutable.sql
+"${PSQL[@]}" -f supabase/migrations/20261229014920_participant_cycle_lifecycle.sql
+"${PSQL[@]}" -f supabase/migrations/20261229015628_participant_cycle_economic_constraints.sql
+"${PSQL[@]}" -f supabase/migrations/20261229015913_participant_cycle_principal_only_cancellation.sql
+"${PSQL[@]}" -f supabase/migrations/20261229020515_participant_cycle_terminal_reserve_release.sql
  browser_policy_count=$("${PSQL[@]}" -Atc "SELECT count(*) FROM pg_policies WHERE schemaname='abc_private' AND policyname='abc_private_deny_browser_access';")
 if [[ "$browser_policy_count" != "15" ]]; then
   echo "Expected 15 explicit browser-deny policies, found: $browser_policy_count"
@@ -110,7 +114,7 @@ fi
 
 # Start each test from a known isolated state.
 "${PSQL[@]}" <<'SQL'
-TRUNCATE abc_private.settlements, abc_private.treasury_ledger,
+TRUNCATE abc_private.participant_cycles, abc_private.settlements, abc_private.treasury_ledger,
   abc_private.quote_reservations, abc_private.quotes,
   abc_private.creator_fee_receipts, abc_private.queue_entries,
   abc_private.traders RESTART IDENTITY CASCADE;
@@ -218,7 +222,7 @@ echo "PostgreSQL schema, treasury concurrency, duplicate receipt, and wallet-cap
 # The shell concurrency tests intentionally leave a queued fixture behind.
 # Clear all shell fixtures so the TypeScript suite starts from an isolated DB.
 "${PSQL[@]}" <<'SQL'
-TRUNCATE abc_private.settlements, abc_private.treasury_ledger,
+TRUNCATE abc_private.participant_cycles, abc_private.settlements, abc_private.treasury_ledger,
   abc_private.quote_reservations, abc_private.quotes,
   abc_private.creator_fee_receipts, abc_private.queue_entries,
   abc_private.traders RESTART IDENTITY CASCADE;
