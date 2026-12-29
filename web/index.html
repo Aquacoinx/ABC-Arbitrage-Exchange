@@ -201,7 +201,12 @@
   <article class="dash-card quote-card" id="quote-panel">
    <div class="eyebrow">Verified market quote</div><h3>Project buyback offer</h3>
    <p>Request an offer only when your queue reaches review. The Pons market sell value is shown separately from the project treasury buyback price. A quote request does not buy, sell or transfer tokens.</p>
-   <div class="quote-form-row">
+   <div class="quote-rate-guide">
+     <div class="quote-rate-heading"><strong>Wait longer. Qualify for a higher quoted return.</strong><span>Illustrative rate schedule</span></div>
+     <div class="quote-rate-steps"><div><b>1 hour</b><strong>2.00%</strong></div><div><b>6 hours</b><strong>2.65%</strong></div><div><b>12 hours</b><strong>3.43%</strong></div><div><b>18 hours</b><strong>4.22%</strong></div><div><b>24 hours</b><strong>5.00%</strong></div></div>
+     <p>The final quote will show your selected wait, queue-adjusted estimate, exact return rate, additional USDG, and total USDG payout. Queue demand can affect the available wait. An offer is issued only when verified, uncommitted Treasury funds can cover it; no balance or future fee income is assumed.</p>
+    </div>
+    <div class="quote-form-row">
     <div class="field"><label for="quote-amount">Market purchase amount (USDG)</label><input id="quote-amount" type="number" min="0.000001" step="0.000001" value="10" inputmode="decimal"></div>
     <button class="btn btn-main" id="request-quote" type="button" disabled>Request quote →</button>
    </div>
@@ -209,20 +214,18 @@
    <div class="status quote-feedback" id="quote-feedback" role="status" aria-live="polite"></div>
    <div class="quote-result" id="quote-result" hidden>
     <div class="quote-metrics">
-     <div class="quote-metric"><span>Expected ABC from Pons</span><strong id="quote-abc">—</strong></div>
-     <div class="quote-metric"><span>Pons market sell reference</span><strong id="quote-market-sell">—</strong></div>
-     <div class="quote-metric"><span>Project buyback offer</span><strong id="quote-buyback">—</strong></div>
-     <div class="quote-metric"><span>Net participant return</span><strong id="quote-return">—</strong></div>
-    </div>
+      <div class="quote-metric"><span>Expected ABC from Pons</span><strong id="quote-abc">—</strong></div>
+      <div class="quote-metric"><span>Pons market sell reference</span><strong id="quote-market-sell">—</strong></div>
+      <div class="quote-metric"><span>Selected / estimated wait</span><strong id="quote-wait">Queue estimate pending</strong></div>
+      <div class="quote-metric"><span>Quoted return rate</span><strong id="quote-rate">—</strong></div>
+      <div class="quote-metric"><span>Additional USDG return</span><strong id="quote-return">—</strong></div>
+      <div class="quote-metric"><span>Total USDG payout</span><strong id="quote-buyback">—</strong></div>
+     </div>
     <div class="quote-note" id="quote-expiry"></div>
     <div id="settlement-buy-form" hidden>
      <p class="quote-note">After buying ABC on the Pons open market, transfer exactly the quoted ABC amount to the central wallet. Submit both finalized transaction hashes here. This page will only verify receipts; it will not trade or transfer.</p>
  
-    <div class="quote-rate-guide">
-     <div class="quote-rate-heading"><strong>Wait longer. Qualify for a higher quoted return.</strong><span>Illustrative rate schedule</span></div>
-     <div class="quote-rate-steps"><div><b>1 hour</b><strong>2.00%</strong></div><div><b>6 hours</b><strong>2.65%</strong></div><div><b>12 hours</b><strong>3.43%</strong></div><div><b>18 hours</b><strong>4.22%</strong></div><div><b>24 hours</b><strong>5.00%</strong></div></div>
-     <p>The final quote will show your selected wait, queue-adjusted estimate, exact return rate, additional USDG, and total USDG payout. Queue demand can affect the available wait. An offer is issued only when verified, uncommitted Treasury funds can cover it; no balance or future fee income is assumed.</p>
-    </div>
+    
     <div class="quote-form-row">
       <div class="field"><label for="participant-buy-tx">Pons ABC purchase transaction hash</label><input id="participant-buy-tx" type="text" maxlength="66" placeholder="0x…" autocomplete="off"></div>
       <div class="field"><label for="participant-transfer-tx">ABC transfer to treasury transaction hash</label><input id="participant-transfer-tx" type="text" maxlength="66" placeholder="0x…" autocomplete="off"></div>
@@ -1134,7 +1137,11 @@ function renderActiveQuote(quote) {
   $("quote-buyback").textContent = usdG(quote.projectBuybackOfferUsdGAtomic || quote.buybackAmountUsdGAtomic || quote.quote?.buybackAmountUsdG || "0") + " USDG";
   const returnBps = Number(quote.netReturnBps ?? quote.quote?.netReturnBps ?? 0);
   const netReturnAtomic = quote.netReturnUsdGAtomic ?? quote.quote?.netReturnUsdG ?? "0";
-  $("quote-return").textContent = usdG(netReturnAtomic) + " USDG (" + (returnBps / 100).toFixed(2) + "%)";
+  const waitMs = Number(quote.estimatedSettlementWaitMs ?? quote.selectedWaitMs ?? quote.waitingPeriodMs ?? 0);
+  $("quote-wait").textContent = Number.isSafeInteger(waitMs) && waitMs > 0
+    ? formatDuration(waitMs) : "Queue estimate pending";
+  $("quote-rate").textContent = returnBps > 0 ? (returnBps / 100).toFixed(2) + "%" : "—";
+  $("quote-return").textContent = usdG(netReturnAtomic) + " USDG";
   const expiry = quote.expiresAt || quote.quote?.expiresAt;
   const status = quote.status || quote.quote?.status || "ISSUED";
   const intentStatus = quote.settlementIntentStatus || "";
