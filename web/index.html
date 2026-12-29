@@ -35,7 +35,7 @@
 
 
 .referral-card{grid-column:1/-1}.referral-code-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;border:1px solid #30485b;border-radius:11px;background:#0b1522;margin:14px 0}.referral-code-row strong{font:700 15px ui-monospace,monospace;letter-spacing:1px;color:var(--mint);overflow-wrap:anywhere}.referral-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:14px 0}.referral-stats>div{padding:12px;border:1px solid #263b50;border-radius:11px;background:#101f2e}.referral-stats span{display:block;color:var(--muted);font-size:10px}.referral-stats b{display:block;margin-top:5px;font:700 16px Manrope}@media(max-width:620px){.referral-stats{grid-template-columns:repeat(2,1fr)}}
-.okx-wallet-status{margin-top:10px;min-height:18px;color:#a8b7c9;font-size:11px}.okx-wallet-status[data-state=error]{color:var(--red)}.okx-wallet-status[data-state=success]{color:var(--mint)}
+.evm-wallet-status{margin-top:10px;min-height:18px;color:#a8b7c9;font-size:11px}.evm-wallet-status[data-state=error]{color:var(--red)}.evm-wallet-status[data-state=success]{color:var(--mint)}
 .queue-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:15px}.queue-actions .btn{min-width:170px}.queue-details{margin-top:12px;padding:10px 12px;border:1px solid #30485b;border-radius:10px;background:#101f2e;color:#c8d8e8;font-size:11px;line-height:1.7}.queue-details[hidden]{display:none}.queue-feedback{margin-top:10px;min-height:18px}.queue-feedback[data-state=error]{color:var(--red)}.queue-feedback[data-state=success]{color:var(--mint)}#join-queue:disabled{opacity:.5;cursor:not-allowed;transform:none}
 
 .leaderboard-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
@@ -276,7 +276,7 @@
      </div>
     </div>
     <div id="settlement-payout-form" hidden>
-     <p class="quote-note">Participant purchase and ABC transfer are verified. The central treasury can authorize the exact USDG payout through the OKX treasury panel, or submit an existing payout transaction hash for verification.</p>
+     <p class="quote-note">Participant purchase and ABC transfer are verified. The central treasury can authorize the exact USDG payout through the EVM treasury panel, or submit an existing payout transaction hash for verification.</p>
      <div class="quote-form-row">
       <div class="field"><label for="treasury-payout-tx">Central treasury USDG payout transaction hash</label><input id="treasury-payout-tx" type="text" maxlength="66" placeholder="0x…" autocomplete="off"></div>
       <button class="btn btn-main" id="verify-treasury-payout" type="button">Verify treasury payout →</button>
@@ -297,7 +297,7 @@
   </article>
   <article class="dash-card quote-card" id="treasury-admin-panel" hidden>
    <div class="eyebrow">Central treasury administration</div><h3>Pons creator-fee reconciliation</h3>
-   <p class="quote-note">Central-wallet access only. This panel reads escrow state and verifies finalized receipts. Fee claims still require explicit wallet confirmation. Eligible participant payouts can be authorized through the guarded OKX flow below; production execution remains disabled until its server-side policy is enabled.</p>
+   <p class="quote-note">Central-wallet access only. This panel reads escrow state and verifies finalized receipts. Fee claims still require explicit wallet confirmation. Eligible participant payouts can be authorized through the guarded EVM wallet flow below; production execution remains disabled until its server-side policy is enabled.</p>
    <div class="quote-metrics">
     <div class="quote-metric"><span>Fee escrow claimable (not yet central)</span><strong id="treasury-fee-claimable">—</strong></div>
     <div class="quote-metric"><span>Finalized creator fees accrued</span><strong id="treasury-fee-accrued">—</strong></div>
@@ -307,13 +307,13 @@
     <div class="quote-metric"><span>Operations retained (20%)</span><strong id="treasury-operations-retained">—</strong></div>
    </div>
    <div class="quote-form-row">
-    <button class="btn btn-ghost" id="verify-okx-treasury-wallet" type="button">Verify connected EVM treasury wallet</button>
+    <button class="btn btn-ghost" id="verify-evm-treasury-wallet" type="button">Verify connected EVM treasury wallet</button>
     <button class="btn btn-ghost" id="treasury-refresh" type="button">Refresh treasury status</button>
     <button class="btn btn-ghost" id="treasury-scan" type="button">Scan finalized fee events</button>
    </div>
    <div class="field"><label for="creator-fee-claim-tx">Finalized fee escrow claim transaction hash</label><input id="creator-fee-claim-tx" type="text" maxlength="66" placeholder="0x…" autocomplete="off"></div>
    <button class="btn btn-main" id="treasury-record-claim" type="button">Verify and record fee claim →</button>
-   <div class="okx-wallet-status" id="okx-treasury-wallet-status" role="status" aria-live="polite">Connect a compatible EVM wallet and verify the central treasury address before any treasury action.</div>
+   <div class="evm-wallet-status" id="evm-treasury-wallet-status" role="status" aria-live="polite">Connect a compatible EVM wallet and verify the central treasury address before any treasury action.</div>
    <div class="quote-note" id="treasury-execution-policy-status" role="status" aria-live="polite">Reading quote and payout execution policy…</div>
    <div class="quote-note" id="treasury-admin-feedback" role="status" aria-live="polite"></div>
    <div class="divider"></div>
@@ -475,7 +475,7 @@ setInterval(loadPublicLeaderboard, 60000);
 <script type="module">
 window.__abcWalletDiagnostic && window.__abcWalletDiagnostic("module-started");
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { createTreasuryOkxPayoutAdapter } from "/assets/treasury-okx-payout.js";
+import { createTreasuryEvmPayoutAdapter } from "/assets/treasury-okx-payout.js";
 
 const SUPABASE_URL = "https://zdwfredxzikbnbptdguz.supabase.co";
 const SUPABASE_KEY = "sb_publishable_8S_jULXwbmH7-ibD41jlXQ_bydf9DgU";
@@ -530,10 +530,10 @@ function addWallet(info, provider) {
   if (!provider || typeof provider.request !== "function") return;
   const isOkx = Boolean(provider.isOKXWallet || provider.isOkxWallet ||
     /okx|okex/i.test(String(info.name || "") + " " + String(info.rdns || "")));
-  const normalizedInfo = isOkx ? { ...info, name: "OKX Wallet", rdns: info.rdns || "com.okex.wallet" } : info;
+  const normalizedInfo = isOkx ? { ...info, name: "EVM wallet", rdns: info.rdns || "com.okex.wallet" } : info;
   const existing = [...discovered.entries()].find(([, entry]) => entry.provider === provider);
   if (existing) {
-    if (isOkx && existing[1].info.name !== "OKX Wallet") {
+    if (isOkx && existing[1].info.name !== "EVM wallet") {
       discovered.set(existing[0], { info: normalizedInfo, provider });
       renderWallets();
     }
@@ -583,7 +583,7 @@ function discoverWallets() {
     if (detail && detail.info && detail.provider) addWallet(detail.info, detail.provider);
   });
   window.dispatchEvent(new Event("eip6963:requestProvider"));
-  if (window.okxwallet) addWallet({ name: "OKX Wallet", rdns: "com.okex.wallet" }, window.okxwallet);
+  if (window.okxwallet) addWallet({ name: "EVM wallet", rdns: "com.okex.wallet" }, window.okxwallet);
   const injected = window.ethereum;
   if (injected && Array.isArray(injected.providers)) {
     injected.providers.forEach((provider, index) => addWallet({ name: provider.isMetaMask ? "MetaMask" : "EVM wallet " + (index + 1), rdns: "injected-" + index }, provider));
@@ -633,16 +633,16 @@ async function authenticate(key) {
 }
 const ABC_CENTRAL_WALLET = "0x7d2fdbd9d99287c866f97fa161469ce828f52dfa";
 const ABC_ROBINHOOD_CHAIN_ID = 4663;
-async function verifyOkxTreasuryWallet() {
-  const output = $("okx-treasury-wallet-status");
-  const button = $("verify-okx-treasury-wallet");
+async function verifyEvmTreasuryWallet() {
+  const output = $("evm-treasury-wallet-status");
+  const button = $("verify-evm-treasury-wallet");
   if (!activeProvider || !activeWalletInfo) {
     output.textContent = "Connect the central treasury EVM wallet first.";
     output.dataset.state = "error";
     return;
   }
   button.disabled = true;
-  output.textContent = "Checking the connected OKX account and Robinhood Chain network…";
+  output.textContent = "Checking the connected EVM account and Robinhood Chain network…";
   output.dataset.state = "info";
   try {
     const [accounts, chainId] = await Promise.all([
@@ -652,7 +652,7 @@ async function verifyOkxTreasuryWallet() {
     const connected = Array.isArray(accounts) && typeof accounts[0] === "string" ? accounts[0] : "";
     if (!/^0x[0-9a-f]{40}$/i.test(connected) ||
         connected.toLowerCase() !== ABC_CENTRAL_WALLET.toLowerCase()) {
-      throw new Error("Connected OKX account does not match the configured central treasury wallet.");
+      throw new Error("Connected EVM account does not match the configured central treasury wallet.");
     }
     const numericChainId = typeof chainId === "string" ? Number.parseInt(chainId, 16) : Number(chainId);
     if (numericChainId !== ABC_ROBINHOOD_CHAIN_ID) {
@@ -667,7 +667,7 @@ async function verifyOkxTreasuryWallet() {
     button.disabled = false;
   }
 }
-$("verify-okx-treasury-wallet").addEventListener("click", verifyOkxTreasuryWallet);
+$("verify-evm-treasury-wallet").addEventListener("click", verifyEvmTreasuryWallet);
 function setQueueFeedback(message, state = "info") {
   const feedback = $("queue-feedback");
   feedback.textContent = message;
@@ -898,7 +898,7 @@ async function treasurySettlementRequest(payload) {
   return body;
 }
 async function sendTreasuryPayoutWithEvmWallet(item, button, payoutHashInput) {
-  const adapter = createTreasuryOkxPayoutAdapter({
+  const adapter = createTreasuryEvmPayoutAdapter({
     provider: activeProvider,
     getAccessToken: async () => {
       const { data, error } = await supabase.auth.getSession();
@@ -1641,7 +1641,7 @@ async function submitSettlement(payload, stage) {
   if (!response.ok) throw new Error(body.detail || body.error || "Settlement verification failed.");
   if (stage === "participant") {
     renderActiveQuote({ ...lastQuoteView, status: "ACCEPTED", settlementIntentStatus: body.status });
-    $("settlement-status").textContent = "Participant purchase and treasury transfer verified. The central treasury can now authorize the quoted USDG payout with OKX, or submit an existing payout hash for verification.";
+    $("settlement-status").textContent = "Participant purchase and treasury transfer verified. The central treasury can now authorize the quoted USDG payout with EVM wallet, or submit an existing payout hash for verification.";
   } else {
     renderActiveQuote({
       ...lastQuoteView,
