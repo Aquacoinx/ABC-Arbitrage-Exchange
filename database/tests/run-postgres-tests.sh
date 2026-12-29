@@ -35,6 +35,7 @@ SQL
 "${PSQL[@]}" -f supabase/migrations/20261229015628_participant_cycle_economic_constraints.sql
 "${PSQL[@]}" -f supabase/migrations/20261229015913_participant_cycle_principal_only_cancellation.sql
 "${PSQL[@]}" -f supabase/migrations/20261229020515_participant_cycle_terminal_reserve_release.sql
+"${PSQL[@]}" -f supabase/migrations/20261229021232_cycle_referral_rewards_and_payout_costs.sql
  browser_policy_count=$("${PSQL[@]}" -Atc "SELECT count(*) FROM pg_policies WHERE schemaname='abc_private' AND policyname='abc_private_deny_browser_access';")
 if [[ "$browser_policy_count" != "15" ]]; then
   echo "Expected 15 explicit browser-deny policies, found: $browser_policy_count"
