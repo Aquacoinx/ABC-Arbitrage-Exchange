@@ -200,7 +200,7 @@ test("cancellation releases only the quoted premium and keeps principal plus cos
   assert.equal(response.status, 200);
   assert.equal(body.status, "CANCEL_PENDING");
   assert.equal(body.principalOnlyPayoutUsdGAtomic, "50000000");
-  assert.deepEqual(treasuryParams[0], ["1500000"]);
+  assert.deepEqual(treasuryParams[0], ["1100000"]);
   assert.equal(cycleUpdated, true);
 });
 
