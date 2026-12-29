@@ -117,6 +117,31 @@ test("does not issue a return quote before the one-hour hold is complete", async
   assert.equal(providerCalled, false);
 });
 
+test("return verification remains disabled when participant return execution is disabled", async () => {
+  let verifierCalled = false;
+  const pool = poolWith((sql) => {
+    if (sql.includes("FROM abc_private.participant_cycles c")) {
+      return { rows: [queuedCycleRow({ status: "RETURN_QUOTED", return_quote_expires_at: new Date(Date.now() + 5 * 60_000) })] };
+    }
+    return {};
+  });
+  const handler = createParticipantCycleHandler({
+    pool, verifyAccessToken: async () => ({ id: traderId }),
+    verifier: verifier({ verifyParticipantReturn: async () => {
+      verifierCalled = true;
+      throw new Error("must not verify while return is disabled");
+    } }),
+    provider: null, configuration: null, returnEnabled: false,
+  });
+  const response = await handler(makeRequest({
+    action: "return", cycleId, returnTxHash: "0x" + "22".repeat(32),
+  }));
+  const body = await response.json() as Record<string, unknown>;
+  assert.equal(response.status, 503);
+  assert.equal(body.error, "PARTICIPANT_RETURN_DISABLED");
+  assert.equal(verifierCalled, false);
+});
+
 test("cycle endpoint requires authentication and a valid action", async () => {
   const handler = createParticipantCycleHandler({
     pool: poolWith(() => ({})), verifyAccessToken: async () => null,
