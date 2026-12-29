@@ -1425,7 +1425,7 @@ async function returnAbcToProject() {
         String(prepared.centralWallet).toLowerCase() !== ABC_CENTRAL_WALLET) {
       throw new Error("The server returned an invalid ABC return transaction.");
     }
-    if (new Date(prepared.quoteExpiresAt).getTime() < Date.now() + 30_000) {
+    if (new Date(prepared.quoteExpiresAt).getTime() < Date.now() + 120_000) {
       throw new Error("Your reserved offer is about to expire. Request a fresh offer before returning ABC.");
     }
     const amount = BigInt(prepared.abcQuantityAtomic);
