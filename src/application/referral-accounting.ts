@@ -104,6 +104,90 @@ export async function accrueReferralReward(pool: SqlPool, settlementId: string):
 }
 
 /**
+ * Accrues a referral reward only after a participant cycle has a verified,
+ * finalized treasury payout. The 10% is calculated on realized additional
+ * return after participant purchase, ABC return and treasury payout gas costs.
+ */
+export async function accrueParticipantCycleReferralReward(pool: SqlPool, cycleId: string): Promise<{
+  accrued: boolean; rewardId: string | null; rewardUsdGAtomic: bigint;
+}> {
+  if (!validUuid(cycleId)) throw new Error("Valid participant cycle UUID required");
+  const client = await pool.connect();
+  let open = false;
+  try {
+    await client.query("BEGIN ISOLATION LEVEL READ COMMITTED"); open = true;
+    const result = await client.query<{
+      id: string; trader_id: string; referrer_trader_id: string | null; status: string;
+      actual_payout_usdg_atomic: string; total_payout_usdg_atomic: string;
+      purchase_cost_usdg_atomic: string; purchase_execution_cost_usdg_atomic: string;
+      return_execution_cost_usdg_atomic: string; actual_payout_execution_cost_usdg_atomic: string;
+      payout_tx_hash: string | null; settled_at: Date | null;
+    }>(
+      `SELECT c.id,c.trader_id,t.referred_by_trader_id AS referrer_trader_id,c.status,
+              c.actual_payout_usdg_atomic::text,c.total_payout_usdg_atomic::text,
+              c.purchase_cost_usdg_atomic::text,c.purchase_execution_cost_usdg_atomic::text,
+              c.return_execution_cost_usdg_atomic::text,
+              c.actual_payout_execution_cost_usdg_atomic::text,
+              c.payout_tx_hash,c.settled_at
+         FROM abc_private.participant_cycles c
+         JOIN abc_private.traders t ON t.id=c.trader_id
+        WHERE c.id=$1
+        FOR UPDATE OF c,t`,
+      [cycleId],
+    );
+    const cycle = result.rows[0];
+    if (!cycle || cycle.status !== "SETTLED" || !cycle.payout_tx_hash || !cycle.settled_at ||
+        cycle.actual_payout_execution_cost_usdg_atomic === null ||
+        BigInt(cycle.actual_payout_usdg_atomic) !== BigInt(cycle.total_payout_usdg_atomic)) {
+      throw new Error("Referral reward requires a finalized, verified participant cycle payout");
+    }
+    if (!cycle.referrer_trader_id || cycle.referrer_trader_id === cycle.trader_id) {
+      await client.query("COMMIT"); open = false;
+      return { accrued: false, rewardId: null, rewardUsdGAtomic: 0n };
+    }
+    const realized = BigInt(cycle.actual_payout_usdg_atomic) -
+      BigInt(cycle.purchase_cost_usdg_atomic) -
+      BigInt(cycle.purchase_execution_cost_usdg_atomic) -
+      BigInt(cycle.return_execution_cost_usdg_atomic) -
+      BigInt(cycle.actual_payout_execution_cost_usdg_atomic);
+    if (realized <= 0n) {
+      await client.query("COMMIT"); open = false;
+      return { accrued: false, rewardId: null, rewardUsdGAtomic: 0n };
+    }
+    const reward = realized / 10n;
+    if (reward <= 0n) {
+      await client.query("COMMIT"); open = false;
+      return { accrued: false, rewardId: null, rewardUsdGAtomic: 0n };
+    }
+    const inserted = await client.query<RewardRow>(
+      `INSERT INTO abc_private.referral_rewards
+         (participant_cycle_id,referrer_trader_id,referred_trader_id,
+          realized_additional_return_usdg_atomic,reward_usdg_atomic,reward_bps)
+       VALUES ($1,$2,$3,$4,$5,1000)
+       ON CONFLICT (participant_cycle_id) DO NOTHING
+       RETURNING id,reward_usdg_atomic::text`,
+      [cycle.id,cycle.referrer_trader_id,cycle.trader_id,realized.toString(),reward.toString()],
+    );
+    const saved = inserted.rows[0];
+    if (!saved) {
+      await client.query("COMMIT"); open = false;
+      return { accrued: false, rewardId: null, rewardUsdGAtomic: 0n };
+    }
+    await client.query(
+      `INSERT INTO abc_private.referral_ledger
+         (referrer_trader_id,event_type,delta_usdg_atomic,reward_id,idempotency_key)
+       VALUES ($1,'REWARD_ACCRUAL',$2,$3,$4)`,
+      [cycle.referrer_trader_id,reward.toString(),saved.id,"referral-cycle-accrual:"+cycle.id],
+    );
+    await client.query("COMMIT"); open = false;
+    return { accrued: true, rewardId: saved.id, rewardUsdGAtomic: BigInt(saved.reward_usdg_atomic) };
+  } catch(error) {
+    if(open){try{await client.query("ROLLBACK");}catch{/* preserve original */}}
+    throw error;
+  } finally { client.release(); }
+}
+
+/**
  * Requests withdrawal of the referrer's full available balance once it reaches
  * $10. If operations funds are short, the request stays PENDING_FUNDS. When
  * funded, the amount is reserved from operations; no blockchain transfer occurs.
