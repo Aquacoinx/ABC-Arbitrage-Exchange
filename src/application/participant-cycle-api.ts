@@ -370,6 +370,7 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
           additionalReturnUsdGAtomic:terms.additionalReturnUsdGAtomic.toString(),
           totalPayoutUsdGAtomic:terms.totalPayoutUsdGAtomic.toString(),
           marketSellValueUsdGAtomic:evidence.expectedUsdGReturnAtomic.toString(),
+          abcQuantityAtomic:current.abc_acquired_atomic,
           quoteExpiresAt:expiresAt.toISOString(),
           conditions:"Conditional offer. Payout queue begins only after the exact ABC return is finalized.",
         });
