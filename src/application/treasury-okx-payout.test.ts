@@ -136,6 +136,7 @@ test("ambiguous OKX provider failure stays reserved and is never marked failed",
       async request({ method }: { method: string }) {
         if (method === "eth_accounts") return [treasury];
         if (method === "eth_chainId") return "0x1237";
+        if (method === "eth_call") return "0xbebc200";
         if (method === "eth_getTransactionCount") return "0x7";
         if (method === "eth_gasPrice") return "0x3b9aca00";
         if (method === "eth_estimateGas") return "0x186a0";
