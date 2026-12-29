@@ -287,7 +287,7 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
              SELECT id,reserved_usdg_atomic
                FROM abc_private.participant_cycles
               WHERE trader_id=$1 AND status='RETURN_QUOTED'
-                AND return_quote_expires_at <= $2
+                AND return_quote_expires_at <= $2 - interval '30 minutes'
               FOR UPDATE
            ), reset AS (
              UPDATE abc_private.participant_cycles c
@@ -436,7 +436,7 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
         });
       }
       if (cycle.status !== "RETURN_QUOTED" || !cycle.return_quote_expires_at ||
-          new Date(cycle.return_quote_expires_at).getTime() <= now) {
+          new Date(cycle.return_quote_expires_at).getTime() + 30 * 60_000 <= now) {
         return json(409,{error:"ACTIVE_RETURN_QUOTE_REQUIRED"});
       }
       let returned;
@@ -445,7 +445,9 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
           participantWallet:cycle.wallet_address,purchaseTxHash:cycle.purchase_tx_hash,
           purchaseBlockNumber:BigInt(cycle.purchase_block_number),
           purchaseBlockTimestamp:Math.floor(new Date(cycle.purchase_block_timestamp).getTime()/1000),
-          abcQuantityAtomic:BigInt(cycle.abc_acquired_atomic),returnTxHash:input.returnTxHash,
+          abcQuantityAtomic:BigInt(cycle.abc_acquired_atomic),
+          returnQuoteExpiresAtMs:new Date(cycle.return_quote_expires_at).getTime(),
+          returnTxHash:input.returnTxHash,
         });
       } catch(error) {
         const reason=error instanceof Error?error.message:"";
@@ -473,7 +475,7 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
         const clock=await client.query<{now_at:Date}>("SELECT clock_timestamp() AS now_at");
         const dbNow=clock.rows[0]?.now_at;
         if(!(dbNow instanceof Date)) throw new Error("DATABASE_CLOCK_UNAVAILABLE");
-        if(new Date(current.return_quote_expires_at).getTime()<=dbNow.getTime()) {
+        if(new Date(current.return_quote_expires_at).getTime() + 30 * 60_000 <= dbNow.getTime()) {
           throw new Error("ACTIVE_RETURN_QUOTE_REQUIRED");
         }
         const queueAt=dbNow;
