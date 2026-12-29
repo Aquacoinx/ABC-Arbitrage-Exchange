@@ -1226,6 +1226,146 @@ async function submitCycleAction(payload) {
   if (!response.ok) throw new Error(body.reason || body.error || "ABC cycle request failed.");
   return body;
 }
+const ABC_UNIVERSAL_ROUTER = "0x204faca1764b154221e35c0d20abb3c525710498";
+const ABC_PERMIT2 = "0x000000000022d473030f116ddee9f6b43ac78ba3";
+const ABC_USDG = "0x5fc5360d0400a0fd4f2af552add042d716f1d168";
+function abiAddressWord(address) {
+  if (!/^0x[0-9a-f]{40}$/i.test(address)) throw new Error("Invalid contract address.");
+  return address.slice(2).toLowerCase().padStart(64, "0");
+}
+function abiUintWord(value) {
+  const hex = BigInt(value).toString(16);
+  if (hex.length > 64) throw new Error("Transaction amount is out of range.");
+  return hex.padStart(64, "0");
+}
+function parseUsdGAtomic(value) {
+  const match = /^(\d{1,3})(?:\.(\d{1,6}))?$/.exec(String(value).trim());
+  if (!match) throw new Error("Enter a USDG amount with up to 6 decimal places.");
+  return BigInt(match[1]) * 1_000_000n + BigInt((match[2] || "").padEnd(6, "0"));
+}
+async function walletCall(to, data) {
+  const raw = await activeProvider.request({ method: "eth_call", params: [{ to, data }, "latest"] });
+  return BigInt(String(raw));
+}
+async function waitForWalletReceipt(hash, label) {
+  for (let attempt = 0; attempt < 120; attempt++) {
+    const receipt = await activeProvider.request({ method: "eth_getTransactionReceipt", params: [hash] });
+    if (receipt) {
+      if (String(receipt.status).toLowerCase() !== "0x1") throw new Error(label + " transaction reverted.");
+      return receipt;
+    }
+    await new Promise(resolve => setTimeout(resolve, 1500));
+  }
+  throw new Error(label + " transaction is still pending. Keep its hash and verify again later.");
+}
+async function sendParticipantWalletTransaction(to, data, label) {
+  const hash = await activeProvider.request({
+    method: "eth_sendTransaction",
+    params: [{ from: activeAddress, to, data, value: "0x0" }]
+  });
+  if (typeof hash !== "string" || !/^0x[0-9a-f]{64}$/i.test(hash)) {
+    throw new Error("Wallet did not return a valid " + label + " transaction hash.");
+  }
+  await waitForWalletReceipt(hash, label);
+  return hash;
+}
+async function buyAbcFromSite() {
+  const button = $("cycle-buy-abc");
+  const output = $("cycle-buy-status");
+  if (button.disabled) return;
+  button.disabled = true;
+  try {
+    if (!activeProvider || !activeAddress) throw new Error("Connect and sign in with your OKX Wallet first.");
+    const [accounts, chainId] = await Promise.all([
+      activeProvider.request({ method: "eth_accounts" }),
+      activeProvider.request({ method: "eth_chainId" })
+    ]);
+    const wallet = Array.isArray(accounts) ? String(accounts[0] || "") : "";
+    const numericChain = typeof chainId === "string" ? Number.parseInt(chainId, 16) : Number(chainId);
+    if (wallet.toLowerCase() !== activeAddress.toLowerCase()) throw new Error("The connected wallet changed. Sign in again.");
+    if (numericChain !== ABC_ROBINHOOD_CHAIN_ID) throw new Error("Switch OKX Wallet to Robinhood Chain (4663).");
+
+    const amount = parseUsdGAtomic($("cycle-buy-amount").value);
+    if (amount < 1_000_000n || amount > 100_000_000n) throw new Error("Each cycle purchase must be between 1 and 100 USDG.");
+    const balance = await walletCall(ABC_USDG, "0x70a08231" + abiAddressWord(wallet));
+    if (balance < amount) throw new Error("Your wallet does not have enough USDG for this purchase.");
+
+    const erc20Allowance = await walletCall(
+      ABC_USDG, "0xdd62ed3e" + abiAddressWord(wallet) + abiAddressWord(ABC_PERMIT2)
+    );
+    if (erc20Allowance < amount) {
+      output.textContent = "Approve only this purchase amount of USDG for Permit2 in your wallet.";
+      if (erc20Allowance > 0n) {
+        await sendParticipantWalletTransaction(ABC_USDG, "0x095ea7b3" + abiAddressWord(ABC_PERMIT2) + abiUintWord(0), "USDG approval reset");
+      }
+      await sendParticipantWalletTransaction(ABC_USDG, "0x095ea7b3" + abiAddressWord(ABC_PERMIT2) + abiUintWord(amount), "USDG approval");
+    }
+
+    const allowanceRaw = String(await activeProvider.request({
+      method: "eth_call",
+      params: [{
+        to: ABC_PERMIT2,
+        data: "0x927da105" + abiAddressWord(wallet) + abiAddressWord(ABC_USDG) + abiAddressWord(ABC_UNIVERSAL_ROUTER)
+      }, "latest"]
+    }));
+    const allowanceHex = allowanceRaw.startsWith("0x") ? allowanceRaw.slice(2) : allowanceRaw;
+    if (allowanceHex.length < 192) throw new Error("Permit2 returned incomplete allowance data.");
+    const permitAllowance = BigInt("0x" + allowanceHex.slice(0, 64));
+    const permitExpiry = BigInt("0x" + allowanceHex.slice(64, 128));
+    const nowSeconds = BigInt(Math.floor(Date.now() / 1000));
+    const approvalExpiry = nowSeconds + 900n;
+    if (permitAllowance < amount || permitExpiry < nowSeconds + 60n) {
+      output.textContent = "Approve the exact USDG amount for the ABC router through Permit2 (15-minute expiry).";
+      const permitData = "0x87517c45" + abiAddressWord(ABC_USDG) +
+        abiAddressWord(ABC_UNIVERSAL_ROUTER) + abiUintWord(amount) + abiUintWord(approvalExpiry);
+      await sendParticipantWalletTransaction(ABC_PERMIT2, permitData, "Permit2 router approval");
+    }
+
+    output.textContent = "Fetching a fresh PonsFamily quote and preparing the protected ABC purchase…";
+    const prepared = await submitCycleAction({ action: "prepare-purchase", amountUsdGAtomic: amount.toString() });
+    const transaction = prepared.transaction;
+    if (!transaction || String(transaction.to).toLowerCase() !== ABC_UNIVERSAL_ROUTER ||
+        String(transaction.value).toLowerCase() !== "0x0" || typeof transaction.data !== "string") {
+      throw new Error("The server returned an invalid ABC purchase transaction.");
+    }
+    output.textContent = "Quoted " + formatAbc(prepared.expectedAbcOutputAtomic) +
+      " ABC (minimum " + formatAbc(prepared.minimumAbcOutputAtomic) +
+      "). Confirm the exact-input purchase in OKX Wallet.";
+    await activeProvider.request({
+      method: "eth_estimateGas",
+      params: [{ from: wallet, to: transaction.to, data: transaction.data, value: "0x0" }]
+    });
+    const purchaseHash = await activeProvider.request({
+      method: "eth_sendTransaction",
+      params: [{ from: wallet, to: transaction.to, data: transaction.data, value: "0x0" }]
+    });
+    if (typeof purchaseHash !== "string" || !/^0x[0-9a-f]{64}$/i.test(purchaseHash)) {
+      throw new Error("Wallet did not return a valid ABC purchase transaction hash.");
+    }
+    $("cycle-purchase-tx").value = purchaseHash;
+    output.textContent = "Purchase submitted. Waiting for the transaction to be mined…";
+    await waitForWalletReceipt(purchaseHash, "ABC purchase");
+    output.textContent = "Purchase mined. Verifying the PonsFamily swap and starting the one-hour hold…";
+    try {
+      const cycle = await submitCycleAction({ action: "purchase", purchaseTxHash: purchaseHash });
+      activeCycleId = cycle.cycleId;
+      localStorage.setItem("abcActiveCycleId", activeCycleId);
+      await restoreCycleStatus();
+      output.textContent = "ABC purchase verified. Your one-hour wallet hold has started.";
+    } catch (verificationError) {
+      output.textContent = "Purchase is mined but not yet finalized for verification. Your transaction hash is saved; use Verify purchase again after finality. " +
+        (verificationError instanceof Error ? verificationError.message : "");
+      output.dataset.state = "info";
+    }
+  } catch (error) {
+    output.textContent = error instanceof Error ? error.message : "ABC purchase could not be completed.";
+    output.dataset.state = "error";
+  } finally {
+    button.disabled = false;
+  }
+}
+$("cycle-buy-abc").addEventListener("click", buyAbcFromSite);
+
 async function restoreCycleStatus() {
   if (!activeCycleId) return;
   try {
