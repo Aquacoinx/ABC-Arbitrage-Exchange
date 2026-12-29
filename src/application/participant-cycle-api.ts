@@ -684,6 +684,19 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
         const clock = await client.query<{ now_at: Date }>("SELECT clock_timestamp() AS now_at");
         const dbNow = clock.rows[0]?.now_at;
         if (!(dbNow instanceof Date)) throw new Error("DATABASE_CLOCK_UNAVAILABLE");
+        const queueMetrics = await client.query<{ ahead: string; completed: string }>(
+          `SELECT
+             (SELECT count(*)::text FROM abc_private.participant_cycles WHERE status='CANCEL_PENDING') AS ahead,
+             (SELECT count(*)::text FROM abc_private.participant_cycles
+               WHERE status IN ('SETTLED','CANCELLED')
+                 AND settled_at > clock_timestamp() - interval '24 hours') AS completed`,
+        );
+        const cancellationsAhead = Number(queueMetrics.rows[0]?.ahead ?? "0");
+        const completedLast24h = Number(queueMetrics.rows[0]?.completed ?? "0");
+        const throughputPerHour = completedLast24h / 24;
+        const estimatedPrincipalPayoutAt = throughputPerHour > 0
+          ? new Date(dbNow.getTime() + Math.ceil(cancellationsAhead / throughputPerHour * 60 * 60 * 1_000))
+          : null;
         if (releasedPremium > 0n) {
           const updated = await client.query(
             `UPDATE abc_private.treasury_state
@@ -707,16 +720,19 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
           `UPDATE abc_private.participant_cycles
               SET status='CANCEL_PENDING',additional_return_usdg_atomic=0,
                   total_payout_usdg_atomic=$2,reserved_usdg_atomic=$3,
-                  cancel_requested_at=$4,updated_at=clock_timestamp()
+                  cancel_requested_at=$4,payout_queue_entered_at=$5,
+                  estimated_payout_at=$6,updated_at=clock_timestamp()
             WHERE id=$1 AND status='PAYOUT_QUEUED' RETURNING id`,
-          [current.id,principal.toString(),newReserve.toString(),dbNow],
+          [current.id,principal.toString(),newReserve.toString(),dbNow,dbNow,estimatedPrincipalPayoutAt],
         );
         if (updatedCycle.rowCount !== 1) throw new Error("CYCLE_CANCELLATION_STATE_CHANGED");
         await client.query("COMMIT"); open = false;
         return json(200,{
           cycleId:current.id,status:"CANCEL_PENDING",
           principalOnlyPayoutUsdGAtomic:principal.toString(),
-          message:"Cancellation recorded. The additional return has been released; only principal remains reserved for payout.",
+          payoutQueuePosition:cancellationsAhead + 1,
+          estimatedPayoutAt:estimatedPrincipalPayoutAt?.toISOString() ?? null,
+          message:"Cancellation recorded as a priority principal-only payout ahead of profit-bearing cycles. Processing time depends on verified treasury throughput.",
         });
       } catch(error) {
         if(open){try{await client.query("ROLLBACK");}catch{/* keep original */}}
