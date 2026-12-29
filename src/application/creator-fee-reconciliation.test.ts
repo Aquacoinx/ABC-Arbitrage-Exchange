@@ -38,6 +38,14 @@ function fixtures(options: { wrongCurrency?: boolean; alreadyRecorded?: boolean 
     data: "0x" + word(2_700_000n), logIndex: "0x7", blockNumber: "0x12", transactionHash: CLAIM_TX,
   };
   const claimReceipt = receipt(CLAIM_TX, market.centralWallet, market.feeEscrowAddress, "0x12", [claimLog]);
+  const outgoingLog = {
+    address: market.quoteAssetAddress,
+    topics: [TRANSFER, addrTopic(market.centralWallet), addrTopic(participant)],
+    data: "0x" + word(25_000_000n),
+    logIndex: "0x8",
+    blockNumber: "0x13",
+    transactionHash: "0x" + "33".repeat(32),
+  };
   const state = { lastScanned: "0", insertedFee: null as readonly unknown[] | null, treasuryValues: null as readonly unknown[] | null, auditEvents: [] as Array<readonly unknown[]> };
   const pool: SqlPool = {
     connect: async () => {
@@ -48,6 +56,8 @@ function fixtures(options: { wrongCurrency?: boolean; alreadyRecorded?: boolean 
             state.auditEvents.push(values); rowCount = 1;
           } else if (sql.includes("SELECT last_scanned_block")) {
             rows = [{ last_scanned_block: state.lastScanned }]; rowCount = 1;
+          } else if (sql.includes("min(block_number)") && sql.includes("creator_fee_claim_receipts")) {
+            rows = [{ first_block: "18" }]; rowCount = 1;
           } else if (sql.includes("max(block_number)") && sql.includes("creator_fee_claim_receipts")) {
             rows = [{ block_number: null }]; rowCount = 1;
           } else if (sql.startsWith("INSERT INTO abc_private.creator_fee_receipts")) {
@@ -99,6 +109,9 @@ function fixtures(options: { wrongCurrency?: boolean; alreadyRecorded?: boolean 
     }
     if (method === "eth_getLogs") {
       const filter = params[0] as { topics?: string[] };
+      if (filter.topics?.[0] === TRANSFER && filter.topics?.[1]?.toLowerCase() === addrTopic(market.centralWallet).toLowerCase()) {
+        return [outgoingLog];
+      }
       return filter.topics?.[0] === TRANSFER ? [claimLog] : [feeLog];
     }
     if (method === "eth_call") {
@@ -207,11 +220,19 @@ test("central treasury wallet identity is required for treasury status and claim
     treasuryLiquidReservesUsdGAtomic: string;
     treasuryBalanceShortfallUsdGAtomic: string;
     treasuryBalanceCoversLedger: boolean;
+    unmatchedOutgoingTransferCount: number;
+    unmatchedOutgoingTransactionCount: number;
+    unmatchedOutgoingUsdGAtomic: string;
+    unmatchedOutgoingTransfers: Array<{ transactionHash: string; recipient: string; amountUsdGAtomic: string }>;
   };
   assert.equal(statusBody.treasuryOnchainUsdGBalanceAtomic, "1000000");
   assert.equal(statusBody.treasuryLiquidReservesUsdGAtomic, "2700000");
   assert.equal(statusBody.treasuryBalanceShortfallUsdGAtomic, "1700000");
   assert.equal(statusBody.treasuryBalanceCoversLedger, false);
+  assert.equal(statusBody.unmatchedOutgoingTransferCount, 1);
+  assert.equal(statusBody.unmatchedOutgoingTransactionCount, 1);
+  assert.equal(statusBody.unmatchedOutgoingUsdGAtomic, "25000000");
+  assert.equal(statusBody.unmatchedOutgoingTransfers[0]?.recipient, participant);
   assert.equal(f.state.auditEvents[0]?.[1], "CENTRAL_WALLET");
   assert.equal(f.state.auditEvents[0]?.[3], "REQUESTED");
   assert.equal(f.state.auditEvents[1]?.[3], "SUCCEEDED");
