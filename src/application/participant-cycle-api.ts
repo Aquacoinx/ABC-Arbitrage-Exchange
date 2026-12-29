@@ -9,6 +9,8 @@ import { encodeAbcPurchaseCalldata } from "./pons-v4-purchase-calldata.js";
 import { ABC_PONS_V4_MARKET as market } from "./abc-pons-v4-market.js";
 import { MAX_CYCLE_PURCHASE_USDG_ATOMIC } from "../domain/participant-cycle.js";
 
+const MAX_ROLLING_24H_PURCHASE_USDG_ATOMIC = 100_000_000n;
+
 type CycleVerifier = ReturnType<typeof createSettlementVerifier>;
 interface CycleRow {
   id: string; trader_id: string; wallet_address: string; status: string;
