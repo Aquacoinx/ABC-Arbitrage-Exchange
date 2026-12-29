@@ -16,6 +16,12 @@ function setup(overrides: Record<string, unknown> = {}) {
       events.push("wallet:" + method);
       if (method === "eth_accounts") return [treasury];
       if (method === "eth_chainId") return "0x1237";
+      if (method === "eth_call") {
+        const call = params?.[0] as Record<string, unknown>;
+        assert.equal(call.to, "0x5fc5360d0400a0fd4f2af552add042d716f1d168");
+        assert.equal(String(call.data).slice(0, 10), "0x70a08231");
+        return "0xbebc200";
+      }
       if (method === "eth_getTransactionCount") return "0x7";
       if (method === "eth_gasPrice") return "0x3b9aca00";
       if (method === "eth_estimateGas") {
@@ -108,6 +114,7 @@ test("explicit OKX user rejection is journaled as failed so a fresh attempt can 
       async request({ method }: { method: string }) {
         if (method === "eth_accounts") return [treasury];
         if (method === "eth_chainId") return "0x1237";
+        if (method === "eth_call") return "0xbebc200";
         if (method === "eth_getTransactionCount") return "0x7";
         if (method === "eth_gasPrice") return "0x3b9aca00";
         if (method === "eth_estimateGas") return "0x186a0";
@@ -142,4 +149,24 @@ test("ambiguous OKX provider failure stays reserved and is never marked failed",
     /Provider connection lost/
   );
   assert.deepEqual(journalCalls.map(call => call.action), ["reserve"]);
+});
+
+
+test("insufficient live USDG token balance blocks payout reservation and wallet prompt", async () => {
+  const { adapter, journalCalls, events } = setup({
+    provider: {
+      async request({ method }: { method: string }) {
+        if (method === "eth_accounts") return [treasury];
+        if (method === "eth_chainId") return "0x1237";
+        if (method === "eth_call") return "0x989680";
+        throw new Error("Unexpected wallet method " + method);
+      }
+    }
+  });
+  await assert.rejects(
+    adapter.submit({ quoteId, participantWallet: participant, amountUsdGAtomic: "100000000" }),
+    /USDG balance does not cover/
+  );
+  assert.equal(journalCalls.length, 0);
+  assert.equal(events.includes("wallet:eth_sendTransaction"), false);
 });
