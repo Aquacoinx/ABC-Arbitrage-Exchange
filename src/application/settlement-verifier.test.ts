@@ -31,10 +31,11 @@ function fixture(overrides: {
   finalized?: number; buyTimestamp?: bigint; transferTo?: string; payoutFrom?: string;
   transferBlock?: number; payoutBlock?: number; buyIndex?: number; transferIndex?: number; payoutIndex?: number;
   chainId?: string; transferToken?: string; payoutToken?: string; payoutAmount?: bigint;
+  outgoingDuringHold?: boolean; transferTimestamp?: bigint;
 } = {}) {
   const buyHash = "0x" + "11".repeat(32), transferHash = "0x" + "22".repeat(32), payoutHash = "0x" + "33".repeat(32);
   const buyTimestamp = overrides.buyTimestamp ?? baseTime + 5n;
-  const transferTimestamp = baseTime + 6n, payoutTimestamp = baseTime + 10n;
+  const transferTimestamp = overrides.transferTimestamp ?? buyTimestamp + 3_600n, payoutTimestamp = transferTimestamp + 4n;
   const swapLog = {
     address: market.poolManagerAddress, topics: [SWAP, market.poolId, topicAddress(router)],
     data: "0x" + [signed(110n), signed(-95n), word(1n), word(1n), word(0n), word(0n)].join(""),
@@ -58,6 +59,7 @@ function fixture(overrides: {
   const payoutReceipt = receipt(payoutHash, overrides.payoutFrom ?? market.centralWallet, payoutBlock, [
     transfer(overrides.payoutToken ?? market.quoteAssetAddress, market.centralWallet, participant, overrides.payoutAmount ?? 102n, 6),
   ], overrides.payoutIndex ?? 2);
+  transferReceipt.logs.forEach((log: any) => { log.transactionHash = transferHash; });
   const receipts = new Map([[buyHash, buyReceipt], [transferHash, transferReceipt], [payoutHash, payoutReceipt]]);
   const blocks = new Map([
     ["0x10", { number: "0x10", timestamp: "0x" + buyTimestamp.toString(16) }],
@@ -75,6 +77,14 @@ function fixture(overrides: {
       return blocks.get(tag) ?? null;
     }
     if (method === "eth_getTransactionReceipt") return receipts.get(params[0] as string) ?? null;
+    if (method === "eth_getLogs") {
+      const logs = [...transferReceipt.logs];
+      if (overrides.outgoingDuringHold) logs.unshift({
+        ...transfer(market.tokenAddress, participant, router, 1n, 7),
+        transactionHash: "0x" + "44".repeat(32),
+      });
+      return logs;
+    }
     if (method === "eth_getTransactionByHash") return null;
     if (method === "eth_call") {
       const call = params[0] as { to: string; data: string };
