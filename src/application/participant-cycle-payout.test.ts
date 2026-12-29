@@ -41,7 +41,7 @@ function fakePool(status: string, treasuryValues: unknown[][]) {
             return { rows: [{ allowed: 1 }] as Row[], rowCount: 1 };
           }
           if (sql.includes("FROM abc_private.execution_journal")) {
-            return { rows: [{ journaled: false, verified: false }] as Row[], rowCount: 1 };
+            return { rows: [{ journaled: true, verified: true }] as Row[], rowCount: 1 };
           }
           if (sql.includes("FROM abc_private.participant_cycles c")) {
             return { rows: [cycleRow(status)] as Row[], rowCount: 1 };
