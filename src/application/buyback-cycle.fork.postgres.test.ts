@@ -253,6 +253,8 @@ test("pinned Robinhood mainnet fork: live quote, net-profit and treasury reserve
     pool,
     verifyAccessToken: async token => token === "fork-test-session" ? { id: authUserId } : null,
     verifier: {
+      async verifyParticipantPurchase() { throw new Error("not used by legacy settlement test"); },
+      async verifyParticipantReturn() { throw new Error("not used by legacy settlement test"); },
       async verifyParticipantLegs(input) {
         assert.equal(input.participantWallet.toLowerCase(), participant);
         return {
