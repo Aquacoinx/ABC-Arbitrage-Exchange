@@ -126,14 +126,14 @@ export function createParticipantStatusHandler(pool: SqlPool, verifyAccessToken:
         // queue service uses row locks, so parallel refreshes remain idempotent.
         const started = await startNextQueueEntry(pool);
         if (started?.id === row.queue_entry_id) {
-          row.queue_status = started.status;
+          row.queue_status = "WAITING";
           row.waiting_started_at = started.waitingStartedAt;
         }
       }
       if (row?.queue_status === "WAITING" && row.waiting_started_at instanceof Date &&
           row.waiting_started_at.getTime() + Number(row.waiting_period_ms) <= Date.now()) {
         const advanced = await advanceQueueEntryToAnalysis(pool, row.queue_entry_id);
-        if (advanced) row.queue_status = advanced.status;
+        if (advanced) row.queue_status = "ANALYSIS";
       }
       if (!row) {
         const profile = await client.query("SELECT 1 FROM abc_private.traders WHERE auth_user_id=$1 AND status='ACTIVE' LIMIT 1", [identity.id]);
