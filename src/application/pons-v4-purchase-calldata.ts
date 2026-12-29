@@ -97,3 +97,17 @@ export function encodeAbcPurchaseCalldata(input: {
     value: "0x0",
   };
 }
+
+
+export function encodeAbcReturnTransferCalldata(amountAbcAtomic: bigint): {
+  to: string; data: string; value: "0x0";
+} {
+  if (amountAbcAtomic <= 0n || amountAbcAtomic >= (1n << 256n)) {
+    throw new Error("INVALID_ABC_RETURN_AMOUNT");
+  }
+  return {
+    to: market.tokenAddress,
+    data: "0xa9059cbb" + addressWord(market.centralWallet) + word(amountAbcAtomic),
+    value: "0x0",
+  };
+}
