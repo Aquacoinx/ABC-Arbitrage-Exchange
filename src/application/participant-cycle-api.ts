@@ -176,7 +176,7 @@ export async function releaseExpiredParticipantCycleQuotes(
 export function createParticipantCycleHandler(deps: ParticipantCycleApiDependencies) {
   return async (request: Request): Promise<Response> => {
     if (request.method !== "POST") return json(405, { error: "METHOD_NOT_ALLOWED" });
-    const bearer = /^Bearer ([^\\s]+)$/i.exec(request.headers.get("authorization") ?? "");
+    const bearer = /^Bearer (\\S+)$/i.exec(request.headers.get("authorization") ?? "");
     if (!bearer) return json(401, { error: "AUTHENTICATION_REQUIRED" });
     const identity = await deps.verifyAccessToken(bearer[1]!);
     if (!identity) return json(401, { error: "INVALID_SESSION" });
