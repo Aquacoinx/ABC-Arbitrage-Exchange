@@ -702,7 +702,7 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
         const completedLast24h = Number(queueMetrics.rows[0]?.completed ?? "0");
         const throughputPerHour = completedLast24h / 24;
         const estimatedPrincipalPayoutAt = throughputPerHour > 0
-          ? new Date(dbNow.getTime() + Math.ceil(cancellationsAhead / throughputPerHour * 60 * 60 * 1_000))
+          ? new Date(dbNow.getTime() + Math.ceil((cancellationsAhead + 1) / throughputPerHour * 60 * 60 * 1_000))
           : null;
         if (releasedPremium > 0n) {
           const updated = await client.query(
