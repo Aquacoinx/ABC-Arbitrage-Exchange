@@ -1233,7 +1233,7 @@ async function restoreCycleStatus() {
       $("quote-result").hidden = false;
     }
     if (body.status === "PAYOUT_QUEUED") {
-      $("cycle-quote-status").textContent = "ABC return verified. Payout queue entered; estimated payout: " + (body.estimatedSettlementWaitMs ? formatDuration(Number(body.estimatedSettlementWaitMs)) : "estimate pending") + ".";
+      $("cycle-quote-status").textContent = "ABC return verified. Payout queue entered at " + (body.payoutQueueEnteredAt ? new Date(body.payoutQueueEnteredAt).toLocaleString() : "—") + ". Estimated payout: " + (body.estimatedPayoutAt ? new Date(body.estimatedPayoutAt).toLocaleString() : "estimate pending") + ".";
       $("cycle-return-form").hidden = true;
     }
   } catch (error) {
