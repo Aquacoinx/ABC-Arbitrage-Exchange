@@ -1224,7 +1224,7 @@ async function restoreCycleStatus() {
     $("cycle-hold-status").textContent = body.holdRemainingMs > 0
       ? "Purchase verified. Your one-hour hold completes at " + new Date(body.holdEligibleAt).toLocaleString() + ". Remaining: " + formatDuration(body.holdRemainingMs) + "."
       : "One-hour hold complete. You can request a live return offer.";
-    $("cycle-request-quote").disabled = body.holdRemainingMs > 0 || body.status === "RETURN_QUOTED" || body.status === "PAYOUT_QUEUED" || body.status === "SETTLED";
+    $("cycle-request-quote").disabled = body.holdRemainingMs > 0 || body.status === "RETURN_QUOTED" || body.status === "PAYOUT_QUEUED" || body.status === "CANCEL_PENDING" || body.status === "CANCELLED" || body.status === "SETTLED";
     if (body.status === "RETURN_QUOTED") {
       $("cycle-return-form").hidden = false;
       $("quote-abc").textContent = formatAbc(body.abcQuantityAtomic) + " ABC";
