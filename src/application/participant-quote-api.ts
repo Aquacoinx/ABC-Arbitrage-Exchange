@@ -59,6 +59,7 @@ export interface TrustedCycleQuoteProvider {
     configuration: Readonly<QuoteMarketConfiguration>,
     inputUsdGAtomic: bigint,
     participantWallet: string,
+    abcQuantityAtomic?: bigint,
   ): Promise<TrustedCycleQuoteEvidence>;
 }
 
