@@ -90,6 +90,32 @@ function asReceipt(value: unknown, txHash: string): TxReceipt {
   }
   return receipt;
 }
+interface RpcTransaction {
+  hash: string;
+  from: string;
+  to: string | null;
+  input: string;
+  value: string;
+  gasPrice?: string;
+}
+function asTransaction(value: unknown, txHash: string): RpcTransaction {
+  if (!value || typeof value !== "object") throw new Error("Treasury payout transaction is unavailable");
+  const tx = value as RpcTransaction;
+  if (tx.hash?.toLowerCase() !== txHash.toLowerCase() ||
+      !tx.from || !tx.to || !/^0x[0-9a-f]*$/i.test(tx.input ?? "") ||
+      typeof tx.value !== "string") {
+    throw new Error("Treasury payout transaction fields are incomplete");
+  }
+  return tx;
+}
+function erc20TransferCalldata(recipient: string, amount: bigint): string {
+  if (!/^0x[0-9a-f]{40}$/i.test(recipient) || amount <= 0n || amount >= (1n << 256n)) {
+    throw new Error("Invalid exact USDG payout transaction terms");
+  }
+  return "0xa9059cbb" +
+    recipient.slice(2).toLowerCase().padStart(64, "0") +
+    amount.toString(16).padStart(64, "0");
+}
 function asBlock(value: unknown): RpcBlock {
   if (!value || typeof value !== "object") throw new Error("Required finalized block is unavailable");
   const block = value as RpcBlock;
@@ -485,8 +511,15 @@ export function createSettlementVerifier(rpc: RpcTransport) {
     }): Promise<VerifiedTreasuryPayout> {
       const wallet = input.participantWallet.toLowerCase();
       const payout = await readFinalReceipt(input.payoutTxHash);
-      if (payout.receipt.from.toLowerCase() !== market.centralWallet) {
+      const transaction = asTransaction(payout.transaction, input.payoutTxHash);
+      if (payout.receipt.from.toLowerCase() !== market.centralWallet ||
+          transaction.from.toLowerCase() !== market.centralWallet) {
         throw new Error("USDG payout was not sent by the configured central treasury wallet");
+      }
+      if (transaction.to.toLowerCase() !== market.quoteAssetAddress ||
+          transaction.input.toLowerCase() !== erc20TransferCalldata(wallet, input.buybackAmountUsdGAtomic) ||
+          BigInt(transaction.value) !== 0n) {
+        throw new Error("Treasury payout transaction does not match the exact USDG token, recipient, amount and zero native value");
       }
       if (!validTxHash(input.participantTransferTxHash)) throw new Error("Participant transfer transaction hash is required");
       const participantTransferReceipt = asReceipt(
