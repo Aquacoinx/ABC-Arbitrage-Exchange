@@ -597,7 +597,7 @@ export function createCreatorFeeReconciliationHandler(dependencies: {
           }
           const client = await dependencies.pool.connect();
           try {
-            const [treasury, accrued, claimed] = await Promise.all([
+            const [treasury, accrued, claimed, operationsReserved] = await Promise.all([
               client.query<{ creator_fees_received_usdg: string; buyback_available_usdg: string; buyback_committed_usdg: string; buyback_spent_usdg: string; operations_retained_usdg: string }>(
                 `SELECT creator_fees_received_usdg::text,buyback_available_usdg::text,
                         buyback_committed_usdg::text,buyback_spent_usdg::text,
@@ -606,9 +606,29 @@ export function createCreatorFeeReconciliationHandler(dependencies: {
               ),
               client.query<{ amount: string }>("SELECT COALESCE(sum(amount_usdg_atomic),0)::text AS amount FROM abc_private.creator_fee_receipts WHERE finalized=true"),
               client.query<{ amount: string }>("SELECT COALESCE(sum(amount_usdg_atomic),0)::text AS amount FROM abc_private.creator_fee_claim_receipts WHERE finalized=true"),
+              client.query<{ amount: string }>("SELECT COALESCE(sum(amount_usdg_atomic),0)::text AS amount FROM abc_private.referral_withdrawals WHERE status='RESERVED_FOR_MANUAL_PAYOUT'"),
             ]);
             const accruedAmount = BigInt(accrued.rows[0]?.amount ?? "0");
             const claimedAmount = BigInt(claimed.rows[0]?.amount ?? "0");
+            const treasuryRow = treasury.rows[0] ?? null;
+            const chainId = BigInt(String(await dependencies.rpc!("eth_chainId", [])));
+            if (chainId !== BigInt(market.chainId)) throw new Error("Treasury balance RPC is connected to the wrong EVM chain");
+            const balanceData = "0x70a08231" + market.centralWallet.slice(2).toLowerCase().padStart(64, "0");
+            const balanceRaw = await dependencies.rpc!("eth_call", [{
+              to: market.quoteAssetAddress, data: balanceData,
+            }, "latest"]);
+            if (typeof balanceRaw !== "string" || !/^0x[0-9a-f]{64}$/i.test(balanceRaw)) {
+              throw new Error("Central treasury USDG balance read returned invalid ABI data");
+            }
+            const onchainBalance = BigInt(balanceRaw);
+            const accountedLiquid = treasuryRow
+              ? BigInt(treasuryRow.buyback_available_usdg) +
+                BigInt(treasuryRow.buyback_committed_usdg) +
+                BigInt(treasuryRow.operations_retained_usdg) +
+                BigInt(operationsReserved.rows[0]?.amount ?? "0")
+              : 0n;
+            const shortfall = accountedLiquid > onchainBalance ? accountedLiquid - onchainBalance : 0n;
+            const balanceCoversLedger = treasuryRow !== null && onchainBalance >= accountedLiquid;
             return {
               status: "TREASURY_STATUS",
               finalizedBlockNumber: finalizedBlock.toString(),
@@ -617,14 +637,20 @@ export function createCreatorFeeReconciliationHandler(dependencies: {
               creatorFeeAccruedUsdGAtomic: accruedAmount.toString(),
               creatorFeeClaimedUsdGAtomic: claimedAmount.toString(),
               creatorFeeUnclaimedUsdGAtomic: (accruedAmount - claimedAmount).toString(),
-              treasury: treasury.rows[0] ?? null,
+              treasury: treasuryRow,
+              treasuryOnchainUsdGBalanceAtomic: onchainBalance.toString(),
+              treasuryLiquidReservesUsdGAtomic: treasuryRow ? accountedLiquid.toString() : null,
+              treasuryBalanceShortfallUsdGAtomic: treasuryRow ? shortfall.toString() : null,
+              treasuryBalanceCoversLedger: balanceCoversLedger,
             };
           } finally { client.release(); }
         }, (value) => ({ finalizedBlockNumber: value.finalizedBlockNumber,
           feeEscrowClaimableBlockTag: value.feeEscrowClaimableBlockTag,
           feeEscrowClaimableUsdGAtomic: value.feeEscrowClaimableUsdGAtomic,
           creatorFeeAccruedUsdGAtomic: value.creatorFeeAccruedUsdGAtomic,
-          creatorFeeClaimedUsdGAtomic: value.creatorFeeClaimedUsdGAtomic }));
+          creatorFeeClaimedUsdGAtomic: value.creatorFeeClaimedUsdGAtomic,
+          treasuryBalanceCoversLedger: value.treasuryBalanceCoversLedger,
+          treasuryBalanceShortfallUsdGAtomic: value.treasuryBalanceShortfallUsdGAtomic }));
         return json(200, result);
       }
       return json(400, { error: "UNSUPPORTED_RECONCILIATION_ACTION" });
