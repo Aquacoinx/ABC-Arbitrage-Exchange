@@ -193,7 +193,7 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
     if (action === "prepare-purchase") {
       if (deps.purchaseEnabled !== true) return json(503, { error: "PARTICIPANT_PURCHASE_DISABLED" });
       if (!deps.provider || !deps.configuration) return json(503, { error: "TRUSTED_PONS_QUOTE_PROVIDER_UNAVAILABLE" });
-      if (typeof input.amountUsdGAtomic !== "string" || !/^\\d{1,78}$/.test(input.amountUsdGAtomic)) {
+      if (typeof input.amountUsdGAtomic !== "string" || !/^\d{1,78}$/.test(input.amountUsdGAtomic)) {
         return json(400, { error: "VALID_USDG_PURCHASE_AMOUNT_REQUIRED" });
       }
       const amount = BigInt(input.amountUsdGAtomic);
