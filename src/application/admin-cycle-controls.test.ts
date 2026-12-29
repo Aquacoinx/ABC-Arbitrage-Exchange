@@ -30,6 +30,8 @@ test("manual early approval rejects a cycle that is already eligible", () => {
 
 test("manual wait extension adds minutes after the later of now and current eligibility", () => {
   const result = planAdminCycleMutation(cycle(), { type: "EXTEND_WAIT", minutes: 30 }, now);
+  assert.equal(result.kind, "UPDATE_HOLD");
+  if (result.kind !== "UPDATE_HOLD") throw new Error("Expected an updated hold");
   assert.equal(result.holdEligibleAt.toISOString(), "2026-12-29T13:30:00.000Z");
 });
 
