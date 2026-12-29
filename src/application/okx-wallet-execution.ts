@@ -1,30 +1,36 @@
 import { assertExecutionPolicy, type ExecutionPolicy, type ExecutionRequest, type ExecutionJournal } from "./execution-controller.js";
 
-export interface OkxEip1193Provider {
+export interface Eip1193WalletProvider {
   request(args: { method: string; params?: unknown[] }): Promise<unknown>;
 }
-export interface OkxWalletSubmission {
+export interface EvmWalletSubmission {
   status: "SUBMITTED" | "ALREADY_SUBMITTED";
   transactionHash?: string;
 }
-declare global { interface Window { okxwallet?: OkxEip1193Provider; } }
+declare global { interface Window { ethereum?: Eip1193WalletProvider; okxwallet?: Eip1193WalletProvider; } }
 const CHAIN_ID_HEX = "0x1237";
 const TX_HASH = /^0x[0-9a-f]{64}$/i;
 
-export function getInjectedOkxWalletProvider(): OkxEip1193Provider {
-  if (typeof window === "undefined" || !window.okxwallet?.request) {
-    throw new Error("OKX Wallet provider is not available in this browser");
+export function getInjectedEvmWalletProvider(provider?: Eip1193WalletProvider): Eip1193WalletProvider {
+  const injected = provider ?? (typeof window !== "undefined" ? window.ethereum ?? window.okxwallet : undefined);
+  if (!injected || typeof injected.request !== "function") {
+    throw new Error("No injected EIP-1193 EVM wallet provider is available in this browser");
   }
-  return window.okxwallet;
+  return injected;
 }
 
+// Backwards-compatible exports; callers should use the generic EVM names.
+export type OkxEip1193Provider = Eip1193WalletProvider;
+export type OkxWalletSubmission = EvmWalletSubmission;
+export const getInjectedOkxWalletProvider = getInjectedEvmWalletProvider;
+
 /**
- * OKX Wallet's injected EVM provider authorizes and broadcasts through
+ * EVM wallet's injected EVM provider authorizes and broadcasts through
  * eth_sendTransaction. It does not return a raw signed transaction for a
  * server-side broadcaster. This adapter journals before opening confirmation.
  */
-export function createOkxWalletExecutionAdapter(input: {
-  provider: OkxEip1193Provider;
+export function createEvmWalletExecutionAdapter(input: {
+  provider: Eip1193WalletProvider;
   getPolicy: () => Promise<ExecutionPolicy>;
   journal: ExecutionJournal;
   treasuryAddress: string;
@@ -33,16 +39,16 @@ export function createOkxWalletExecutionAdapter(input: {
   const treasury = input.treasuryAddress.toLowerCase();
   if (!/^0x[0-9a-f]{40}$/.test(treasury)) throw new Error("Invalid ABC treasury address");
   return {
-    async submit(request: ExecutionRequest): Promise<OkxWalletSubmission> {
+    async submit(request: ExecutionRequest): Promise<EvmWalletSubmission> {
       const policy = await input.getPolicy();
       assertExecutionPolicy(policy, request, (input.now ?? Date.now)());
-      if (request.chainId !== 4663) throw new Error("OKX Wallet is restricted to Robinhood Chain 4663");
+      if (request.chainId !== 4663) throw new Error("EVM wallet is restricted to Robinhood Chain 4663");
       const chain = await input.provider.request({ method: "eth_chainId" });
-      if (String(chain).toLowerCase() !== CHAIN_ID_HEX) throw new Error("OKX Wallet is not connected to Robinhood Chain 4663");
+      if (String(chain).toLowerCase() !== CHAIN_ID_HEX) throw new Error("EVM wallet is not connected to Robinhood Chain 4663");
       const accounts = await input.provider.request({ method: "eth_accounts" });
       if (!Array.isArray(accounts) || !accounts.some((account) =>
         typeof account === "string" && account.toLowerCase() === treasury)) {
-        throw new Error("The connected OKX Wallet account is not the configured ABC treasury");
+        throw new Error("The connected EVM wallet account is not the configured ABC treasury");
       }
       const canonical = [
         request.chainId, request.to.toLowerCase(), request.data.toLowerCase(),
@@ -69,7 +75,7 @@ export function createOkxWalletExecutionAdapter(input: {
           }],
         });
         if (typeof result !== "string" || !TX_HASH.test(result)) {
-          throw new Error("OKX Wallet returned an invalid transaction hash");
+          throw new Error("EVM wallet returned an invalid transaction hash");
         }
       } catch (error) {
         // Only an explicit EIP-1193 user rejection proves that no transaction
@@ -92,3 +98,6 @@ export function createOkxWalletExecutionAdapter(input: {
     },
   };
 }
+
+// Backwards-compatible alias for existing imports.
+export const createOkxWalletExecutionAdapter = createEvmWalletExecutionAdapter;
