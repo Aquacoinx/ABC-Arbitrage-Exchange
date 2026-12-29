@@ -293,6 +293,7 @@ test("separately verifies a finalized Pons purchase and its one-hour-held ABC re
     purchaseBlockNumber: purchase.purchaseBlockNumber,
     purchaseBlockTimestamp: purchase.purchaseBlockTimestamp,
     abcQuantityAtomic: purchase.abcAcquiredAtomic,
+    returnQuoteExpiresAtMs: Number(baseTime + 3_700n) * 1_000,
     returnTxHash: f.transferHash,
   });
   assert.equal(returned.abcReturnedAtomic, purchase.abcAcquiredAtomic);
