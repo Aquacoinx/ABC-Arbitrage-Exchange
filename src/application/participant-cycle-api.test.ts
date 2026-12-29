@@ -430,3 +430,24 @@ test("purchase registration enforces the rolling 24-hour wallet cap before recor
   assert.equal(body.remainingRolling24hUsdGAtomic, "10000000");
   assert.equal(inserted, false);
 });
+
+
+test("direct purchase quote rejects an amount above remaining rolling 24-hour capacity", async () => {
+  let providerCalled = false;
+  const pool = poolWith((sql) => {
+    if (sql.includes("FROM abc_private.traders")) return { rows: [{ id: traderId, wallet_address: wallet }] };
+    if (sql.includes("COALESCE(sum(purchase_cost_usdg_atomic)")) return { rows: [{ used: "95000000" }] };
+    return { rows: [] };
+  });
+  const handler = createParticipantCycleHandler({
+    pool, verifyAccessToken: async () => ({ id: traderId }), verifier: verifier(),
+    provider: { readCycleEvidence: async () => { providerCalled = true; throw new Error("must not quote"); } },
+    configuration: marketConfig, purchaseEnabled: true,
+  });
+  const response = await handler(makeRequest({ action: "prepare-purchase", amountUsdGAtomic: "10000000" }));
+  const body = await response.json() as Record<string, unknown>;
+  assert.equal(response.status, 409);
+  assert.equal(body.error, "ROLLING_24H_PURCHASE_LIMIT_EXCEEDED");
+  assert.equal(body.remainingRolling24hUsdGAtomic, "5000000");
+  assert.equal(providerCalled, false);
+});
