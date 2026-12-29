@@ -106,7 +106,7 @@ test("does not issue a return quote before the one-hour hold is complete", async
   const handler = createParticipantCycleHandler({
     pool, verifyAccessToken: async () => ({ id: traderId }), verifier: verifier(),
     provider: { readCycleEvidence: async () => { providerCalled = true; throw new Error("must not run"); } },
-    configuration: null,
+    configuration: null, quoteEnabled: true,
   });
   const response = await handler(makeRequest({ action: "quote", cycleId, waitBand: "1_6_HOURS" }));
   const body = await response.json() as Record<string, unknown>;
@@ -121,4 +121,29 @@ test("cycle endpoint requires authentication and a valid action", async () => {
     verifier: verifier(), provider: null, configuration: null,
   });
   assert.equal((await handler(makeRequest({ action: "purchase", purchaseTxHash: purchaseHash }))).status, 401);
+});
+
+
+test("cycle quote issuance remains disabled unless explicitly enabled by production policy", async () => {
+  const pool = poolWith((sql) => {
+    if (sql.includes("FROM abc_private.participant_cycles c")) return {
+      rows: [{
+        id: cycleId, trader_id: traderId, wallet_address: wallet, status: "PURCHASE_VERIFIED",
+        purchase_tx_hash: purchaseHash, purchase_block_number: "100",
+        purchase_block_timestamp: new Date(Date.now() - 90 * 60_000),
+        purchase_cost_usdg_atomic: "50000000", abc_acquired_atomic: "1000000000000000000",
+        purchase_gas_cost_wei: "1", purchase_execution_cost_usdg_atomic: "10000",
+        hold_eligible_at: new Date(Date.now() - 30 * 60_000),
+      }],
+    };
+    return {};
+  });
+  const handler = createParticipantCycleHandler({
+    pool, verifyAccessToken: async () => ({ id: traderId }), verifier: verifier(),
+    provider: null, configuration: null, quoteEnabled: false,
+  });
+  const response = await handler(makeRequest({ action: "quote", cycleId, waitBand: "1_6_HOURS" }));
+  const body = await response.json() as Record<string, unknown>;
+  assert.equal(response.status, 503);
+  assert.equal(body.error, "CYCLE_QUOTE_ISSUANCE_DISABLED");
 });
