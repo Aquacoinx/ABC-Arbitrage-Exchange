@@ -308,3 +308,23 @@ test("separate purchase verifier enforces the $100 per-cycle maximum from actual
     maximumPurchaseCostUsdGAtomic: 99n,
   }), /per-cycle limit/);
 });
+
+
+test("rejects an ABC return mined after its reserved quote expiry", async () => {
+  const f = fixture();
+  const verifier = createSettlementVerifier(f.rpc);
+  const purchase = await verifier.verifyParticipantPurchase({
+    participantWallet: participant,
+    purchaseTxHash: f.buyHash,
+    maximumPurchaseCostUsdGAtomic: 100n,
+  });
+  await assert.rejects(verifier.verifyParticipantReturn({
+    participantWallet: participant,
+    purchaseTxHash: f.buyHash,
+    purchaseBlockNumber: purchase.purchaseBlockNumber,
+    purchaseBlockTimestamp: purchase.purchaseBlockTimestamp,
+    abcQuantityAtomic: purchase.abcAcquiredAtomic,
+    returnQuoteExpiresAtMs: Number(baseTime + 3_604n) * 1_000,
+    returnTxHash: f.transferHash,
+  }), /at least one hour/);
+});
