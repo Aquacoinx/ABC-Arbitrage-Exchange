@@ -537,9 +537,12 @@ $("signin-tab").addEventListener("click", () => setMode("signin"));
 function addWallet(info, provider) {
   if (!provider || typeof provider.request !== "function") return;
   const rdns = typeof info?.rdns === "string" ? info.rdns.trim().toLowerCase() : "";
+  const displayName = typeof info?.name === "string" ? info.name.trim().toLowerCase() : "";
   const existing = [...discovered.entries()].find(([, entry]) =>
     entry.provider === provider ||
-    (rdns && typeof entry.info?.rdns === "string" && entry.info.rdns.trim().toLowerCase() === rdns)
+    (rdns && typeof entry.info?.rdns === "string" && entry.info.rdns.trim().toLowerCase() === rdns) ||
+    (displayName && !displayName.startsWith("evm wallet ") &&
+      typeof entry.info?.name === "string" && entry.info.name.trim().toLowerCase() === displayName)
   );
   if (existing) return existing[0];
   const baseKey = rdns || info.uuid || info.name || "injected-wallet";
@@ -609,15 +612,20 @@ function discoverWallets() {
   providers.forEach((provider, index) => addWallet(injectedWalletInfo(provider, index), provider));
   if (window.okxwallet) addWallet({ name: "OKX Wallet", rdns: "com.okex.wallet" }, window.okxwallet);
 
-  setTimeout(() => {
-    if (!discovered.size) {
-      renderWallets();
-      setStatus("No compatible EVM wallet was found. Open this page in a browser with an EIP-1193 wallet, then refresh.");
-    } else {
-      setStatus(discovered.size + " compatible EVM wallet" + (discovered.size === 1 ? "" : "s") + " found. Choose your wallet to continue.");
-    }
-  }, 900);
-  setTimeout(() => window.__abcWalletDiagnostic && window.__abcWalletDiagnostic("wallet-discovery-complete", discovered.size), 1000);
+  return new Promise((resolve) => {
+    setTimeout(() => {
+      if (!discovered.size) {
+        renderWallets();
+        setStatus("No compatible EVM wallet was found. Open this page in a browser with an EIP-1193 wallet, then refresh.");
+      } else {
+        setStatus(discovered.size + " compatible EVM wallet" + (discovered.size === 1 ? "" : "s") + " found. Choose your wallet to continue.");
+      }
+    }, 900);
+    setTimeout(() => {
+      window.__abcWalletDiagnostic && window.__abcWalletDiagnostic("wallet-discovery-complete", discovered.size);
+      resolve([...discovered.values()]);
+    }, 1000);
+  });
 }
 const activeWalletListeners = new WeakSet();
 function watchActiveWallet(provider) {
@@ -1916,15 +1924,42 @@ function renderAuthenticated(user, address) {
   void loadQueueStatus();
   void loadReferrals();
 }
-async function restoreSession() {
+async function restoreSession(walletDiscoveryReady) {
   const { data } = await supabase.auth.getSession();
   if (!data.session) return;
   const user = data.session.user;
   const identity = user.identities?.find((item) => item.provider === "web3");
-  const address = identity?.identity_data?.sub || identity?.identity_data?.address || "";
-  activeAddress = address;
+  const identityValue = identity?.identity_data?.address || identity?.identity_data?.sub || "";
+  const addressMatch = /0x[0-9a-f]{40}$/i.exec(String(identityValue));
+  const address = addressMatch?.[0] || "";
+  await walletDiscoveryReady;
+
+  // Reattach only a provider that already exposes the exact authenticated
+  // account. Never silently select another wallet or request new permissions.
+  let restoredEntry = null;
+  if (address) {
+    for (const entry of discovered.values()) {
+      try {
+        const accounts = await entry.provider.request({ method: "eth_accounts" });
+        if (Array.isArray(accounts) && accounts.some((account) =>
+          typeof account === "string" && account.toLowerCase() === address.toLowerCase()
+        )) {
+          restoredEntry = entry;
+          break;
+        }
+      } catch { /* try the next compatible provider */ }
+    }
+  }
+  activeProvider = restoredEntry?.provider ?? null;
+  activeWalletInfo = restoredEntry?.info ?? null;
+  if (activeProvider) watchActiveWallet(activeProvider);
   renderAuthenticated(user, address);
-  setStatus("Your existing Supabase session has been restored.", "success");
+  setStatus(
+    activeProvider
+      ? "Your Supabase session and matching EVM wallet connection have been restored."
+      : "Your Supabase session has been restored. Select your matching EVM wallet again before authorizing transactions.",
+    activeProvider ? "success" : "info"
+  );
 }
 $("profile-form").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -1983,8 +2018,8 @@ supabase.auth.onAuthStateChange((event, session) => {
     syncQuoteButton();
   }
 });
-discoverWallets();
-restoreSession();
+const walletDiscoveryReady = discoverWallets();
+restoreSession(walletDiscoveryReady);
 </script>
 </body>
 </html>
