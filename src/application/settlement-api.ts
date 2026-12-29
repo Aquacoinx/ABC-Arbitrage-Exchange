@@ -60,7 +60,7 @@ interface SettlementApiDependencies {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const TX_HASH = /^0x[0-9a-f]{64}$/i;
 
-async function executionReceiptEvidenceAllowsSettlement(pool: SqlPool, transactionHash: string, rpc?: RpcTransport | null): Promise<boolean> {
+async function executionReceiptEvidenceAllowsSettlement(pool: SqlPool, transactionHash: string, rpc?: RpcTransport | null, requireJournal = false): Promise<boolean> {
   const client = await pool.connect();
   try {
     const result = await client.query<{ journaled: boolean; verified: boolean }>(
@@ -82,11 +82,11 @@ async function executionReceiptEvidenceAllowsSettlement(pool: SqlPool, transacti
       [transactionHash],
     );
     const row = result.rows[0];
-    // Wallet-executor transactions must pass the durable reconciliation worker.
-    // The existing manual OKX workflow has no journal row; it remains valid only
-    // because the settlement verifier independently proves the exact finalized
-    // USDG transfer before any settlement record is written.
-    if (row?.journaled !== true || row.verified === true) return true;
+    // Legacy manual settlements may rely on independent receipt verification.
+    // New participant cycles require the journaled OKX path to prevent a
+    // cancellation race while a payout transaction is in flight.
+    if (row?.journaled !== true) return !requireJournal;
+    if (row.verified === true) return true;
   } finally { client.release(); }
   if (rpc) {
     await reconcileSubmittedExecutions(pool, rpc, 1, transactionHash);
@@ -741,7 +741,7 @@ export function createTreasurySettlementOperatorHandler(dependencies: TreasuryOp
         if (cycle.status !== "PAYOUT_QUEUED" && cycle.status !== "CANCEL_PENDING") {
           return json(409, { error: "PARTICIPANT_CYCLE_NOT_READY_FOR_PAYOUT" });
         }
-        if (!await executionReceiptEvidenceAllowsSettlement(dependencies.pool, body.payoutTxHash, dependencies.rpc)) {
+        if (!await executionReceiptEvidenceAllowsSettlement(dependencies.pool, body.payoutTxHash, dependencies.rpc, true)) {
           return json(409, { error: "FINALIZED_EXECUTION_RECEIPT_EVIDENCE_REQUIRED" });
         }
         const payout = await dependencies.verifier.verifyTreasuryPayout({
