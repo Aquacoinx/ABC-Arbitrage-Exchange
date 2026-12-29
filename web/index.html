@@ -1375,7 +1375,10 @@ async function buyAbcFromSite() {
       output.dataset.state = "info";
     }
   } catch (error) {
-    output.textContent = error instanceof Error ? error.message : "ABC purchase could not be completed.";
+    const message = error instanceof Error ? error.message : "ABC purchase could not be completed.";
+    output.textContent = message === "PARTICIPANT_PURCHASE_DISABLED"
+      ? "Direct purchase is not enabled in this deployment. You can still verify an external PonsFamily purchase below."
+      : message;
     output.dataset.state = "error";
   } finally {
     button.disabled = false;
