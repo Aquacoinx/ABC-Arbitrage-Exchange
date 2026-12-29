@@ -397,7 +397,7 @@
 })();
 
 async function loadPublicLeaderboard() {
-  const grid = $("leaderboard-grid");
+  const grid = document.getElementById("leaderboard-grid");
   if (!grid) return;
   const definitions = [
     { key: "highestCycle", title: "Largest completed cycle", money: true },
@@ -427,7 +427,7 @@ async function loadPublicLeaderboard() {
       return '<article class="leaderboard-card"><div class="leaderboard-card-head"><span>0' + (index + 1) +
         '</span><h3>' + definition.title + '</h3></div>' + entries + '</article>';
     }).join("");
-    const updated = $("leaderboard-updated");
+    const updated = document.getElementById("leaderboard-updated");
     if (updated) updated.textContent = "Updated " + new Date(body.updatedAt).toLocaleString() +
       " · Only finalized settlements and verified referral rewards count · Wallet addresses are masked.";
   } catch {
@@ -439,7 +439,7 @@ setInterval(loadPublicLeaderboard, 60000);
 
 
 async function loadPublicLeaderboard() {
-  const grid = $("leaderboard-grid");
+  const grid = document.getElementById("leaderboard-grid");
   if (!grid) return;
   const definitions = [
     { key: "highestCycle", title: "Largest completed cycle", money: true },
@@ -469,7 +469,7 @@ async function loadPublicLeaderboard() {
       return '<article class="leaderboard-card"><div class="leaderboard-card-head"><span>0' + (index + 1) +
         '</span><h3>' + definition.title + '</h3></div>' + entries + '</article>';
     }).join("");
-    const updated = $("leaderboard-updated");
+    const updated = document.getElementById("leaderboard-updated");
     if (updated) updated.textContent = "Updated " + new Date(body.updatedAt).toLocaleString() +
       " · Only finalized settlements and verified referral rewards count · Wallet addresses are masked.";
   } catch {
