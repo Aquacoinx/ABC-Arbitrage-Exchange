@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { AccessTokenVerifier } from "./participant-api.js";
 import type { SqlPool } from "./quote-issuer.js";
-import { accrueReferralReward } from "./referral-accounting.js";
+import { accrueReferralReward, accrueParticipantCycleReferralReward } from "./referral-accounting.js";
 import { reconcileSubmittedExecutions } from "./execution-reconciliation-worker.js";
 import type { RpcTransport } from "./pons-v4-readonly-provider.js";
 import { ABC_PONS_V4_MARKET } from "./abc-pons-v4-market.js";
@@ -729,7 +729,14 @@ export function createTreasurySettlementOperatorHandler(dependencies: TreasuryOp
           if (cycle.payout_tx_hash?.toLowerCase() !== body.payoutTxHash.toLowerCase()) {
             return json(409, { error: "CYCLE_ALREADY_PAID_WITH_DIFFERENT_PAYOUT" });
           }
-          return json(200, { status: cycle.status, cycleId: cycle.id });
+          let referralReward = { accrued: false, rewardUsdGAtomic: "0", pending: false };
+          if (cycle.status === "SETTLED") {
+            try {
+              const reward = await accrueParticipantCycleReferralReward(dependencies.pool, cycle.id);
+              referralReward = { accrued: reward.accrued, rewardUsdGAtomic: reward.rewardUsdGAtomic.toString(), pending: false };
+            } catch { referralReward = { accrued: false, rewardUsdGAtomic: "0", pending: true }; }
+          }
+          return json(200, { status: cycle.status, cycleId: cycle.id, referralReward });
         }
         if (cycle.status !== "PAYOUT_QUEUED" && cycle.status !== "CANCEL_PENDING") {
           return json(409, { error: "PARTICIPANT_CYCLE_NOT_READY_FOR_PAYOUT" });
@@ -745,13 +752,20 @@ export function createTreasurySettlementOperatorHandler(dependencies: TreasuryOp
           payoutTxHash: body.payoutTxHash,
         });
         const finalized = await finalizeParticipantCyclePayout(dependencies.pool, cycle, payout);
+        let referralReward = { accrued: false, rewardUsdGAtomic: "0", pending: false };
+        if (finalized.status === "SETTLED") {
+          try {
+            const reward = await accrueParticipantCycleReferralReward(dependencies.pool, cycle.id);
+            referralReward = { accrued: reward.accrued, rewardUsdGAtomic: reward.rewardUsdGAtomic.toString(), pending: false };
+          } catch { referralReward = { accrued: false, rewardUsdGAtomic: "0", pending: true }; }
+        }
         return json(200, {
           status: finalized.status, cycleId: cycle.id,
           actualSpentUsdGAtomic: finalized.actualSpentUsdGAtomic.toString(),
           payoutAmountUsdGAtomic: payout.payoutAmountUsdGAtomic.toString(),
           realizedReturnUsdGAtomic: finalized.realizedReturnUsdGAtomic.toString(),
           realizedReturnBps: finalized.realizedReturnBps,
-          referralReward: { accrued: false, rewardUsdGAtomic: "0" },
+          referralReward,
         });
       }
       const quote = await getOperatorQuote(dependencies.pool, body.quoteId);
