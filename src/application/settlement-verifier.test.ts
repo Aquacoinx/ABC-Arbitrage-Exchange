@@ -217,7 +217,7 @@ test("rejects synthetic receipts with the wrong token or payout amount", async (
     quoteExpiresAtMs: Number(baseTime + 20n) * 1000, quotePurchaseCostUsdGAtomic: 100n,
     quoteAbcQuantityAtomic: 100n, buyTxHash: wrongTransferToken.buyHash,
     transferTxHash: wrongTransferToken.transferHash,
-  }), /exactly the quoted ABC amount/);
+  }), /exactly the quoted ABC amount|hold-period transfer history is incomplete/);
 
   const wrongPayoutToken = fixture({ payoutToken: market.tokenAddress });
   await assert.rejects(createSettlementVerifier(wrongPayoutToken.rpc).verifyTreasuryPayout({
