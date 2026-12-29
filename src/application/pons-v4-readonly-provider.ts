@@ -84,7 +84,7 @@ export async function readAbcPoolSnapshot(rpc: RpcTransport): Promise<LivePoolSn
   // cannot be mixed across adjacent blocks.
   const blockNumber = BigInt(String(await rpc("eth_blockNumber", [])));
   const blockTag = rpcHex(blockNumber);
-  const [abcDecimals, usdgDecimals, poolManagerCode, quoterCode, stateViewCode, hookCode, abcTokenCode, usdgTokenCode, feeEscrowCode, slot0, liquidity, hookConfigRaw] = await Promise.all([
+  const [abcDecimals, usdgDecimals, poolManagerCode, quoterCode, stateViewCode, hookCode, abcTokenCode, usdgTokenCode, feeEscrowCode, routerCode, permit2Code, slot0, liquidity, hookConfigRaw] = await Promise.all([
     rpc("eth_call", [{ to: market.tokenAddress, data: "0x313ce567" }, blockTag]),
     rpc("eth_call", [{ to: market.quoteAssetAddress, data: "0x313ce567" }, blockTag]),
     rpc("eth_getCode", [market.poolManagerAddress, blockTag]),
@@ -94,6 +94,8 @@ export async function readAbcPoolSnapshot(rpc: RpcTransport): Promise<LivePoolSn
     rpc("eth_getCode", [market.tokenAddress, blockTag]),
     rpc("eth_getCode", [market.quoteAssetAddress, blockTag]),
     rpc("eth_getCode", [market.feeEscrowAddress, blockTag]),
+    rpc("eth_getCode", [market.universalRouterAddress, blockTag]),
+    rpc("eth_getCode", [market.permit2Address, blockTag]),
     rpc("eth_call", [{ to: market.stateViewAddress, data: "0xc815641c" + market.poolId.slice(2) }, blockTag]),
     rpc("eth_call", [{ to: market.stateViewAddress, data: "0xfa6793d5" + market.poolId.slice(2) }, blockTag]),
     rpc("eth_call", [{ to: market.hookAddress, data: "0xad091230" + market.poolId.slice(2) }, blockTag]),
@@ -103,7 +105,7 @@ export async function readAbcPoolSnapshot(rpc: RpcTransport): Promise<LivePoolSn
   if (decimalsA !== market.expectedTokenDecimals || decimalsQ !== market.expectedQuoteDecimals) {
     throw new Error("Live token decimals do not match the reviewed ABC/USDG configuration");
   }
-  for (const code of [poolManagerCode, quoterCode, stateViewCode, hookCode, abcTokenCode, usdgTokenCode, feeEscrowCode]) {
+  for (const code of [poolManagerCode, quoterCode, stateViewCode, hookCode, abcTokenCode, usdgTokenCode, feeEscrowCode, routerCode, permit2Code]) {
     if (typeof code !== "string" || code === "0x" || !/^0x[0-9a-f]+$/i.test(code)) throw new Error("Required v4 contract has no deployed bytecode");
   }
   if (typeof slot0 !== "string" || !/^0x[0-9a-f]{256}$/i.test(slot0)) throw new Error("StateView returned invalid slot0");
