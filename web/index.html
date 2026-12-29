@@ -1232,6 +1232,8 @@ async function submitCycleAction(payload) {
     if (body.error === "ROLLING_24H_PURCHASE_LIMIT_EXCEEDED" && body.remainingRolling24hUsdGAtomic !== undefined) {
       message = "Rolling 24-hour USDG purchase limit reached. Remaining capacity: " +
         usdG(body.remainingRolling24hUsdGAtomic) + " USDG.";
+    } else if (body.error === "ACTIVE_CYCLE_HOLD_MUST_RETURN_FIRST") {
+      message = "Your previous ABC purchase is still in its hold/return stage. Return that exact ABC amount and verify the return before starting another cycle.";
     } else if (body.error === "RETURN_QUOTE_TOO_CLOSE_TO_EXPIRY") {
       message = "The reserved return offer is too close to expiry. Do not transfer ABC; wait for the old reservation to be released before requesting another offer.";
     } else if (body.reason === "RETURN_QUOTE_FINALITY_GRACE_ACTIVE") {
