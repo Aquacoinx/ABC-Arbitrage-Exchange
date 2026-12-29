@@ -143,25 +143,41 @@ async function readGasCostUsdGAtomic(
   blockNumber: bigint,
   blockTimestamp: bigint,
 ): Promise<bigint> {
-  const blockTag = "0x" + blockNumber.toString(16);
-  const [ethDecimalsRaw, usdgDecimalsRaw, ethRoundRaw, usdgRoundRaw] = await Promise.all([
-    rpc("eth_call", [{ to: market.ethUsdFeedAddress, data: "0x313ce567" }, blockTag]),
-    rpc("eth_call", [{ to: market.usdgUsdFeedAddress, data: "0x313ce567" }, blockTag]),
-    rpc("eth_call", [{ to: market.ethUsdFeedAddress, data: "0xfeaf968c" }, blockTag]),
-    rpc("eth_call", [{ to: market.usdgUsdFeedAddress, data: "0xfeaf968c" }, blockTag]),
-  ]);
-  if (Number(BigInt(String(ethDecimalsRaw))) !== 8 || Number(BigInt(String(usdgDecimalsRaw))) !== 8) {
-    throw new Error("Settlement gas oracle decimal precision mismatch");
+  const readAt = async (blockTag: string, referenceTimestamp: bigint) => {
+    const [ethDecimalsRaw, usdgDecimalsRaw, ethRoundRaw, usdgRoundRaw] = await Promise.all([
+      rpc("eth_call", [{ to: market.ethUsdFeedAddress, data: "0x313ce567" }, blockTag]),
+      rpc("eth_call", [{ to: market.usdgUsdFeedAddress, data: "0x313ce567" }, blockTag]),
+      rpc("eth_call", [{ to: market.ethUsdFeedAddress, data: "0xfeaf968c" }, blockTag]),
+      rpc("eth_call", [{ to: market.usdgUsdFeedAddress, data: "0xfeaf968c" }, blockTag]),
+    ]);
+    if (Number(BigInt(String(ethDecimalsRaw))) !== 8 || Number(BigInt(String(usdgDecimalsRaw))) !== 8) {
+      throw new Error("Settlement gas oracle decimal precision mismatch");
+    }
+    const ethRound = String(ethRoundRaw), usdgRound = String(usdgRoundRaw);
+    const ethAnswer = signedWord(ethRound, 1), usdgAnswer = signedWord(usdgRound, 1);
+    const ethUpdatedAt = parseWord(ethRound, 3), usdgUpdatedAt = parseWord(usdgRound, 3);
+    if (ethAnswer <= 0n || usdgAnswer <= 0n ||
+        ethUpdatedAt > referenceTimestamp || usdgUpdatedAt > referenceTimestamp ||
+        referenceTimestamp - ethUpdatedAt > 86_400n || referenceTimestamp - usdgUpdatedAt > 86_400n) {
+      throw new Error("Settlement gas oracle answer is invalid or stale");
+    }
+    return gasCost * ethAnswer * (10n ** 6n) / ((10n ** 18n) * usdgAnswer);
+  };
+
+  // Prefer transaction-block pricing for an auditable historical cost. Some
+  // RPC plans do not retain historical contract state; in that case use fresh
+  // on-chain prices at verification time and apply a 2x cost margin. This
+  // keeps purchase verification available without understating Treasury costs.
+  try {
+    return await readAt("0x" + blockNumber.toString(16), blockTimestamp);
+  } catch {
+    try {
+      const now = BigInt(Math.floor(Date.now() / 1000));
+      return (await readAt("latest", now)) * 2n;
+    } catch {
+      throw new Error("Historical and current gas oracle data are unavailable or stale");
+    }
   }
-  const ethRound = String(ethRoundRaw), usdgRound = String(usdgRoundRaw);
-  const ethAnswer = signedWord(ethRound, 1), usdgAnswer = signedWord(usdgRound, 1);
-  const ethUpdatedAt = parseWord(ethRound, 3), usdgUpdatedAt = parseWord(usdgRound, 3);
-  if (ethAnswer <= 0n || usdgAnswer <= 0n ||
-      ethUpdatedAt > blockTimestamp || usdgUpdatedAt > blockTimestamp ||
-      blockTimestamp - ethUpdatedAt > 86_400n || blockTimestamp - usdgUpdatedAt > 86_400n) {
-    throw new Error("Settlement gas oracle answer is invalid or stale at transaction block");
-  }
-  return gasCost * ethAnswer * (10n ** 6n) / ((10n ** 18n) * usdgAnswer);
 }
 
 export function createSettlementVerifier(rpc: RpcTransport) {
