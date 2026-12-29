@@ -1,9 +1,9 @@
+import { resolveWaitBand, type WaitBandId } from "./wait-bands.js";
+
 export const MIN_DYNAMIC_WAIT_MS = 60 * 60 * 1_000;
 export const MAX_DYNAMIC_WAIT_MS = 24 * 60 * 60 * 1_000;
 export const MIN_DYNAMIC_RETURN_BPS = 200n;
 export const MAX_DYNAMIC_RETURN_BPS = 500n;
-import { resolveWaitBand, type WaitBandId } from "./wait-bands.js";
-
 const BPS = 10_000n;
 
 export interface DynamicQuoteInput {
@@ -31,7 +31,7 @@ export interface DynamicQuoteTerms {
   queuedAheadCount: number;
 }
 
-/** Linear, transparent schedule: 1h = 2%, 24h = 5%, with integer-BPS rounding. */
+/** Linear, transparent schedule: 1h = 2%, 24h = 5%, rounded to integer BPS. */
 export function returnBpsForWait(waitMs: number): bigint {
   if (!Number.isSafeInteger(waitMs) || waitMs < MIN_DYNAMIC_WAIT_MS || waitMs > MAX_DYNAMIC_WAIT_MS) {
     throw new Error("WAIT_MUST_BE_BETWEEN_1_AND_24_HOURS");
@@ -42,15 +42,11 @@ export function returnBpsForWait(waitMs: number): bigint {
     (elapsed * (MAX_DYNAMIC_RETURN_BPS - MIN_DYNAMIC_RETURN_BPS) + range / 2n) / range;
 }
 
-/**
- * Quote availability uses only uncommitted buyback reserve. Queue pressure can
- * extend the estimate; it never invents a replenishment rate or Treasury funds.
- * The transactional quote issuer must still reserve the exact amount atomically.
- */
+/** Uses queue demand and only verified uncommitted Treasury reserve. */
 export function calculateDynamicQuoteTerms(input: DynamicQuoteInput): DynamicQuoteTerms {
   const {
     principalUsdGAtomic, executionCostsUsdGAtomic, availableBuybackReserveUsdGAtomic,
-    selectedWaitMs, queuedAheadCount, completedCyclesPerHour,
+    selectedWaitMs, selectedWaitBand, queuedAheadCount, completedCyclesPerHour,
   } = input;
   if (principalUsdGAtomic <= 0n || executionCostsUsdGAtomic < 0n ||
       availableBuybackReserveUsdGAtomic < 0n) throw new Error("INVALID_DYNAMIC_QUOTE_AMOUNTS");
@@ -64,11 +60,30 @@ export function calculateDynamicQuoteTerms(input: DynamicQuoteInput): DynamicQuo
     : completedCyclesPerHour > 0
       ? Math.ceil(queuedAheadCount / completedCyclesPerHour * 60 * 60 * 1_000)
       : null;
-  const estimatedSettlementWaitMs = estimatedQueueDelayMs === null
+
+  let estimatedSettlementWaitMs = estimatedQueueDelayMs === null
     ? null
     : Math.max(selectedWaitMs, estimatedQueueDelayMs);
+  let bandExceeded = false;
+  if (selectedWaitBand && estimatedQueueDelayMs !== null) {
+    try {
+      estimatedSettlementWaitMs = resolveWaitBand(selectedWaitBand, estimatedQueueDelayMs).estimatedWaitMs;
+    } catch (error) {
+      if (error instanceof Error && error.message === "QUEUE_DELAY_EXCEEDS_SELECTED_WAIT_BAND") bandExceeded = true;
+      else throw error;
+    }
+  }
 
-  if (bandExceeded) {\n    return {\n      available: false, reason: "QUEUE_DELAY_EXCEEDS_SELECTED_WAIT_BAND", selectedWaitMs,\n      estimatedQueueDelayMs, estimatedSettlementWaitMs: null, returnBps: null,\n      additionalReturnUsdGAtomic: null, executionCostsUsdGAtomic,\n      totalPayoutUsdGAtomic: null, requiredBuybackReserveUsdGAtomic: null,\n      treasuryCapacityCycles: 0n, queuedAheadCount,\n    };\n  }\n  if (estimatedSettlementWaitMs === null) {
+  if (bandExceeded) {
+    return {
+      available: false, reason: "QUEUE_DELAY_EXCEEDS_SELECTED_WAIT_BAND", selectedWaitMs,
+      estimatedQueueDelayMs, estimatedSettlementWaitMs: null, returnBps: null,
+      additionalReturnUsdGAtomic: null, executionCostsUsdGAtomic,
+      totalPayoutUsdGAtomic: null, requiredBuybackReserveUsdGAtomic: null,
+      treasuryCapacityCycles: 0n, queuedAheadCount,
+    };
+  }
+  if (estimatedSettlementWaitMs === null) {
     return {
       available: false, reason: "QUEUE_ESTIMATE_UNAVAILABLE", selectedWaitMs,
       estimatedQueueDelayMs, estimatedSettlementWaitMs, returnBps: null,
@@ -99,15 +114,9 @@ export function calculateDynamicQuoteTerms(input: DynamicQuoteInput): DynamicQuo
   return {
     available,
     reason: available ? "AVAILABLE" : "INSUFFICIENT_TREASURY_RESERVE",
-    selectedWaitMs,
-    estimatedQueueDelayMs,
-    estimatedSettlementWaitMs,
-    returnBps,
-    additionalReturnUsdGAtomic,
-    executionCostsUsdGAtomic,
-    totalPayoutUsdGAtomic,
-    requiredBuybackReserveUsdGAtomic,
-    treasuryCapacityCycles,
-    queuedAheadCount,
+    selectedWaitMs, estimatedQueueDelayMs, estimatedSettlementWaitMs,
+    returnBps, additionalReturnUsdGAtomic, executionCostsUsdGAtomic,
+    totalPayoutUsdGAtomic, requiredBuybackReserveUsdGAtomic,
+    treasuryCapacityCycles, queuedAheadCount,
   };
 }
