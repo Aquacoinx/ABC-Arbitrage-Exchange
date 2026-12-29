@@ -453,22 +453,24 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
 
     if (action === "status") {
       const remaining = Math.max(0, new Date(cycle.hold_eligible_at).getTime() - now);
+      const principalOnly = cycle.status === "CANCEL_PENDING" || cycle.status === "CANCELLED";
       return json(200, {
         cycleId: cycle.id, status: cycle.status,
         holdEligibleAt: new Date(cycle.hold_eligible_at).toISOString(),
         holdRemainingMs: remaining,
-        selectedWaitBand: cycle.selected_wait_band,
-        estimatedSettlementWaitMs: cycle.estimated_settlement_wait_ms,
-        returnBps: cycle.return_bps,
-        additionalReturnUsdGAtomic: cycle.additional_return_usdg_atomic,
+        selectedWaitBand: principalOnly ? null : cycle.selected_wait_band,
+        estimatedSettlementWaitMs: principalOnly ? null : cycle.estimated_settlement_wait_ms,
+        returnBps: principalOnly ? 0 : cycle.return_bps,
+        additionalReturnUsdGAtomic: principalOnly ? "0" : cycle.additional_return_usdg_atomic,
         totalPayoutUsdGAtomic: cycle.total_payout_usdg_atomic,
-        marketSellValueUsdGAtomic: cycle.market_sell_value_usdg_atomic,
-        quoteExpiresAt: cycle.return_quote_expires_at,
+        marketSellValueUsdGAtomic: principalOnly ? null : cycle.market_sell_value_usdg_atomic,
+        quoteExpiresAt: principalOnly ? null : cycle.return_quote_expires_at,
         abcQuantityAtomic: cycle.abc_acquired_atomic,
         payoutQueueEnteredAt: cycle.payout_queue_entered_at,
         estimatedPayoutAt: cycle.estimated_payout_at,
         payoutQueuePosition: cycle.payout_queue_position,
         returnTxHash: cycle.return_tx_hash,
+        principalOnly,
       });
     }
 
