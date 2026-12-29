@@ -367,7 +367,7 @@ test("direct purchase preparation returns protected Universal Router calldata on
   let requestedWallet = "";
   let requestedAmount = 0n;
   const pool = poolWith((sql) => {
-    if (sql.includes("FROM abc_private.traders")) return { rows: [{ wallet_address: wallet }] };
+    if (sql.includes("FROM abc_private.traders")) return { rows: [{ id: traderId, wallet_address: wallet }] };
     return { rows: [] };
   });
   const handler = createParticipantCycleHandler({
