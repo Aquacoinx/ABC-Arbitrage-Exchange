@@ -1296,6 +1296,7 @@ $("verify-cycle-return").addEventListener("click", async () => {
   }
 });
 if (activeCycleId) restoreCycleStatus();
+setInterval(() => { if (activeCycleId) restoreCycleStatus(); }, 60000);
 
 async function requestParticipantQuote() {
   if (quoteBusy) return;
