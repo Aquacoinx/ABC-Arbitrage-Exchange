@@ -455,6 +455,14 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
             !current.reserved_usdg_atomic || !current.execution_cost_reserve_usdg_atomic) {
           throw new Error("CYCLE_NOT_ELIGIBLE_FOR_CANCELLATION");
         }
+        const execution = await client.query(
+          `SELECT id FROM abc_private.execution_journal
+            WHERE idempotency_key LIKE $1
+              AND status IN ('RESERVED','SUBMITTED')
+            FOR UPDATE`,
+          [`abc-payout:${current.id}:%`],
+        );
+        if (execution.rows.length) throw new Error("CYCLE_PAYOUT_ALREADY_IN_PROGRESS");
         const principal = BigInt(current.purchase_cost_usdg_atomic);
         const oldReserve = BigInt(current.reserved_usdg_atomic);
         const newReserve = principal + BigInt(current.execution_cost_reserve_usdg_atomic);
@@ -500,7 +508,7 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
       } catch(error) {
         if(open){try{await client.query("ROLLBACK");}catch{/* keep original */}}
         const reason=error instanceof Error?error.message:"";
-        if(/NOT_ELIGIBLE|STATE_CHANGED|INVARIANT/.test(reason)) return json(409,{error:reason});
+        if(/NOT_ELIGIBLE|STATE_CHANGED|INVARIANT|ALREADY_IN_PROGRESS/.test(reason)) return json(409,{error:reason});
         return json(503,{error:"CYCLE_CANCELLATION_UNAVAILABLE"});
       } finally {client.release();}
     }
