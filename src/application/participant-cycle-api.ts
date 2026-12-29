@@ -296,8 +296,8 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
               `INSERT INTO abc_private.treasury_ledger(journal_id,account,delta_usdg_atomic,event_type,reference_id,idempotency_key)
                VALUES ($1,'BUYBACK_AVAILABLE',$2,'RESERVATION_RELEASE',$3,$4),
                       ($1,'BUYBACK_COMMITTED',$5,'RESERVATION_RELEASE',$3,$6)`,
-              [journalId,expired.reserved_usdg_atomic,expired.id,`cycle-expiry:${expired.id}:available`,
-               (-BigInt(expired.reserved_usdg_atomic)).toString(),`cycle-expiry:${expired.id}:committed`],
+              [journalId,expired.reserved_usdg_atomic,expired.id,`cycle-expiry:${expired.id}:${journalId}:available`,
+               (-BigInt(expired.reserved_usdg_atomic)).toString(),`cycle-expiry:${expired.id}:${journalId}:committed`],
             );
           }
           await client.query(
@@ -369,8 +369,8 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
           `INSERT INTO abc_private.treasury_ledger(journal_id,account,delta_usdg_atomic,event_type,reference_id,idempotency_key)
            VALUES ($1,'BUYBACK_AVAILABLE',$2,'QUOTE_RESERVATION',$3,$4),
                   ($1,'BUYBACK_COMMITTED',$5,'QUOTE_RESERVATION',$3,$6)`,
-          [journalId,(-reserve).toString(),current.id,`cycle-reserve:${current.id}:available`,
-           reserve.toString(),`cycle-reserve:${current.id}:committed`],
+          [journalId,(-reserve).toString(),current.id,`cycle-reserve:${current.id}:${journalId}:available`,
+           reserve.toString(),`cycle-reserve:${current.id}:${journalId}:committed`],
         );
         await client.query("COMMIT"); open=false;
         return json(200,{
