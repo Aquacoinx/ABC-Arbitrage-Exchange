@@ -4,6 +4,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { createParticipantStatusHandler, createSupabaseAccessTokenVerifier } from "./participant-api.js";
 import { createParticipantQuoteHandler, type QuoteApiPolicy } from "./participant-quote-api.js";
 import { createParticipantCycleHandler } from "./participant-cycle-api.js";
+import { createAdminCycleControlsHandler } from "./admin-cycle-controls-api.js";
 import { createLeaderboardHandler } from "./leaderboard-api.js";
 import { issuePersistentQuote } from "./quote-issuer.js";
 import { ABC_PONS_V4_MARKET } from "./abc-pons-v4-market.js";
@@ -31,6 +32,7 @@ let creatorFees: ReturnType<typeof createCreatorFeeReconciliationHandler> | unde
 let referralRetry: ReturnType<typeof createReferralAccrualRetryHandler> | undefined;
 let leaderboard: ReturnType<typeof createLeaderboardHandler> | undefined;
 let treasuryMaintenance: ReturnType<typeof createTreasuryMaintenanceHandler> | undefined;
+let adminCycleControls: ReturnType<typeof createAdminCycleControlsHandler> | undefined;
 let activeDatabaseHost = "NOT_INITIALIZED";
 let activeConnectionVariable = "NONE";
 
@@ -182,7 +184,11 @@ function getHandlers() {
   if (!treasuryMaintenance) treasuryMaintenance = createTreasuryMaintenanceHandler(
     pool, process.env.CRON_SECRET ?? null, rpcTransport,
   );
-  return { registration, status, referrals, quote, cycle, settlement, treasurySettlements, creatorFees, referralRetry, treasuryMaintenance, leaderboard };
+  if (!adminCycleControls) adminCycleControls = createAdminCycleControlsHandler({
+    pool,
+    verifyIdentity: createSupabaseParticipantIdentityVerifier(supabaseUrl, anonKey),
+  });
+  return { registration, status, referrals, quote, cycle, settlement, treasurySettlements, creatorFees, referralRetry, treasuryMaintenance, leaderboard, adminCycleControls };
 }
 
 async function toRequest(incoming: IncomingMessage): Promise<Request | Response> {
@@ -221,7 +227,7 @@ async function toRequest(incoming: IncomingMessage): Promise<Request | Response>
 
 /** Vercel Node function adapter for the existing participant application handlers. */
 export async function handleVercelParticipantEndpoint(
-  endpoint: "register" | "status" | "referrals" | "quote" | "cycle" | "settlement" | "treasury-settlements" | "creator-fees" | "referral-retry" | "treasury-maintenance" | "leaderboard",
+  endpoint: "register" | "status" | "referrals" | "quote" | "cycle" | "settlement" | "treasury-settlements" | "creator-fees" | "referral-retry" | "treasury-maintenance" | "leaderboard" | "admin-cycles",
   incoming: IncomingMessage,
   outgoing: ServerResponse,
 ): Promise<void> {
@@ -250,7 +256,9 @@ export async function handleVercelParticipantEndpoint(
                     ? await handlers.referralRetry(request)
                     : endpoint === "leaderboard"
                       ? await handlers.leaderboard(request)
-                      : await handlers.treasuryMaintenance(request);
+                      : endpoint === "admin-cycles"
+                        ? await handlers.adminCycleControls(request)
+                        : await handlers.treasuryMaintenance(request);
     outgoing.writeHead(response.status, Object.fromEntries(response.headers.entries()));
     outgoing.end(Buffer.from(await response.arrayBuffer()));
   } catch (error) {
