@@ -395,9 +395,11 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
         );
         const cycle = result.rows[0];
         if (!cycle) return json(404,{error:"PARTICIPANT_CYCLE_NOT_FOUND"});
-        if (cycle.status !== "RETURN_QUOTED" || !cycle.return_quote_expires_at ||
-            new Date(cycle.return_quote_expires_at).getTime() <= now + 120_000) {
+        if (cycle.status !== "RETURN_QUOTED" || !cycle.return_quote_expires_at) {
           return json(409,{error:"ACTIVE_RETURN_QUOTE_REQUIRED"});
+        }
+        if (new Date(cycle.return_quote_expires_at).getTime() <= now + 120_000) {
+          return json(409,{error:"RETURN_QUOTE_TOO_CLOSE_TO_EXPIRY"});
         }
         const transaction = encodeAbcReturnTransferCalldata(BigInt(cycle.abc_acquired_atomic));
         return json(200,{
