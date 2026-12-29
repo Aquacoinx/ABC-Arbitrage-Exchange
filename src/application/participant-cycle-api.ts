@@ -178,7 +178,8 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
         `SELECT c.*,c.purchase_block_number::text,c.purchase_cost_usdg_atomic::text,
                 c.abc_acquired_atomic::text,c.purchase_gas_cost_wei::text,
                 c.purchase_execution_cost_usdg_atomic::text,
-                c.estimated_settlement_wait_ms::text,c.return_block_number::text
+                c.estimated_settlement_wait_ms::text,c.return_block_number::text,
+                c.quote_evidence->>'expectedUsdGReturnAtomic' AS market_sell_value_usdg_atomic
            FROM abc_private.participant_cycles c
            JOIN abc_private.traders t ON t.id=c.trader_id
           WHERE c.id=$1 AND t.auth_user_id=$2 AND t.status='ACTIVE'`,
@@ -197,6 +198,11 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
         selectedWaitBand: cycle.selected_wait_band,
         estimatedSettlementWaitMs: cycle.estimated_settlement_wait_ms,
         returnBps: cycle.return_bps,
+        additionalReturnUsdGAtomic: cycle.additional_return_usdg_atomic,
+        totalPayoutUsdGAtomic: cycle.total_payout_usdg_atomic,
+        marketSellValueUsdGAtomic: cycle.market_sell_value_usdg_atomic,
+        quoteExpiresAt: cycle.return_quote_expires_at,
+        abcQuantityAtomic: cycle.abc_acquired_atomic,
         returnTxHash: cycle.return_tx_hash,
       });
     }
