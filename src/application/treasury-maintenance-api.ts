@@ -45,7 +45,8 @@ export function createTreasuryMaintenanceHandler(pool: SqlPool, secret: string |
         status: reconciliation.reconciled ? 200 : 409,
         headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
       });
-    } catch {
+    } catch (error) {
+      console.error("[treasury-maintenance] failed", error instanceof Error ? error.message : "unknown error");
       return new Response(JSON.stringify({ error: "TREASURY_MAINTENANCE_FAILED" }), {
         status: 503, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
       });
