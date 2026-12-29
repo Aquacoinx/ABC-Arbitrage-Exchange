@@ -454,6 +454,29 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
     if (action === "status") {
       const remaining = Math.max(0, new Date(cycle.hold_eligible_at).getTime() - now);
       const principalOnly = cycle.status === "CANCEL_PENDING" || cycle.status === "CANCELLED";
+      let estimatedPayoutAt = cycle.estimated_payout_at
+        ? new Date(cycle.estimated_payout_at).toISOString() : null;
+      if (cycle.status === "PAYOUT_QUEUED" || cycle.status === "CANCEL_PENDING") {
+        const queueClient = await deps.pool.connect();
+        try {
+          const throughput = await queueClient.query<{ completed: string }>(
+            `SELECT count(*)::text AS completed FROM abc_private.participant_cycles
+              WHERE status IN ('SETTLED','CANCELLED')
+                AND settled_at > clock_timestamp() - interval '24 hours'`,
+          );
+          const completed = Number(throughput.rows[0]?.completed ?? "0");
+          const ratePerHour = completed / 24;
+          const position = Number(cycle.payout_queue_position ?? 0);
+          if (ratePerHour > 0 && position > 0 && cycle.payout_queue_entered_at) {
+            const queueDelayMs = Math.ceil(position / ratePerHour * 60 * 60 * 1_000);
+            const selectedMinimumMs = principalOnly ? 0 : Number(cycle.estimated_settlement_wait_ms ?? 0);
+            const enteredAt = new Date(cycle.payout_queue_entered_at).getTime();
+            estimatedPayoutAt = new Date(Math.max(enteredAt + selectedMinimumMs, now + queueDelayMs)).toISOString();
+          } else if (principalOnly || position > 1) {
+            estimatedPayoutAt = null;
+          }
+        } finally { queueClient.release(); }
+      }
       return json(200, {
         cycleId: cycle.id, status: cycle.status,
         holdEligibleAt: new Date(cycle.hold_eligible_at).toISOString(),
@@ -467,7 +490,7 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
         quoteExpiresAt: principalOnly ? null : cycle.return_quote_expires_at,
         abcQuantityAtomic: cycle.abc_acquired_atomic,
         payoutQueueEnteredAt: cycle.payout_queue_entered_at,
-        estimatedPayoutAt: cycle.estimated_payout_at,
+        estimatedPayoutAt,
         payoutQueuePosition: cycle.payout_queue_position,
         returnTxHash: cycle.return_tx_hash,
         principalOnly,
