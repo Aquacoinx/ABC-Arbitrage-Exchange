@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createOkxWalletExecutionAdapter } from "./okx-wallet-execution.js";
+import { createEvmWalletExecutionAdapter, createOkxWalletExecutionAdapter } from "./okx-wallet-execution.js";
 import { createExecutionReceiptVerifier } from "./execution-receipt-verifier.js";
 import type { ExecutionPolicy, ExecutionJournal, ExecutionRequest } from "./execution-controller.js";
 import type { RpcTransport } from "./pons-v4-readonly-provider.js";
@@ -154,4 +154,21 @@ test("receipt verifier rejects transaction evidence that differs from the reserv
    label,
   );
  }
+});
+
+test("generic EIP-1193 EVM provider can authorize treasury execution without an OKX identity", async () => {
+ const calls: string[] = [];
+ const adapter = createEvmWalletExecutionAdapter({
+  provider: { async request({ method }) {
+   calls.push(method);
+   if (method === "eth_chainId") return "0x1237";
+   if (method === "eth_accounts") return [treasury];
+   if (method === "eth_sendTransaction") return "0x" + "b".repeat(64);
+   throw new Error("unexpected method");
+  } },
+  getPolicy: async () => policy, journal: journal(), treasuryAddress: treasury, now: () => 1000000
+ });
+ const result = await adapter.submit({ ...request, idempotencyKey: "abc-generic-evm-wallet-0001" });
+ assert.equal(result.status, "SUBMITTED");
+ assert.deepEqual(calls, ["eth_chainId", "eth_accounts", "eth_sendTransaction"]);
 });
