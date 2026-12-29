@@ -1348,7 +1348,8 @@ async function buyAbcFromSite() {
     output.textContent = "Spend " + usdG(amount.toString()) + " USDG for about " +
       formatAbc(prepared.expectedAbcOutputAtomic) + " ABC (minimum " +
       formatAbc(prepared.minimumAbcOutputAtomic) + "). Current market sell reference: " +
-      usdG(prepared.marketSellValueUsdGAtomic) + " USDG. Confirm in your wallet.";
+      usdG(prepared.marketSellValueUsdGAtomic) + " USDG. Remaining rolling 24-hour purchase capacity after this cycle: " +
+      usdG(prepared.remainingRolling24hUsdGAtomic) + " USDG. Confirm in your wallet.";
     await activeProvider.request({
       method: "eth_estimateGas",
       params: [{ from: wallet, to: transaction.to, data: transaction.data, value: "0x0" }]
