@@ -18,6 +18,7 @@ interface CycleRow {
   estimated_settlement_wait_ms: string | null; return_bps: number | null;
   additional_return_usdg_atomic: string | null; total_payout_usdg_atomic: string | null;
   return_quote_expires_at: Date | null; return_tx_hash: string | null;
+  market_sell_value_usdg_atomic?: string | null;
   return_block_number: string | null; return_block_timestamp: Date | null;
 }
 export interface ParticipantCycleApiDependencies {
