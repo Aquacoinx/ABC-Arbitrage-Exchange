@@ -512,6 +512,111 @@ async function getOperatorQuote(pool: SqlPool, quoteId: string): Promise<OwnedQu
   } finally { client.release(); }
 }
 
+interface OperatorCycleRow {
+  id: string; trader_id: string; wallet_address: string; status: string;
+  purchase_cost_usdg_atomic: string; total_payout_usdg_atomic: string;
+  abc_acquired_atomic: string; abc_returned_atomic: string;
+  return_tx_hash: string; return_block_number: string;
+  reserved_usdg_atomic: string; payout_tx_hash: string | null;
+}
+async function getOperatorCycle(pool: SqlPool, cycleId: string): Promise<OperatorCycleRow | null> {
+  const client = await pool.connect();
+  try {
+    const result = await client.query<OperatorCycleRow>(
+      `SELECT c.id,c.trader_id,c.wallet_address,c.status,
+              c.purchase_cost_usdg_atomic::text,c.total_payout_usdg_atomic::text,
+              c.abc_acquired_atomic::text,c.abc_returned_atomic::text,
+              c.return_tx_hash,c.return_block_number::text,
+              c.reserved_usdg_atomic::text,c.payout_tx_hash
+         FROM abc_private.participant_cycles c
+         JOIN abc_private.traders t ON t.id=c.trader_id
+        WHERE c.id=$1 AND lower(t.wallet_address)=lower(c.wallet_address)`,
+      [cycleId],
+    );
+    return result.rows[0] ?? null;
+  } finally { client.release(); }
+}
+
+async function finalizeParticipantCyclePayout(
+  pool: SqlPool,
+  cycle: OperatorCycleRow,
+  payout: Awaited<ReturnType<SettlementVerifier["verifyTreasuryPayout"]>>,
+): Promise<{ status: "SETTLED" | "CANCELLED"; actualSpentUsdGAtomic: bigint }> {
+  const reserved = BigInt(cycle.reserved_usdg_atomic);
+  const actualSpent = payout.payoutAmountUsdGAtomic + payout.payoutExecutionCostUsdGAtomic;
+  const availableDelta = reserved - actualSpent;
+  const finalStatus = cycle.status === "CANCEL_PENDING" ? "CANCELLED" : "SETTLED";
+  const client = await pool.connect();
+  let open = false;
+  try {
+    await client.query("BEGIN ISOLATION LEVEL READ COMMITTED"); open = true;
+    await client.query("SELECT id FROM abc_private.traders WHERE id=$1 FOR UPDATE", [cycle.trader_id]);
+    await client.query("SELECT singleton FROM abc_private.treasury_state WHERE singleton=true FOR UPDATE");
+    const locked = await client.query<OperatorCycleRow>(
+      "SELECT id,trader_id,wallet_address,status,purchase_cost_usdg_atomic::text,total_payout_usdg_atomic::text,abc_acquired_atomic::text,abc_returned_atomic::text,return_tx_hash,return_block_number::text,reserved_usdg_atomic::text,payout_tx_hash FROM abc_private.participant_cycles WHERE id=$1 AND trader_id=$2 FOR UPDATE",
+      [cycle.id, cycle.trader_id],
+    );
+    const current = locked.rows[0];
+    if (!current) throw new Error("PARTICIPANT_CYCLE_NOT_FOUND");
+    if (current.status === "SETTLED" || current.status === "CANCELLED") {
+      if (current.payout_tx_hash?.toLowerCase() !== payout.payoutTxHash.toLowerCase()) {
+        throw new Error("CYCLE_ALREADY_PAID_WITH_DIFFERENT_TRANSACTION");
+      }
+      await client.query("COMMIT"); open = false;
+      return { status: current.status, actualSpentUsdGAtomic: actualSpent };
+    }
+    if (current.status !== "PAYOUT_QUEUED" && current.status !== "CANCEL_PENDING") {
+      throw new Error("PARTICIPANT_CYCLE_NOT_READY_FOR_PAYOUT");
+    }
+    if (current.return_tx_hash.toLowerCase() !== cycle.return_tx_hash.toLowerCase() ||
+        BigInt(current.return_block_number) !== BigInt(cycle.return_block_number) ||
+        BigInt(current.total_payout_usdg_atomic) !== payout.payoutAmountUsdGAtomic ||
+        BigInt(current.reserved_usdg_atomic) !== reserved) {
+      throw new Error("PARTICIPANT_CYCLE_PAYOUT_TERMS_CHANGED");
+    }
+    const treasury = await client.query(
+      `UPDATE abc_private.treasury_state
+          SET buyback_committed_usdg=buyback_committed_usdg-$1,
+              buyback_spent_usdg=buyback_spent_usdg+$2,
+              buyback_available_usdg=buyback_available_usdg+$3,
+              updated_at=clock_timestamp()
+        WHERE singleton=true AND buyback_committed_usdg >= $1
+          AND ($3::numeric >= 0 OR buyback_available_usdg >= -$3::numeric)
+        RETURNING singleton`,
+      [reserved.toString(),actualSpent.toString(),availableDelta.toString()],
+    );
+    if (treasury.rowCount !== 1) throw new Error("CYCLE_PAYOUT_EXCEEDS_RESERVED_TREASURY_CAPACITY");
+    const journalId = randomUUID();
+    await client.query(
+      `INSERT INTO abc_private.treasury_ledger
+         (journal_id,account,delta_usdg_atomic,event_type,reference_id,idempotency_key)
+       VALUES
+         ($1,'BUYBACK_COMMITTED',$2,'BUYBACK_SETTLEMENT',$3,$4),
+         ($1,'BUYBACK_SPENT',$5,'BUYBACK_SETTLEMENT',$3,$6),
+         ($1,'BUYBACK_AVAILABLE',$7,'BUYBACK_SETTLEMENT',$3,$8)`,
+      [journalId,(-reserved).toString(),cycle.id,`cycle-payout:${cycle.id}:${journalId}:committed`,
+       actualSpent.toString(),`cycle-payout:${cycle.id}:${journalId}:spent`,
+       availableDelta.toString(),`cycle-payout:${cycle.id}:${journalId}:available`],
+    );
+    const updated = await client.query(
+      `UPDATE abc_private.participant_cycles
+          SET status=$2,payout_tx_hash=$3,payout_log_index=$4,
+              actual_payout_usdg_atomic=$5,settled_at=clock_timestamp(),
+              reserved_usdg_atomic=NULL,updated_at=clock_timestamp()
+        WHERE id=$1 AND status IN ('PAYOUT_QUEUED','CANCEL_PENDING')
+        RETURNING id`,
+      [cycle.id,finalStatus,payout.payoutTxHash,payout.payoutLogIndex,
+       payout.payoutAmountUsdGAtomic.toString()],
+    );
+    if (updated.rowCount !== 1) throw new Error("PARTICIPANT_CYCLE_FINALIZATION_STATE_CHANGED");
+    await client.query("COMMIT"); open = false;
+    return { status: finalStatus, actualSpentUsdGAtomic: actualSpent };
+  } catch(error) {
+    if(open){try{await client.query("ROLLBACK");}catch{/* preserve original */}}
+    throw error;
+  } finally { client.release(); }
+}
+
 async function queryTreasuryOperator<T>(pool: SqlPool, sql: string, values: unknown[] = []) {
   const client = await pool.connect();
   try { return await client.query<T>(sql, values); }
