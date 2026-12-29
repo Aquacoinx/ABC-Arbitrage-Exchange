@@ -17,6 +17,7 @@ interface CycleRow {
   hold_eligible_at: Date; selected_wait_band: WaitBandId | null;
   estimated_settlement_wait_ms: string | null; return_bps: number | null;
   additional_return_usdg_atomic: string | null; total_payout_usdg_atomic: string | null;
+  reserved_usdg_atomic?: string | null; execution_cost_reserve_usdg_atomic?: string | null;
   return_quote_expires_at: Date | null; return_tx_hash: string | null;
   market_sell_value_usdg_atomic?: string | null;
   payout_queue_entered_at?: Date | null; estimated_payout_at?: Date | null;
