@@ -225,3 +225,133 @@ test("cancellation is blocked while an OKX payout reservation is active", async 
   assert.equal(body.error, "CYCLE_PAYOUT_ALREADY_IN_PROGRESS");
   assert.equal(treasuryUpdated, false);
 });
+
+
+const marketConfig = {
+  chainId: 4663, protocolVersion: "UNISWAP_V4_PONS_HOOK", poolType: "UNISWAP_V4_SINGLETON",
+  tokenAddress: "0x0000000000000000000000000000000000000011",
+  poolAddress: "0x0000000000000000000000000000000000000022",
+  poolId: "0x" + "33".repeat(32),
+  hookAddress: "0x0000000000000000000000000000000000000044",
+  quoteAssetAddress: "0x0000000000000000000000000000000000000055",
+  tokenDecimals: 18, quoteAssetDecimals: 6,
+};
+function liveEvidence(input: bigint, abc: bigint, now: number) {
+  return {
+    source: "PONS_FAMILY" as const, chainId: 4663,
+    protocolVersion: "UNISWAP_V4_PONS_HOOK" as const,
+    poolType: "UNISWAP_V4_SINGLETON" as const,
+    tokenAddress: marketConfig.tokenAddress, poolAddress: marketConfig.poolAddress,
+    poolId: marketConfig.poolId, hookAddress: marketConfig.hookAddress,
+    quoteAssetAddress: marketConfig.quoteAssetAddress,
+    tokenDecimals: 18, quoteAssetDecimals: 6,
+    inputUsdGAtomic: input, expectedAbcOutputAtomic: abc,
+    minimumAbcOutputAtomic: abc * 99n / 100n,
+    expectedUsdGReturnAtomic: 45_000_000n,
+    minimumUsdGReturnAtomic: 44_000_000n,
+    executionCostsUsdGAtomic: 100_000n,
+    priceImpactBps: 100n, availableDepthUsdGAtomic: input * 2n,
+    treasuryBalanceUsdGAtomic: 2_000_000_000n,
+    observedAtMs: now - 1_000, expiresAtMs: now + 10_000,
+    poolIdentityVerified: true,
+    hookFeeConfiguration: {
+      creatorTaxBps: 200, protocolFeeShareBps: 3000, hookFeeBps: 100,
+      creatorFeeBps: 270, protocolFeeBps: 30, buybackBurnBps: 5000,
+      maxInternalPriceImpactBps: 300, buybackEnabled: false,
+      buybackVestingSeconds: 0n,
+    },
+    executionCostEvidence: { safetyMultiplier: "2" },
+  };
+}
+function quoteCycleRow() {
+  return {
+    id: cycleId, trader_id: traderId, wallet_address: wallet, status: "PURCHASE_VERIFIED",
+    purchase_tx_hash: purchaseHash, purchase_block_number: "100",
+    purchase_block_timestamp: new Date(Date.now() - 2 * 60 * 60_000),
+    purchase_swap_log_index: 1, purchase_abc_log_index: 2, purchase_usdg_log_indices: [3],
+    purchase_cost_usdg_atomic: "50000000", abc_acquired_atomic: "1000000000000000000",
+    purchase_gas_cost_wei: "1", purchase_execution_cost_usdg_atomic: "10000",
+    hold_eligible_at: new Date(Date.now() - 60 * 60_000),
+    selected_wait_band: null, estimated_settlement_wait_ms: null, return_bps: null,
+    additional_return_usdg_atomic: null, total_payout_usdg_atomic: null,
+    return_quote_expires_at: null, return_tx_hash: null,
+    return_block_number: null, return_block_timestamp: null,
+  };
+}
+function quotePool(queueAhead: number, completed: number, reserve = "1000000000", updates: { reserved?: string } = {}) {
+  const reserved: string[] = [];
+  const pool = poolWith((sql, values) => {
+    if (sql.includes("FROM abc_private.participant_cycles c")) return { rows: [quoteCycleRow()] };
+    if (sql.includes("FROM abc_private.traders")) return { rows: [{ id: traderId }] };
+    if (sql.includes("FROM abc_private.treasury_state") && sql.includes("FOR UPDATE")) {
+      return { rows: [{ buyback_available_usdg: reserve, buyback_committed_usdg: "0", operations_retained_usdg: "0", singleton: true }] };
+    }
+    if (sql.includes("FROM abc_private.participant_cycles WHERE id=$1")) return { rows: [quoteCycleRow()] };
+    if (sql.includes("WITH expired AS")) return { rows: [] };
+    if (sql.startsWith("SELECT buyback_available_usdg::text")) {
+      return { rows: [{ buyback_available_usdg: reserve, buyback_committed_usdg: "0", operations_retained_usdg: "0" }] };
+    }
+    if (sql.includes("SELECT count(*)::text FROM abc_private.participant_cycles")) {
+      return { rows: [{ ahead: String(queueAhead), completed: String(completed) }] };
+    }
+    if (sql.includes("UPDATE abc_private.treasury_state")) {
+      reserved.push(String(values[0]));
+      return { rows: [{ singleton: true }], rowCount: 1 };
+    }
+    if (sql.includes("UPDATE abc_private.participant_cycles")) return { rows: [{ id: cycleId }], rowCount: 1 };
+    return { rows: [], rowCount: 1 };
+  });
+  return { pool, reserved };
+}
+
+test("cycle quote uses exact verified ABC amount, live queue throughput and Treasury reserve", async () => {
+  const now = Date.now();
+  const { pool, reserved } = quotePool(2, 24);
+  let quotedAbc = 0n;
+  const handler = createParticipantCycleHandler({
+    pool, verifyAccessToken: async () => ({ id: traderId }), verifier: verifier(),
+    provider: { readCycleEvidence: async (_config, _input, _wallet, abc) => {
+      quotedAbc = abc!;
+      return liveEvidence(50_000_000n, abc!, now);
+    } },
+    configuration: marketConfig, quoteEnabled: true, now: () => now,
+  });
+  const response = await handler(makeRequest({ action: "quote", cycleId, waitBand: "1_6_HOURS" }));
+  const body = await response.json() as Record<string, unknown>;
+  assert.equal(response.status, 200);
+  assert.equal(quotedAbc, 10n ** 18n);
+  assert.equal(body.waitBand, "1–6 hours");
+  assert.equal(body.estimatedSettlementWaitMs, 2 * 60 * 60 * 1_000);
+  assert.equal(body.returnBps, "213");
+  assert.equal(body.marketSellValueUsdGAtomic, "45000000");
+  assert.equal(reserved.length, 1);
+  assert.equal(reserved[0], "51165000");
+});
+
+test("cycle quote fails closed when live queue demand exceeds the selected band", async () => {
+  const now = Date.now();
+  const { pool, reserved } = quotePool(7, 24);
+  const handler = createParticipantCycleHandler({
+    pool, verifyAccessToken: async () => ({ id: traderId }), verifier: verifier(),
+    provider: { readCycleEvidence: async (_config, _input, _wallet, abc) => liveEvidence(50_000_000n, abc!, now) },
+    configuration: marketConfig, quoteEnabled: true, now: () => now,
+  });
+  const response = await handler(makeRequest({ action: "quote", cycleId, waitBand: "1_6_HOURS" }));
+  const body = await response.json() as Record<string, unknown>;
+  assert.equal(response.status, 409);
+  assert.equal(body.error, "RETURN_QUOTE_UNAVAILABLE");
+  assert.equal(reserved.length, 0);
+});
+
+test("cycle quote fails closed when verified buyback reserve cannot cover principal, premium and costs", async () => {
+  const now = Date.now();
+  const { pool, reserved } = quotePool(0, 0, "1000000");
+  const handler = createParticipantCycleHandler({
+    pool, verifyAccessToken: async () => ({ id: traderId }), verifier: verifier(),
+    provider: { readCycleEvidence: async (_config, _input, _wallet, abc) => liveEvidence(50_000_000n, abc!, now) },
+    configuration: marketConfig, quoteEnabled: true, now: () => now,
+  });
+  const response = await handler(makeRequest({ action: "quote", cycleId, waitBand: "1_6_HOURS" }));
+  assert.equal(response.status, 409);
+  assert.equal(reserved.length, 0);
+});
