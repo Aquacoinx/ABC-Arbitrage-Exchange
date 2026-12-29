@@ -377,7 +377,7 @@ test("direct purchase preparation returns protected Universal Router calldata on
       requestedAmount = amount;
       return liveEvidence(amount, 10n ** 18n, now);
     } },
-    configuration: marketConfig, purchaseEnabled: true, now: () => now,
+    configuration: marketConfig, purchaseEnabled: true, quoteEnabled: true, now: () => now,
   });
   const response = await handler(makeRequest({ action: "prepare-purchase", amountUsdGAtomic: "50000000" }));
   const body = await response.json() as Record<string, any>;
@@ -442,7 +442,7 @@ test("direct purchase quote rejects an amount above remaining rolling 24-hour ca
   const handler = createParticipantCycleHandler({
     pool, verifyAccessToken: async () => ({ id: traderId }), verifier: verifier(),
     provider: { readCycleEvidence: async () => { providerCalled = true; throw new Error("must not quote"); } },
-    configuration: marketConfig, purchaseEnabled: true,
+    configuration: marketConfig, purchaseEnabled: true, quoteEnabled: true,
   });
   const response = await handler(makeRequest({ action: "prepare-purchase", amountUsdGAtomic: "10000000" }));
   const body = await response.json() as Record<string, unknown>;
