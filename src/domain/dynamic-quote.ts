@@ -2,6 +2,8 @@ export const MIN_DYNAMIC_WAIT_MS = 60 * 60 * 1_000;
 export const MAX_DYNAMIC_WAIT_MS = 24 * 60 * 60 * 1_000;
 export const MIN_DYNAMIC_RETURN_BPS = 200n;
 export const MAX_DYNAMIC_RETURN_BPS = 500n;
+import { resolveWaitBand, type WaitBandId } from "./wait-bands.js";
+
 const BPS = 10_000n;
 
 export interface DynamicQuoteInput {
@@ -9,13 +11,14 @@ export interface DynamicQuoteInput {
   executionCostsUsdGAtomic: bigint;
   availableBuybackReserveUsdGAtomic: bigint;
   selectedWaitMs: number;
+  selectedWaitBand?: WaitBandId;
   queuedAheadCount: number;
   completedCyclesPerHour: number;
 }
 
 export interface DynamicQuoteTerms {
   available: boolean;
-  reason: "AVAILABLE" | "INSUFFICIENT_TREASURY_RESERVE" | "QUEUE_ESTIMATE_UNAVAILABLE" | "WAIT_EXCEEDS_24_HOURS";
+  reason: "AVAILABLE" | "INSUFFICIENT_TREASURY_RESERVE" | "QUEUE_ESTIMATE_UNAVAILABLE" | "WAIT_EXCEEDS_24_HOURS" | "QUEUE_DELAY_EXCEEDS_SELECTED_WAIT_BAND";
   selectedWaitMs: number;
   estimatedQueueDelayMs: number | null;
   estimatedSettlementWaitMs: number | null;
@@ -65,7 +68,7 @@ export function calculateDynamicQuoteTerms(input: DynamicQuoteInput): DynamicQuo
     ? null
     : Math.max(selectedWaitMs, estimatedQueueDelayMs);
 
-  if (estimatedSettlementWaitMs === null) {
+  if (bandExceeded) {\n    return {\n      available: false, reason: "QUEUE_DELAY_EXCEEDS_SELECTED_WAIT_BAND", selectedWaitMs,\n      estimatedQueueDelayMs, estimatedSettlementWaitMs: null, returnBps: null,\n      additionalReturnUsdGAtomic: null, executionCostsUsdGAtomic,\n      totalPayoutUsdGAtomic: null, requiredBuybackReserveUsdGAtomic: null,\n      treasuryCapacityCycles: 0n, queuedAheadCount,\n    };\n  }\n  if (estimatedSettlementWaitMs === null) {
     return {
       available: false, reason: "QUEUE_ESTIMATE_UNAVAILABLE", selectedWaitMs,
       estimatedQueueDelayMs, estimatedSettlementWaitMs, returnBps: null,
