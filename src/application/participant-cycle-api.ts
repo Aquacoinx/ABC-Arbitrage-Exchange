@@ -327,6 +327,12 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
           }
         }
 
+        const refreshedTreasury = await client.query<{
+          buyback_available_usdg: string; buyback_committed_usdg: string; operations_retained_usdg: string;
+        }>("SELECT buyback_available_usdg::text,buyback_committed_usdg::text,operations_retained_usdg::text FROM abc_private.treasury_state WHERE singleton=true");
+        const currentReserves = refreshedTreasury.rows[0];
+        if (!currentReserves) throw new Error("TREASURY_STATE_UNAVAILABLE_AFTER_EXPIRY_RELEASE");
+
         const queue = await client.query<{ ahead: string; completed: string }>(
           `SELECT
              (SELECT count(*)::text FROM abc_private.participant_cycles
@@ -339,9 +345,9 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
         const queuedAheadCount = Number(queue.rows[0]?.ahead ?? "0");
         const completedLast24h = Number(queue.rows[0]?.completed ?? "0");
         const band = WAIT_BANDS.find((item) => item.id === input.waitBand)!;
-        const availableReserve = BigInt(reserves.buyback_available_usdg);
+        const availableReserve = BigInt(currentReserves.buyback_available_usdg);
         const onchainBalance = evidence.treasuryBalanceUsdGAtomic;
-        const accounted = availableReserve + BigInt(reserves.buyback_committed_usdg) + BigInt(reserves.operations_retained_usdg);
+        const accounted = availableReserve + BigInt(currentReserves.buyback_committed_usdg) + BigInt(currentReserves.operations_retained_usdg);
         if (onchainBalance < accounted) throw new Error("ONCHAIN_TREASURY_BALANCE_BELOW_ACCOUNTED_LEDGER");
         const terms = calculateDynamicQuoteTerms({
           principalUsdGAtomic: BigInt(current.purchase_cost_usdg_atomic),
