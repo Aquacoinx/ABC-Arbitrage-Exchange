@@ -14,6 +14,8 @@ export const ABC_PONS_V4_MARKET = Object.freeze({
   quoterAddress: "0x8dc178efb8111bb0973dd9d722ebeff267c98f94",
   hookAddress: "0xb496109611aafb4f4b3792fff19f7bc80e5d65cc",
   feeEscrowAddress: "0xbb7cfc31ce0f041d8c63c6a21d8c1076e29ee95c",
+  universalRouterAddress: "0x204fac a1764b154221e35c0d20abb3c525710498".replaceAll(" ", ""),
+  permit2Address: "0x000000000022d473030f116ddee9f6b43ac78ba3",
   ethUsdFeedAddress: "0x78f3556b67e17df817d51ef5a990cdaF09e8d3a9",
   usdgUsdFeedAddress: "0x61b7e5650328764b076a108eff5fa7282a1b9ad2",
   expectedCreatorTaxBps: 200,
