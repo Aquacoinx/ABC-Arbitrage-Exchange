@@ -251,7 +251,7 @@ test("rejects synthetic receipts with the wrong token or payout amount", async (
     participantWallet: participant, minimumBlockNumber: 17n,
     participantTransferTxHash: wrongPayoutAmount.transferHash,
     buybackAmountUsdGAtomic: 102n, payoutTxHash: wrongPayoutAmount.payoutHash,
-  }), /exact central-to-participant USDG transfer/);
+  }), /exact central-to-participant USDG transfer|does not match the exact USDG token/);
 });
 
 
