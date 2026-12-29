@@ -4,7 +4,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { createTreasurySettlementOperatorHandler } from "./settlement-api.js";
 import { ABC_PONS_V4_MARKET } from "./abc-pons-v4-market.js";
-import type { SettlementVerifier } from "./settlement-verifier.js";
+type TestVerifier = NonNullable<Parameters<typeof createTreasurySettlementOperatorHandler>[0]["verifier"]>;
 
 const pool = new Pool({
   host: process.env.PGHOST ?? "localhost",
@@ -166,7 +166,7 @@ test("participant cycle payout finalization writes immutable settlement evidence
           payoutBlockNumber: 201n, payoutBlockTimestamp: Math.floor(Date.now() / 1_000),
         };
       },
-    } as unknown as SettlementVerifier;
+    } as unknown as TestVerifier;
     const handler = createTreasurySettlementOperatorHandler({
       pool, verifier, rpc: null,
       verifyIdentity: async (token) => token === "cycle-test-operator"
