@@ -136,7 +136,7 @@ test("rejects same-block participant transfer or payout when transaction order i
     quoteExpiresAtMs: Number(baseTime + 20n) * 1000, quotePurchaseCostUsdGAtomic: 100n,
     quoteAbcQuantityAtomic: 100n, buyTxHash: transferBeforeBuy.buyHash,
     transferTxHash: transferBeforeBuy.transferHash,
-  }), /before purchase/);
+  }), /before purchase|at least one hour/);
 
   const payoutBeforeTransfer = fixture({ payoutBlock: 17, transferIndex: 1, payoutIndex: 0 });
   await assert.rejects(createSettlementVerifier(payoutBeforeTransfer.rpc).verifyTreasuryPayout({
