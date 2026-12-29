@@ -318,7 +318,10 @@ export function createSettlementVerifier(rpc: RpcTransport) {
       const returnedLogIndex = logIndex(treasuryTransfers[0]!);
       let verifiedReturnLog = false;
       for (const log of outgoingLogsRaw as RpcLog[]) {
-        if (!log || typeof log.transactionHash !== "string" || !validTxHash(log.transactionHash)) {
+        if (!log || typeof log.transactionHash !== "string" || !validTxHash(log.transactionHash) ||
+            log.address.toLowerCase() !== market.tokenAddress ||
+            log.topics[0]?.toLowerCase() !== TRANSFER_TOPIC ||
+            topicAddress(log.topics[1]!).toLowerCase() !== wallet) {
           throw new Error("ABC hold-period transfer history is incomplete");
         }
         if (log.transactionHash.toLowerCase() === input.returnTxHash.toLowerCase()) {
@@ -435,7 +438,10 @@ export function createSettlementVerifier(rpc: RpcTransport) {
       if (!Array.isArray(outgoingLogsRaw)) throw new Error("ABC hold-period transfer history is unavailable");
       const outgoingLogs = outgoingLogsRaw as RpcLog[];
       for (const log of outgoingLogs) {
-        if (!log || typeof log.transactionHash !== "string" || !validTxHash(log.transactionHash)) {
+        if (!log || typeof log.transactionHash !== "string" || !validTxHash(log.transactionHash) ||
+            log.address.toLowerCase() !== market.tokenAddress ||
+            log.topics[0]?.toLowerCase() !== TRANSFER_TOPIC ||
+            topicAddress(log.topics[1]!).toLowerCase() !== wallet) {
           throw new Error("ABC hold-period transfer history is incomplete");
         }
         if (log.transactionHash.toLowerCase() === input.transferTxHash.toLowerCase()) continue;
