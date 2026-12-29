@@ -142,6 +142,7 @@ function getHandlers() {
     verifier: rpcTransport ? createSettlementVerifier(rpcTransport) : null,
     provider: rpcTransport ? createPonsV4ReadOnlyProvider(rpcTransport) : null,
     quoteEnabled: process.env.ABC_QUOTE_POLICY_ENABLED === "true",
+    purchaseEnabled: process.env.ABC_PARTICIPANT_PURCHASE_ENABLED === "true",
     configuration: {
       chainId: ABC_PONS_V4_MARKET.chainId,
       protocolVersion: "UNISWAP_V4_PONS_HOOK",
