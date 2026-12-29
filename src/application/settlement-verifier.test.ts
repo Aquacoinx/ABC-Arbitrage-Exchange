@@ -326,5 +326,5 @@ test("rejects an ABC return mined after its reserved quote expiry", async () => 
     abcQuantityAtomic: purchase.abcAcquiredAtomic,
     returnQuoteExpiresAtMs: Number(baseTime + 3_604n) * 1_000,
     returnTxHash: f.transferHash,
-  }), /at least one hour/);
+  }), /after the reserved quote expiry/);
 });
