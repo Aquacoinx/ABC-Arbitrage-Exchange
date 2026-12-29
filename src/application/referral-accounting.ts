@@ -120,7 +120,7 @@ export async function accrueParticipantCycleReferralReward(pool: SqlPool, cycleI
       id: string; trader_id: string; referrer_trader_id: string | null; status: string;
       actual_payout_usdg_atomic: string; total_payout_usdg_atomic: string;
       purchase_cost_usdg_atomic: string; purchase_execution_cost_usdg_atomic: string;
-      return_execution_cost_usdg_atomic: string; actual_payout_execution_cost_usdg_atomic: string;
+      return_execution_cost_usdg_atomic: string; actual_payout_execution_cost_usdg_atomic: string | null;
       payout_tx_hash: string | null; settled_at: Date | null;
     }>(
       `SELECT c.id,c.trader_id,t.referred_by_trader_id AS referrer_trader_id,c.status,
