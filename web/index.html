@@ -1239,6 +1239,11 @@ async function restoreCycleStatus() {
     if (body.status === "PAYOUT_QUEUED") {
       $("cycle-quote-status").textContent = "ABC return verified. Payout queue entered at " + (body.payoutQueueEnteredAt ? new Date(body.payoutQueueEnteredAt).toLocaleString() : "—") + ". Estimated payout: " + (body.estimatedPayoutAt ? new Date(body.estimatedPayoutAt).toLocaleString() : "estimate pending") + ".";
       $("cycle-return-form").hidden = true;
+      $("cycle-cancel-form").hidden = false;
+    }
+    if (body.status === "CANCEL_PENDING") {
+      $("cycle-cancel-form").hidden = true;
+      $("cycle-quote-status").textContent = "Cancellation recorded. Only your original principal remains reserved for payout.";
     }
   } catch (error) {
     $("cycle-hold-status").textContent = error instanceof Error ? error.message : "Saved cycle status unavailable.";
@@ -1293,9 +1298,23 @@ $("verify-cycle-return").addEventListener("click", async () => {
     const body = await submitCycleAction({ action: "return", cycleId: activeCycleId, returnTxHash: tx });
     $("cycle-return-form").hidden = true;
     $("cycle-quote-status").textContent = "ABC return verified. Your payout queue started at " + new Date(body.payoutQueueEnteredAt).toLocaleString() + ". Estimated payout: " + new Date(body.estimatedPayoutAt).toLocaleString() + ".";
+    $("cycle-cancel-form").hidden = false;
     $("cycle-request-quote").disabled = true;
   } catch (error) {
     $("cycle-quote-status").textContent = error instanceof Error ? error.message : "ABC return verification failed.";
+    button.disabled = false;
+  }
+});
+$("cycle-cancel").addEventListener("click", async () => {
+  if (!activeCycleId) return;
+  const button = $("cycle-cancel"); button.disabled = true;
+  $("cycle-quote-status").textContent = "Releasing the additional return and preserving only the principal payout reserve…";
+  try {
+    const body = await submitCycleAction({ action: "cancel", cycleId: activeCycleId });
+    $("cycle-cancel-form").hidden = true;
+    $("cycle-quote-status").textContent = "Cancellation recorded. Principal-only payout: " + usdG(body.principalOnlyPayoutUsdGAtomic) + " USDG. The additional return has been released.";
+  } catch (error) {
+    $("cycle-quote-status").textContent = error instanceof Error ? error.message : "Cancellation failed.";
     button.disabled = false;
   }
 });
