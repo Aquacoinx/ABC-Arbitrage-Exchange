@@ -130,10 +130,11 @@ const hookFeeTopic = "0xc532c43b3423e14ef72748f1c8291238829ca0af8ba9b67975ad1483
 const poolFeesSweptTopic = "0x2f3c43579b9064b6f28edcf41608f3815792d274a56afe024359703cb4ea9b30";
 const transferTopic = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
 const centralTopic = "0x" + addressWord(market.central);
-const [hookFeeLogs, sweepLogs, treasuryTransfers] = await Promise.all([
+const [hookFeeLogs, sweepLogs, treasuryTransfers, centralOutgoingTransfers] = await Promise.all([
   rpc("eth_getLogs", [{ address: market.hook, fromBlock: launchBlock, toBlock: "latest", topics: [hookFeeTopic, market.poolId] }]),
   rpc("eth_getLogs", [{ address: market.hook, fromBlock: launchBlock, toBlock: "latest", topics: [poolFeesSweptTopic, market.poolId] }]),
   rpc("eth_getLogs", [{ address: market.usdg, fromBlock: launchBlock, toBlock: "latest", topics: [transferTopic, null, centralTopic] }]),
+  rpc("eth_getLogs", [{ address: market.usdg, fromBlock: launchBlock, toBlock: "latest", topics: [transferTopic, centralTopic] }]),
 ]);
 let totalHookFee = 0n, totalCreatorTax = 0n;
 for (const log of hookFeeLogs) {
@@ -149,6 +150,22 @@ const creatorFeeTransfers = treasuryTransfers.filter(log => {
   return from.toLowerCase() === market.feeEscrow.toLowerCase() || from.toLowerCase() === market.hook.toLowerCase();
 });
 const actualCreatorReceived = creatorFeeTransfers.reduce((sum, log) => sum + parseWord(log.data, 0), 0n);
+const centralIncomingUsdG = treasuryTransfers.reduce((sum, log) => sum + parseWord(log.data, 0), 0n);
+const centralOutgoingUsdG = centralOutgoingTransfers.reduce((sum, log) => sum + parseWord(log.data, 0), 0n);
+const centralOutgoingSummary = centralOutgoingTransfers.slice(-50).map(log => ({
+  transactionHash: log.transactionHash,
+  blockNumber: BigInt(log.blockNumber).toString(),
+  recipient: "0x" + log.topics[2].slice(-40),
+  amountUsdGAtomic: parseWord(log.data, 0).toString(),
+}));
+const centralWalletTransferFlow = {
+  incomingTransferCount: treasuryTransfers.length,
+  incomingUsdGAtomic: centralIncomingUsdG.toString(),
+  outgoingTransferCount: centralOutgoingTransfers.length,
+  outgoingUsdGAtomic: centralOutgoingUsdG.toString(),
+  netTransferFlowUsdGAtomic: (centralIncomingUsdG - centralOutgoingUsdG).toString(),
+  latestOutgoingTransfers: centralOutgoingSummary,
+};
 const swapTopic = "0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f";
 const sampleFeeTx = hookFeeLogs[0]?.transactionHash ?? null;
 const sampleSweepTx = sweepLogs[0]?.transactionHash ?? null;
@@ -287,7 +304,7 @@ const report = {
     sqrtPriceX96: sqrtPriceX96.toString(), tick: tick.toString(),
     activeLiquidity: activeLiquidity.toString(),
     hookFeeConfiguration: hookConfig,
-  feeAccrual: { hookFeeUsdGAtomic: totalHookFee.toString(), creatorTaxUsdGAtomic: totalCreatorTax.toString(), creatorAccruedUsdGAtomic: totalCreatorAccrued.toString(), protocolAccruedUsdGAtomic: totalProtocolAccrued.toString(), hookFeeEventCount: hookFeeLogs.length, poolFeesSweptEventCount: sweepLogs.length, creatorFeeTransfersToTreasuryCount: creatorFeeTransfers.length, actualCreatorUsdGReceivedAtomic: actualCreatorReceived.toString(), pending, sampleTransactions },
+  feeAccrual: { hookFeeUsdGAtomic: totalHookFee.toString(), creatorTaxUsdGAtomic: totalCreatorTax.toString(), creatorAccruedUsdGAtomic: totalCreatorAccrued.toString(), protocolAccruedUsdGAtomic: totalProtocolAccrued.toString(), hookFeeEventCount: hookFeeLogs.length, poolFeesSweptEventCount: sweepLogs.length, creatorFeeTransfersToTreasuryCount: creatorFeeTransfers.length, actualCreatorUsdGReceivedAtomic: actualCreatorReceived.toString(), centralWalletTransferFlow, pending, sampleTransactions },
 
   },
   diagnosticInput: { USDG: "10", atomic: input.toString() },
