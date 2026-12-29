@@ -70,3 +70,30 @@ test("quote cannot promise a settlement window longer than 24 hours", () => {
   assert.equal(terms.reason, "WAIT_EXCEEDS_24_HOURS");
   assert.throws(() => returnBpsForWait(MAX_DYNAMIC_WAIT_MS + 1), /1_AND_24_HOURS/);
 });
+
+
+test("selected wait bands constrain queue estimates without silently changing bands", () => {
+  const inside = calculateDynamicQuoteTerms({
+    principalUsdGAtomic: 100_000_000n,
+    executionCostsUsdGAtomic: 100_000n,
+    availableBuybackReserveUsdGAtomic: 1_000_000_000n,
+    selectedWaitMs: 6 * 60 * 60 * 1_000,
+    selectedWaitBand: "6_12_HOURS",
+    queuedAheadCount: 9,
+    completedCyclesPerHour: 1,
+  });
+  assert.equal(inside.estimatedSettlementWaitMs, 9 * 60 * 60 * 1_000);
+  assert.equal(inside.available, true);
+
+  const outside = calculateDynamicQuoteTerms({
+    principalUsdGAtomic: 100_000_000n,
+    executionCostsUsdGAtomic: 100_000n,
+    availableBuybackReserveUsdGAtomic: 1_000_000_000n,
+    selectedWaitMs: MIN_DYNAMIC_WAIT_MS,
+    selectedWaitBand: "1_6_HOURS",
+    queuedAheadCount: 7,
+    completedCyclesPerHour: 1,
+  });
+  assert.equal(outside.available, false);
+  assert.equal(outside.reason, "QUEUE_DELAY_EXCEEDS_SELECTED_WAIT_BAND");
+});
