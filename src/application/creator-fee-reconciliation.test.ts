@@ -62,6 +62,13 @@ function fixtures(options: { wrongCurrency?: boolean; alreadyRecorded?: boolean 
             rows = [{ amount: "2700000" }]; rowCount = 1;
           } else if (sql.startsWith("INSERT INTO abc_private.creator_fee_claim_receipts")) {
             rows = [{ id: "00000000-0000-4000-8000-000000000002" }]; rowCount = 1;
+          } else if (sql.startsWith("SELECT creator_fees_received_usdg") && sql.includes("FROM abc_private.treasury_state")) {
+            rows = [{
+              creator_fees_received_usdg: "2700000", buyback_available_usdg: "2160000",
+              buyback_committed_usdg: "0", buyback_spent_usdg: "0", operations_retained_usdg: "540000",
+            }]; rowCount = 1;
+          } else if (sql.includes("FROM abc_private.referral_withdrawals WHERE status='RESERVED_FOR_MANUAL_PAYOUT'")) {
+            rows = [{ amount: "0" }]; rowCount = 1;
           } else if (sql.startsWith("UPDATE abc_private.treasury_state")) {
             state.treasuryValues = values; rowCount = 1;
           } else if (sql.startsWith("BEGIN") || sql === "COMMIT" || sql === "ROLLBACK" ||
@@ -77,6 +84,7 @@ function fixtures(options: { wrongCurrency?: boolean; alreadyRecorded?: boolean 
     },
   };
   const rpc: RpcTransport = async (method, params) => {
+    if (method === "eth_chainId") return "0x1237";
     if (method === "eth_getBlockByNumber") {
       const tag = params[0] as string;
       if (tag === "finalized") return { number: "0x20", timestamp: "0x1000" };
@@ -94,6 +102,8 @@ function fixtures(options: { wrongCurrency?: boolean; alreadyRecorded?: boolean 
       return filter.topics?.[0] === TRANSFER ? [claimLog] : [feeLog];
     }
     if (method === "eth_call") {
+      const call = params[0] as { data?: string };
+      if (call.data?.startsWith("0x70a08231")) return "0x" + word(1_000_000n);
       const blockTag = params[1] as string;
       if (blockTag === "0x11") return "0x" + word(2_700_000n);
       if (blockTag === "0x12") return "0x" + word(0n);
@@ -189,6 +199,16 @@ test("central treasury wallet identity is required for treasury status and claim
     body: JSON.stringify({ action: "status" }),
   }));
   assert.equal(status.status, 200);
+  const statusBody = await status.json() as {
+    treasuryOnchainUsdGBalanceAtomic: string;
+    treasuryLiquidReservesUsdGAtomic: string;
+    treasuryBalanceShortfallUsdGAtomic: string;
+    treasuryBalanceCoversLedger: boolean;
+  };
+  assert.equal(statusBody.treasuryOnchainUsdGBalanceAtomic, "1000000");
+  assert.equal(statusBody.treasuryLiquidReservesUsdGAtomic, "2700000");
+  assert.equal(statusBody.treasuryBalanceShortfallUsdGAtomic, "1700000");
+  assert.equal(statusBody.treasuryBalanceCoversLedger, false);
   assert.equal(f.state.auditEvents[0]?.[1], "CENTRAL_WALLET");
   assert.equal(f.state.auditEvents[0]?.[3], "REQUESTED");
   assert.equal(f.state.auditEvents[1]?.[3], "SUCCEEDED");
