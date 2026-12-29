@@ -640,7 +640,9 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
         return json(200, {
           cycleId: cycle.id, status: "CANCEL_PENDING",
           principalOnlyPayoutUsdGAtomic: cycle.purchase_cost_usdg_atomic,
-          message: "Cancellation is already recorded. Only principal is reserved for payout.",
+          payoutQueuePosition: cycle.payout_queue_position ?? null,
+          estimatedPayoutAt: cycle.estimated_payout_at ? new Date(cycle.estimated_payout_at).toISOString() : null,
+          message: "Cancellation is already recorded as a priority principal-only payout.",
         });
       }
       if (cycle.status !== "PAYOUT_QUEUED") return json(409, { error: "CYCLE_NOT_ELIGIBLE_FOR_CANCELLATION" });
@@ -662,7 +664,10 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
         const current = locked.rows[0];
         if (current?.status === "CANCEL_PENDING") {
           await client.query("COMMIT"); open = false;
-          return json(200, { cycleId: current.id, status: "CANCEL_PENDING", principalOnlyPayoutUsdGAtomic: current.purchase_cost_usdg_atomic });
+          return json(200, { cycleId: current.id, status: "CANCEL_PENDING",
+            principalOnlyPayoutUsdGAtomic: current.purchase_cost_usdg_atomic,
+            payoutQueuePosition: current.payout_queue_position ?? null,
+            estimatedPayoutAt: current.estimated_payout_at ? new Date(current.estimated_payout_at).toISOString() : null });
         }
         if (!current || current.status !== "PAYOUT_QUEUED" ||
             !current.reserved_usdg_atomic || !current.execution_cost_reserve_usdg_atomic) {
