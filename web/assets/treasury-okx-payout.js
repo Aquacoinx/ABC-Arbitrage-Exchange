@@ -18,7 +18,7 @@ async function sha256Hex(value, cryptoApi) {
  * the server before opening the wallet confirmation and journals the hash
  * immediately after EVM wallet broadcasts. Ambiguous provider failures stay reserved.
  */
-export function createTreasuryOkxPayoutAdapter(input) {
+export function createTreasuryEvmPayoutAdapter(input) {
   const endpoint = input.endpoint ?? "/api/treasury/execution-journal";
   const request = input.request ?? fetch;
   const now = input.now ?? Date.now;
@@ -176,3 +176,6 @@ export function createTreasuryOkxPayoutAdapter(input) {
     }
   };
 }
+
+// Backwards-compatible alias for existing imports.
+export const createTreasuryOkxPayoutAdapter = createTreasuryEvmPayoutAdapter;
