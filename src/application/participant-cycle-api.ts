@@ -6,6 +6,7 @@ import type { QuoteMarketConfiguration, TrustedCycleQuoteProvider, TrustedCycleQ
 import { calculateDynamicQuoteTerms } from "../domain/dynamic-quote.js";
 import { WAIT_BANDS, type WaitBandId } from "../domain/wait-bands.js";
 import { encodeAbcPurchaseCalldata } from "./pons-v4-purchase-calldata.js";
+import { ABC_PONS_V4_MARKET as market } from "./abc-pons-v4-market.js";
 import { MAX_CYCLE_PURCHASE_USDG_ATOMIC } from "../domain/participant-cycle.js";
 
 type CycleVerifier = ReturnType<typeof createSettlementVerifier>;
