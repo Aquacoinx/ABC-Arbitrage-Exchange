@@ -283,16 +283,25 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
           throw new Error("ONE_HOUR_ABC_HOLD_NOT_COMPLETE");
         }
         const expiry = await client.query<{ id: string; reserved_usdg_atomic: string }>(
-          `UPDATE abc_private.participant_cycles
-              SET status='HOLD_ELIGIBLE',
-                  return_quote_expires_at=NULL, selected_wait_band=NULL,
-                  estimated_settlement_wait_ms=NULL, return_bps=NULL,
-                  additional_return_usdg_atomic=NULL, total_payout_usdg_atomic=NULL,
-                  execution_cost_reserve_usdg_atomic=NULL, quote_evidence=NULL,
-                  updated_at=clock_timestamp()
-            WHERE trader_id=$1 AND status='RETURN_QUOTED'
-              AND return_quote_expires_at <= $2
-            RETURNING id,reserved_usdg_atomic::text`,
+          `WITH expired AS (
+             SELECT id,reserved_usdg_atomic
+               FROM abc_private.participant_cycles
+              WHERE trader_id=$1 AND status='RETURN_QUOTED'
+                AND return_quote_expires_at <= $2
+              FOR UPDATE
+           ), reset AS (
+             UPDATE abc_private.participant_cycles c
+                SET status='HOLD_ELIGIBLE',reserved_usdg_atomic=NULL,
+                    return_quote_expires_at=NULL,selected_wait_band=NULL,
+                    estimated_settlement_wait_ms=NULL,return_bps=NULL,
+                    additional_return_usdg_atomic=NULL,total_payout_usdg_atomic=NULL,
+                    execution_cost_reserve_usdg_atomic=NULL,quote_evidence=NULL,
+                    updated_at=clock_timestamp()
+               FROM expired e
+              WHERE c.id=e.id
+              RETURNING c.id,e.reserved_usdg_atomic::text
+           )
+           SELECT id,reserved_usdg_atomic FROM reset`,
           [trader.rows[0].id, dbNow],
         );
         if (expiry.rows.length) {
@@ -316,10 +325,6 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
                (-BigInt(expired.reserved_usdg_atomic)).toString(),`cycle-expiry:${expired.id}:${journalId}:committed`],
             );
           }
-          await client.query(
-            "UPDATE abc_private.participant_cycles SET reserved_usdg_atomic=NULL WHERE id=ANY($1::uuid[])",
-            [expiry.rows.map((row) => row.id)],
-          );
         }
 
         const queue = await client.query<{ ahead: string; completed: string }>(
