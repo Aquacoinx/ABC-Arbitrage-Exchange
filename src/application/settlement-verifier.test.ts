@@ -54,7 +54,7 @@ function fixture(overrides: {
   const transferBlock = overrides.transferBlock ?? 17;
   const payoutBlock = overrides.payoutBlock ?? 18;
   const transferReceipt = receipt(transferHash, participant, transferBlock, [
-    transfer(overrides.transferToken ?? market.tokenAddress, participant, overrides.transferTo ?? market.centralWallet, 100n, 5),
+    transfer(overrides.transferToken ?? market.tokenAddress, participant, overrides.transferTo ?? market.centralWallet, overrides.returnAmount ?? 100n, 5),
   ], overrides.transferIndex ?? 1);
   const payoutReceipt = receipt(payoutHash, overrides.payoutFrom ?? market.centralWallet, payoutBlock, [
     transfer(overrides.payoutToken ?? market.quoteAssetAddress, market.centralWallet, participant, overrides.payoutAmount ?? 102n, 6),
