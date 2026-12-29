@@ -535,3 +535,40 @@ test("direct purchase preflight blocks overlapping wallet hold cycles", async ()
   assert.equal(body.activeCycleStatus, "HOLD_ELIGIBLE");
   assert.equal(providerCalled, false);
 });
+
+
+test("read-only purchase hash verification works while cycle quotes are disabled and creates no cycle", async () => {
+  let verifierCalled = false;
+  let writes = 0;
+  const pool = poolWith((sql) => {
+    if (sql.includes("FROM abc_private.traders")) return { rows: [{ id: traderId, wallet_address: wallet }] };
+    if (/^(INSERT|UPDATE|DELETE|BEGIN|COMMIT|ROLLBACK)/i.test(sql.trim())) writes++;
+    return {};
+  });
+  const handler = createParticipantCycleHandler({
+    pool, verifyAccessToken: async () => ({ id: traderId }),
+    verifier: verifier({ verifyParticipantPurchase: async () => {
+      verifierCalled = true;
+      return {
+        purchaseTxHash: purchaseHash, purchaseSwapLogIndex: 1, purchaseAbcLogIndex: 3,
+        purchaseUsdGLogIndices: [4], purchaseCostUsdGAtomic: 50_000_000n,
+        abcAcquiredAtomic: 10n ** 18n, purchaseGasCostWei: 1n,
+        purchaseExecutionCostUsdGAtomic: 10_000n, purchaseBlockNumber: 100n,
+        purchaseBlockTimestamp: 1_800_000_000,
+      };
+    } }),
+    provider: null, configuration: null, quoteEnabled: false,
+    purchaseEnabled: false, returnEnabled: false,
+  });
+  const response = await handler(makeRequest({ action: "verify-purchase", purchaseTxHash: purchaseHash }));
+  const body = await response.json() as Record<string, unknown>;
+  assert.equal(response.status, 200, JSON.stringify(body));
+  assert.equal(verifierCalled, true);
+  assert.equal(body.verified, true);
+  assert.equal(body.readOnly, true);
+  assert.equal(body.cycleCreated, false);
+  assert.equal(body.holdStarted, false);
+  assert.equal(body.purchaseCostUsdGAtomic, "50000000");
+  assert.equal(body.abcAcquiredAtomic, "1000000000000000000");
+  assert.equal(writes, 0);
+});
