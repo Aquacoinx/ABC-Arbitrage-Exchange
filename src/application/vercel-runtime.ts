@@ -36,7 +36,7 @@ let activeConnectionVariable = "NONE";
 
 
 function buildQuoteApiPolicyFromEnvironment(): QuoteApiPolicy | null {
-  if (process.env.ABC_QUOTE_POLICY_ENABLED !== "true") return null;
+  if (process.env.ABC_LEGACY_QUOTE_POLICY_ENABLED !== "true") return null;
   const maxRolling = process.env.ABC_MAX_ROLLING_24H_USDG_ATOMIC ?? "";
   const minimumReturn = process.env.ABC_MIN_NET_RETURN_BPS ?? "";
   const maximumReturn = process.env.ABC_MAX_NET_RETURN_BPS ?? "";
@@ -131,7 +131,7 @@ function getHandlers() {
       tokenDecimals: ABC_PONS_V4_MARKET.expectedTokenDecimals,
       quoteAssetDecimals: ABC_PONS_V4_MARKET.expectedQuoteDecimals,
     },
-    // Quote issuance remains fail-closed unless every bounded policy value is explicitly configured.
+    // Legacy quote issuance remains separately disabled; the new cycle quote path has its own production flag.
     // The database reserve check independently prevents quotes when verified USDG is unavailable.
     policy: buildQuoteApiPolicyFromEnvironment(),
     issueQuote: (request, policy) => issuePersistentQuote(pool!, request, policy),
