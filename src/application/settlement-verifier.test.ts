@@ -32,7 +32,7 @@ function fixture(overrides: {
   transferBlock?: number; payoutBlock?: number; buyIndex?: number; transferIndex?: number; payoutIndex?: number;
   chainId?: string; transferToken?: string; payoutToken?: string; payoutAmount?: bigint;
   payoutTransactionTo?: string; payoutRecipient?: string; payoutValue?: string;
-  outgoingDuringHold?: boolean; transferTimestamp?: bigint; returnAmount?: bigint;
+  outgoingDuringHold?: boolean; transferTimestamp?: bigint; returnAmount?: bigint; historicalOracleUnavailable?: boolean;
 } = {}) {
   const buyHash = "0x" + "11".repeat(32), transferHash = "0x" + "22".repeat(32), payoutHash = "0x" + "33".repeat(32);
   const buyTimestamp = overrides.buyTimestamp ?? baseTime + 5n;
@@ -108,6 +108,9 @@ function fixture(overrides: {
       return null;
     }
     if (method === "eth_call") {
+      if (overrides.historicalOracleUnavailable && params[1] !== "latest") {
+        throw new Error("historical state unavailable");
+      }
       const call = params[0] as { to: string; data: string };
       if (call.data === "0x313ce567") return "0x" + word(8n);
       if (call.data === "0xfeaf968c") {
@@ -148,6 +151,18 @@ test("verifies finalized Pons buy, exact ABC treasury transfer and exact central
   });
   assert.equal(payout.payoutAmountUsdGAtomic, 102n);
   assert.ok(payout.payoutExecutionCostUsdGAtomic > 0n);
+});
+
+test("uses a fresh on-chain gas oracle with a 2x margin when historical RPC state is unavailable", async () => {
+  const f = fixture({ historicalOracleUnavailable: true });
+  const verified = await createSettlementVerifier(f.rpc).verifyParticipantPurchase({
+    participantWallet: participant,
+    purchaseTxHash: f.buyHash,
+    maximumPurchaseCostUsdGAtomic: 200n,
+  });
+  assert.equal(verified.purchaseCostUsdGAtomic, 100n);
+  assert.equal(verified.abcAcquiredAtomic, 110n);
+  assert.ok(verified.purchaseExecutionCostUsdGAtomic > 0n);
 });
 
 test("rejects same-block participant transfer or payout when transaction order is reversed", async () => {
