@@ -217,7 +217,7 @@ export async function estimateExecutionCostUsdGAtomic(rpc: RpcTransport, swapGas
 
 export function createPonsV4ReadOnlyProvider(rpc: RpcTransport): TrustedCycleQuoteProvider {
   return {
-    async readCycleEvidence(configuration: Readonly<QuoteMarketConfiguration>, inputUsdGAtomic: bigint, participantWallet: string): Promise<TrustedCycleQuoteEvidence> {
+    async readCycleEvidence(configuration: Readonly<QuoteMarketConfiguration>, inputUsdGAtomic: bigint, participantWallet: string, abcQuantityAtomic?: bigint): Promise<TrustedCycleQuoteEvidence> {
       if (configuration.chainId !== market.chainId ||
           configuration.tokenAddress.toLowerCase() !== market.tokenAddress ||
           configuration.quoteAssetAddress.toLowerCase() !== market.quoteAssetAddress ||
@@ -239,7 +239,9 @@ export function createPonsV4ReadOnlyProvider(rpc: RpcTransport): TrustedCycleQuo
       const expectedAbc = parseWord(buy, 0);
       const buyGasEstimate = parseWord(buy, 1);
       if (expectedAbc <= 0n || buyGasEstimate <= 0n) throw new Error("ABC buy quote returned zero or missing gas estimate");
-      const sellData = encodeV4Quote(true, expectedAbc);
+      const sellAbcInput = abcQuantityAtomic ?? expectedAbc;
+      if (sellAbcInput <= 0n) throw new Error("ABC sellback quantity must be positive");
+      const sellData = encodeV4Quote(true, sellAbcInput);
       const sell = await rpc("eth_call", [{ from: market.centralWallet, to: market.quoterAddress, data: sellData }, blockTag]);
       if (typeof sell !== "string" || !/^0x[0-9a-f]{128}$/i.test(sell)) throw new Error("Invalid USDG sell quote");
       const expectedUsdG = parseWord(sell, 0);
@@ -249,7 +251,7 @@ export function createPonsV4ReadOnlyProvider(rpc: RpcTransport): TrustedCycleQuo
       if (typeof probe !== "string" || !/^0x[0-9a-f]{128}$/i.test(probe) || parseWord(probe, 0) <= 0n) {
         throw new Error("Pool cannot demonstrate minimum 2x quote depth");
       }
-      const minAbc = expectedAbc * (10_000n - market.slippageBps) / 10_000n;
+      const minAbc = sellAbcInput * (10_000n - market.slippageBps) / 10_000n;
       const sellMinimum = await rpc("eth_call", [{ from: market.centralWallet, to: market.quoterAddress, data: encodeV4Quote(true, minAbc) }, blockTag]);
       if (typeof sellMinimum !== "string" || !/^0x[0-9a-f]{128}$/i.test(sellMinimum)) throw new Error("Invalid minimum-output sell simulation");
       const minUsdG = parseWord(sellMinimum, 0) * (10_000n - market.slippageBps) / 10_000n;
@@ -274,7 +276,7 @@ export function createPonsV4ReadOnlyProvider(rpc: RpcTransport): TrustedCycleQuo
       const spotAbc = netBuyInput * q192 / sqrtPriceSquared;
       const buyDifference = spotAbc > expectedAbc ? spotAbc - expectedAbc : expectedAbc - spotAbc;
       const buyImpact = buyDifference * 10_000n / (spotAbc > 0n ? spotAbc : 1n);
-      const spotSellGross = expectedAbc * sqrtPriceSquared / q192;
+      const spotSellGross = sellAbcInput * sqrtPriceSquared / q192;
       const spotSell = spotSellGross * (10_000n - totalHookFeeBps) / 10_000n;
       const sellDifference = spotSell > expectedUsdG ? spotSell - expectedUsdG : expectedUsdG - spotSell;
       const sellImpact = sellDifference * 10_000n / (spotSell > 0n ? spotSell : 1n);
@@ -304,7 +306,7 @@ export function createPonsV4ReadOnlyProvider(rpc: RpcTransport): TrustedCycleQuo
         tokenDecimals: snapshot.tokenDecimals,
         quoteAssetDecimals: snapshot.quoteDecimals,
         inputUsdGAtomic,
-        expectedAbcOutputAtomic: expectedAbc,
+        expectedAbcOutputAtomic: sellAbcInput,
         minimumAbcOutputAtomic: minAbc,
         expectedUsdGReturnAtomic: expectedUsdG,
         minimumUsdGReturnAtomic: minUsdG,
