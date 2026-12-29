@@ -31,6 +31,7 @@ function fixture(overrides: {
   finalized?: number; buyTimestamp?: bigint; transferTo?: string; payoutFrom?: string;
   transferBlock?: number; payoutBlock?: number; buyIndex?: number; transferIndex?: number; payoutIndex?: number;
   chainId?: string; transferToken?: string; payoutToken?: string; payoutAmount?: bigint;
+  payoutTransactionTo?: string; payoutRecipient?: string; payoutValue?: string;
   outgoingDuringHold?: boolean; transferTimestamp?: bigint; returnAmount?: bigint;
 } = {}) {
   const buyHash = "0x" + "11".repeat(32), transferHash = "0x" + "22".repeat(32), payoutHash = "0x" + "33".repeat(32);
@@ -97,9 +98,9 @@ function fixture(overrides: {
         return {
           hash: payoutHash,
           from: overrides.payoutFrom ?? market.centralWallet,
-          to: market.quoteAssetAddress,
-          input: "0xa9059cbb" + addressWord(participant) + word(amount),
-          value: "0x0",
+          to: overrides.payoutTransactionTo ?? market.quoteAssetAddress,
+          input: "0xa9059cbb" + addressWord(overrides.payoutRecipient ?? participant) + word(amount),
+          value: overrides.payoutValue ?? "0x0",
           nonce: "0x1",
           gasPrice: "0x1312d00",
         };
@@ -254,6 +255,21 @@ test("rejects synthetic receipts with the wrong token or payout amount", async (
   }), /exact central-to-participant USDG transfer|does not match the exact USDG token/);
 });
 
+
+test("requires the treasury payout transaction to target USDG with the exact recipient and zero native value", async () => {
+  for (const overrides of [
+    { payoutTransactionTo: market.tokenAddress },
+    { payoutRecipient: "0x00000000000000000000000000000000000000ee" },
+    { payoutValue: "0x1" },
+  ]) {
+    const bad = fixture(overrides);
+    await assert.rejects(createSettlementVerifier(bad.rpc).verifyTreasuryPayout({
+      participantWallet: participant, minimumBlockNumber: 17n,
+      participantTransferTxHash: bad.transferHash,
+      buybackAmountUsdGAtomic: 102n, payoutTxHash: bad.payoutHash,
+    }), /does not match the exact USDG token/);
+  }
+});
 
 test("rejects return before the full one-hour ABC hold has elapsed", async () => {
   const early = fixture({ transferTimestamp: baseTime + 3_604n });
