@@ -1399,6 +1399,77 @@ async function buyAbcFromSite() {
 }
 $("cycle-buy-abc").addEventListener("click", buyAbcFromSite);
 
+async function returnAbcToProject() {
+  const button = $("cycle-return-abc");
+  const output = $("cycle-return-status");
+  if (button.disabled) return;
+  button.disabled = true;
+  try {
+    if (!activeProvider || !activeAddress || !activeCycleId) throw new Error("Sign in and load your active ABC cycle first.");
+    const [accounts, chainId] = await Promise.all([
+      activeProvider.request({ method: "eth_accounts" }),
+      activeProvider.request({ method: "eth_chainId" })
+    ]);
+    const wallet = Array.isArray(accounts) ? String(accounts[0] || "") : "";
+    const numericChain = typeof chainId === "string" ? Number.parseInt(chainId, 16) : Number(chainId);
+    if (wallet.toLowerCase() !== activeAddress.toLowerCase()) throw new Error("The connected wallet changed. Sign in again.");
+    if (numericChain !== ABC_ROBINHOOD_CHAIN_ID) throw new Error("Switch your wallet to Robinhood Chain (4663).");
+
+    output.textContent = "Checking your reserved return offer and exact ABC transfer amount…";
+    const prepared = await submitCycleAction({ action: "prepare-return", cycleId: activeCycleId });
+    const transaction = prepared.transaction;
+    if (!transaction || String(transaction.to).toLowerCase() !== ABC_TOKEN_ADDRESS ||
+        String(transaction.value).toLowerCase() !== "0x0" || typeof transaction.data !== "string" ||
+        transaction.data.slice(0, 10).toLowerCase() !== "0xa9059cbb" ||
+        String(prepared.centralWallet).toLowerCase() !== ABC_CENTRAL_WALLET) {
+      throw new Error("The server returned an invalid ABC return transaction.");
+    }
+    if (new Date(prepared.quoteExpiresAt).getTime() < Date.now() + 30_000) {
+      throw new Error("Your reserved offer is about to expire. Request a fresh offer before returning ABC.");
+    }
+    const amount = BigInt(prepared.abcQuantityAtomic);
+    const balance = await walletCall(ABC_TOKEN_ADDRESS, "0x70a08231" + abiAddressWord(wallet));
+    if (balance < amount) throw new Error("Your wallet does not hold the exact ABC amount required for this return.");
+
+    output.textContent = "Returning exactly " + formatAbc(prepared.abcQuantityAtomic) +
+      " ABC to the project treasury. Confirm the transfer in your wallet.";
+    await activeProvider.request({
+      method: "eth_estimateGas",
+      params: [{ from: wallet, to: transaction.to, data: transaction.data, value: "0x0" }]
+    });
+    const returnHash = await activeProvider.request({
+      method: "eth_sendTransaction",
+      params: [{ from: wallet, to: transaction.to, data: transaction.data, value: "0x0" }]
+    });
+    if (typeof returnHash !== "string" || !/^0x[0-9a-f]{64}$/i.test(returnHash)) {
+      throw new Error("Wallet did not return a valid ABC return transaction hash.");
+    }
+    $("cycle-return-tx").value = returnHash;
+    output.textContent = "ABC return submitted. Waiting for the transfer receipt…";
+    await waitForWalletReceipt(returnHash, "ABC return");
+    output.textContent = "ABC return mined. Verifying finality and starting your payout queue…";
+    try {
+      const result = await submitCycleAction({ action: "return", cycleId: activeCycleId, returnTxHash: returnHash });
+      output.textContent = "ABC return verified. Payout queue position: #" + result.payoutQueuePosition +
+        ". Estimated payout: " + new Date(result.estimatedPayoutAt).toLocaleString() + ".";
+      await restoreCycleStatus();
+    } catch (verificationError) {
+      output.textContent = "ABC return is mined but not yet finalized for verification. Your transaction hash is saved; use Verify ABC return again after finality. " +
+        (verificationError instanceof Error ? verificationError.message : "");
+      output.dataset.state = "info";
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "ABC return could not be completed.";
+    output.textContent = message === "PARTICIPANT_RETURN_DISABLED"
+      ? "Direct return is not enabled in this deployment. You can still transfer ABC manually and verify its transaction hash below."
+      : message;
+    output.dataset.state = "error";
+  } finally {
+    button.disabled = false;
+  }
+}
+$("cycle-return-abc").addEventListener("click", returnAbcToProject);
+
 async function restoreCycleStatus() {
   if (!activeCycleId) return;
   try {
