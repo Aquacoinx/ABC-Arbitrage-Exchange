@@ -93,7 +93,7 @@ function evidenceForStorage(e: TrustedCycleQuoteEvidence): Record<string, unknow
     hookFeeConfiguration: e.hookFeeConfiguration ? {
       ...e.hookFeeConfiguration, buybackVestingSeconds: e.hookFeeConfiguration.buybackVestingSeconds.toString(),
     } : null,
-    executionCostEvidence: e.executionCostEvidence ?? null,
+    // Raw provider execution metadata may contain bigint values; the normalized gas cost is stored above.
   };
 }
 
