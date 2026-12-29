@@ -868,8 +868,8 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
               SET status='PAYOUT_QUEUED',return_tx_hash=$2,return_log_index=$3,
                   abc_returned_atomic=$4,return_block_number=$5,return_block_timestamp=$6,
                   return_gas_cost_wei=$7,return_execution_cost_usdg_atomic=$8,
-                  payout_queue_entered_at=$9,
-                  estimated_payout_at=$9 + ($10::bigint * interval '1 millisecond'),
+                  payout_queue_entered_at=$9::timestamptz,
+                  estimated_payout_at=$9::timestamptz + ($10::bigint * interval '1 millisecond'),
                   updated_at=clock_timestamp()
             WHERE id=$1 AND status='RETURN_QUOTED' RETURNING id`,
           [current.id,returned.returnTxHash,returned.returnLogIndex,returned.abcReturnedAtomic.toString(),
