@@ -74,7 +74,7 @@ test("participant cycle payout finalization writes immutable settlement evidence
     await pool.query(
       `UPDATE abc_private.treasury_state
           SET creator_fees_received_usdg=65000000,
-              buyback_available_usdg=0,
+              buyback_available_usdg=575000,
               buyback_committed_usdg=$1,
               buyback_spent_usdg=0,
               operations_retained_usdg=13000000,
@@ -216,9 +216,15 @@ test("participant cycle payout finalization writes immutable settlement evidence
     );
     assert.equal(treasuryAfter.rows[0]?.creator_fees_received_usdg, "65000000");
     assert.equal(treasuryAfter.rows[0]?.operations_retained_usdg, "13000000");
-    assert.equal(treasuryAfter.rows[0]?.buyback_available_usdg, availableRelease.toString());
+    assert.equal(treasuryAfter.rows[0]?.buyback_available_usdg, (575_000n + availableRelease).toString());
     assert.equal(treasuryAfter.rows[0]?.buyback_committed_usdg, "0");
     assert.equal(treasuryAfter.rows[0]?.buyback_spent_usdg, actualSpent.toString());
+    assert.equal(
+      BigInt(treasuryAfter.rows[0]!.buyback_available_usdg) +
+      BigInt(treasuryAfter.rows[0]!.buyback_committed_usdg) +
+      BigInt(treasuryAfter.rows[0]!.buyback_spent_usdg),
+      52_000_000n,
+    );
 
     const ledger = await pool.query<{ account: string; delta_usdg_atomic: string }>(
       `SELECT account,delta_usdg_atomic::text FROM abc_private.treasury_ledger
