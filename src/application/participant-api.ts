@@ -87,23 +87,6 @@ export function createParticipantStatusHandler(pool: SqlPool, verifyAccessToken:
     if (!identity) return json(401, { error: "INVALID_SESSION" });
     const client = await pool.connect();
     try {
-      // The status poll is also the queue's lightweight scheduler. Queue-service
-      // transitions are row-locked and idempotent, so concurrent participant
-      // refreshes cannot start the same entry twice. This keeps queue progress
-      // alive on plans where frequent scheduled jobs are unavailable.
-      await startNextQueueEntry(pool);
-      const currentQueue = await client.query<{ id: string; status: QueueStatus }>(
-        "SELECT q.id::text AS id,q.status FROM abc_private.traders t " +
-        "JOIN abc_private.queue_entries q ON q.trader_id=t.id " +
-        "WHERE t.auth_user_id=$1 AND t.status='ACTIVE' " +
-        "AND q.status IN ('QUEUED','WAITING','ANALYSIS','QUOTED') " +
-        "ORDER BY q.enqueued_at DESC,q.id DESC LIMIT 1",
-        [identity.id],
-      );
-      const current = currentQueue.rows[0];
-      if (current?.status === "WAITING") {
-        await advanceQueueEntryToAnalysis(pool, current.id);
-      }
       const result = await client.query<ParticipantQueueRow>(
         "SELECT q.id::text AS queue_entry_id, q.status AS queue_status, " +
         "(SELECT count(*)::integer + 1 FROM abc_private.queue_entries ahead " +
@@ -138,6 +121,20 @@ export function createParticipantStatusHandler(pool: SqlPool, verifyAccessToken:
         [identity.id],
       );
       const row = result.rows[0];
+      if (row?.queue_status === "QUEUED" && row.queue_position === 1) {
+        // The first participant's status poll claims the next queue entry. The
+        // queue service uses row locks, so parallel refreshes remain idempotent.
+        const started = await startNextQueueEntry(pool);
+        if (started?.id === row.queue_entry_id) {
+          row.queue_status = started.status;
+          row.waiting_started_at = started.waitingStartedAt;
+        }
+      }
+      if (row?.queue_status === "WAITING" && row.waiting_started_at instanceof Date &&
+          row.waiting_started_at.getTime() + Number(row.waiting_period_ms) <= Date.now()) {
+        const advanced = await advanceQueueEntryToAnalysis(pool, row.queue_entry_id);
+        if (advanced) row.queue_status = advanced.status;
+      }
       if (!row) {
         const profile = await client.query("SELECT 1 FROM abc_private.traders WHERE auth_user_id=$1 AND status='ACTIVE' LIMIT 1", [identity.id]);
         if (!profile.rows.length) return json(403, { error: "PARTICIPANT_PROFILE_NOT_PROVISIONED" });
