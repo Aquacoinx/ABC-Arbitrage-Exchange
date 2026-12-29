@@ -86,6 +86,17 @@ export function createAdminCycleControlsHandler(deps: AdminCycleDependencies) {
 
       await client.query("BEGIN ISOLATION LEVEL READ COMMITTED");
       try {
+        // Match the quote path's treasury-before-cycle lock order and fail closed
+        // when there is no currently available buyback reserve.
+        if (action.type === "APPROVE_EARLY") {
+          const reserve = await client.query<{ buyback_available_usdg: string }>(
+            "SELECT buyback_available_usdg::text FROM abc_private.treasury_state WHERE singleton=true FOR UPDATE",
+          );
+          if (!reserve.rows[0] || BigInt(reserve.rows[0].buyback_available_usdg) <= 0n) {
+            await client.query("ROLLBACK");
+            return json(409, { error: "VERIFIED_BUYBACK_RESERVE_UNAVAILABLE" });
+          }
+        }
         const locked = await client.query<AdminCycleRow>(
           `SELECT id,status,lower(wallet_address) AS wallet_address,hold_eligible_at,
                   return_tx_hash,payout_tx_hash,purchase_cost_usdg_atomic::text,
