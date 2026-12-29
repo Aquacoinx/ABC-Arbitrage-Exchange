@@ -50,6 +50,16 @@ test("encodes Universal Router V4_SWAP exact-input USDG-to-ABC with two minimum-
   assert.equal(readWord(outer, tupleOffset + 7 * 32), minimumOut);
   assert.equal(readWord(outer, tupleOffset + 8 * 32), 0n);
   assert.equal(readWord(outer, tupleOffset + 9 * 32), 320n);
+
+  const secondParamBytesOffset = paramsArrayOffset + 32 + Number(readWord(outer, paramsArrayOffset + 64));
+  const secondParamDataOffset = secondParamBytesOffset + 32;
+  assert.equal(readWord(outer, secondParamDataOffset), BigInt(market.currency1));
+  assert.equal(readWord(outer, secondParamDataOffset + 32), amountIn);
+
+  const thirdParamBytesOffset = paramsArrayOffset + 32 + Number(readWord(outer, paramsArrayOffset + 96));
+  const thirdParamDataOffset = thirdParamBytesOffset + 32;
+  assert.equal(readWord(outer, thirdParamDataOffset), BigInt(market.currency0));
+  assert.equal(readWord(outer, thirdParamDataOffset + 32), minimumOut);
 });
 
 test("rejects zero, negative or out-of-range purchase amounts", () => {
