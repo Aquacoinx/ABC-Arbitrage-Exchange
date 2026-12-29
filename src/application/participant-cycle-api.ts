@@ -5,7 +5,7 @@ import type { createSettlementVerifier } from "./settlement-verifier.js";
 import type { QuoteMarketConfiguration, TrustedCycleQuoteProvider, TrustedCycleQuoteEvidence } from "./participant-quote-api.js";
 import { calculateDynamicQuoteTerms } from "../domain/dynamic-quote.js";
 import { WAIT_BANDS, type WaitBandId } from "../domain/wait-bands.js";
-import { encodeAbcPurchaseCalldata } from "./pons-v4-purchase-calldata.js";
+import { encodeAbcPurchaseCalldata, encodeAbcReturnTransferCalldata } from "./pons-v4-purchase-calldata.js";
 import { ABC_PONS_V4_MARKET as market } from "./abc-pons-v4-market.js";
 import { MAX_CYCLE_PURCHASE_USDG_ATOMIC } from "../domain/participant-cycle.js";
 
@@ -36,6 +36,7 @@ export interface ParticipantCycleApiDependencies {
   configuration: QuoteMarketConfiguration | null;
   quoteEnabled?: boolean;
   purchaseEnabled?: boolean;
+  returnEnabled?: boolean;
   now?: () => number;
 }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -371,6 +372,42 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
         const message = error instanceof Error ? error.message : "";
         if (/finalized|Pons|USDG|ABC|per-cycle limit|wrong chain|rolling_24h/i.test(message)) return json(409, { error: "PURCHASE_VERIFICATION_FAILED", reason: message });
         return json(503, { error: "PURCHASE_VERIFICATION_UNAVAILABLE" });
+      } finally { client.release(); }
+    }
+
+    if (action === "prepare-return") {
+      if (deps.returnEnabled !== true) return json(503,{error:"PARTICIPANT_RETURN_DISABLED"});
+      if (typeof input.cycleId !== "string" || !UUID.test(input.cycleId)) {
+        return json(400,{error:"VALID_CYCLE_ID_REQUIRED"});
+      }
+      const client = await deps.pool.connect();
+      try {
+        const result = await client.query<{
+          id:string;status:string;wallet_address:string;abc_acquired_atomic:string;
+          return_quote_expires_at:Date;
+        }>(
+          `SELECT c.id,c.status,lower(c.wallet_address) AS wallet_address,
+                  c.abc_acquired_atomic::text,c.return_quote_expires_at
+             FROM abc_private.participant_cycles c
+             JOIN abc_private.traders t ON t.id=c.trader_id
+            WHERE c.id=$1 AND t.auth_user_id=$2 AND t.status='ACTIVE'`,
+          [input.cycleId,identity.id],
+        );
+        const cycle = result.rows[0];
+        if (!cycle) return json(404,{error:"PARTICIPANT_CYCLE_NOT_FOUND"});
+        if (cycle.status !== "RETURN_QUOTED" || !cycle.return_quote_expires_at ||
+            new Date(cycle.return_quote_expires_at).getTime() <= now) {
+          return json(409,{error:"ACTIVE_RETURN_QUOTE_REQUIRED"});
+        }
+        const transaction = encodeAbcReturnTransferCalldata(BigInt(cycle.abc_acquired_atomic));
+        return json(200,{
+          transaction,chainId:4663,cycleId:cycle.id,
+          abcQuantityAtomic:cycle.abc_acquired_atomic,
+          centralWallet:market.centralWallet,tokenAddress:market.tokenAddress,
+          quoteExpiresAt:new Date(cycle.return_quote_expires_at).toISOString(),
+        });
+      } catch {
+        return json(503,{error:"ABC_RETURN_TRANSACTION_UNAVAILABLE"});
       } finally { client.release(); }
     }
 
