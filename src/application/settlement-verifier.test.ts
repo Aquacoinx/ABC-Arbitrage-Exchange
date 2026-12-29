@@ -83,7 +83,12 @@ function fixture(overrides: {
         ...transfer(market.tokenAddress, participant, router, 1n, 7),
         transactionHash: "0x" + "44".repeat(32),
       });
-      return logs;
+      const filter = params[0] as { address?: string; topics?: string[] };
+      return logs.filter((log) =>
+        (!filter.address || log.address.toLowerCase() === filter.address.toLowerCase()) &&
+        (!filter.topics?.[0] || log.topics[0]?.toLowerCase() === filter.topics[0].toLowerCase()) &&
+        (!filter.topics?.[1] || log.topics[1]?.toLowerCase() === filter.topics[1].toLowerCase())
+      );
     }
     if (method === "eth_getTransactionByHash") return null;
     if (method === "eth_call") {
