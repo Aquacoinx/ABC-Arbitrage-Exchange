@@ -1345,9 +1345,10 @@ async function buyAbcFromSite() {
         BigInt(prepared.minimumAbcOutputAtomic || "0") <= 0n) {
       throw new Error("The server returned an invalid ABC purchase transaction.");
     }
-    output.textContent = "Quoted " + formatAbc(prepared.expectedAbcOutputAtomic) +
-      " ABC (minimum " + formatAbc(prepared.minimumAbcOutputAtomic) +
-      "). Confirm the exact-input purchase in OKX Wallet.";
+    output.textContent = "Spend " + usdG(amount.toString()) + " USDG for about " +
+      formatAbc(prepared.expectedAbcOutputAtomic) + " ABC (minimum " +
+      formatAbc(prepared.minimumAbcOutputAtomic) + "). Current market sell reference: " +
+      usdG(prepared.marketSellValueUsdGAtomic) + " USDG. Confirm in your wallet.";
     await activeProvider.request({
       method: "eth_estimateGas",
       params: [{ from: wallet, to: transaction.to, data: transaction.data, value: "0x0" }]
