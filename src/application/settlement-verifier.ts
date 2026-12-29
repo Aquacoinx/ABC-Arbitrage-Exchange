@@ -289,10 +289,14 @@ export function createSettlementVerifier(rpc: RpcTransport) {
       const returnBlock = BigInt(returned.receipt.blockNumber);
       const sameBlockOutOfOrder = returnBlock === purchaseBlock &&
         receiptTransactionIndex(returned.receipt) <= receiptTransactionIndex(purchase.receipt);
-      if (returnTimestampMs < purchaseTimestampMs + 60 * 60 * 1_000 ||
-          returnTimestampMs > input.returnQuoteExpiresAtMs ||
-          returnBlock < purchaseBlock || sameBlockOutOfOrder) {
+      if (returnTimestampMs < purchaseTimestampMs + 60 * 60 * 1_000) {
         throw new Error("ABC must remain in the participant wallet for at least one hour before treasury return");
+      }
+      if (returnTimestampMs > input.returnQuoteExpiresAtMs) {
+        throw new Error("ABC return transaction occurred after the reserved quote expiry");
+      }
+      if (returnBlock < purchaseBlock || sameBlockOutOfOrder) {
+        throw new Error("ABC treasury return occurred before the finalized purchase");
       }
       const treasuryTransfers = transferLogs(returned.receipt, market.tokenAddress).filter((log) =>
         topicAddress(log.topics[1]!).toLowerCase() === wallet &&
