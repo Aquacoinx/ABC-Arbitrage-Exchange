@@ -49,6 +49,7 @@ export interface TreasuryReconciliation {
   settlementRecordMismatches: number;
   referralRewardLedgerMismatches: number;
   referralWithdrawalLedgerMismatches: number;
+  onchainTreasuryUsdGBalance?: bigint;
   checks: {
     creatorFeesMatchLedger: boolean;
     creatorFeesMatchClaimReceipts: boolean;
@@ -65,6 +66,7 @@ export interface TreasuryReconciliation {
     settlementRecordsMatch: boolean;
     referralRewardsMatchLedger: boolean;
     referralWithdrawalsMatchOperationsLedger: boolean;
+    onchainBalanceCoversAccountedTreasury?: boolean;
   };
   reconciled: boolean;
 }
@@ -74,7 +76,10 @@ export interface TreasuryReconciliation {
  * or ledger entries. Accrued creator fees are distinguished from claimed cash:
  * only finalized fee-escrow claims count as treasury inflows.
  */
-export async function readTreasuryReconciliation(pool: SqlPool): Promise<TreasuryReconciliation> {
+export async function readTreasuryReconciliation(
+  pool: SqlPool,
+  onchainTreasuryUsdGBalance?: bigint,
+): Promise<TreasuryReconciliation> {
   const client = await pool.connect();
   try {
     const result = await client.query<AuditRow>(
@@ -176,7 +181,7 @@ export async function readTreasuryReconciliation(pool: SqlPool): Promise<Treasur
     const settlementRecordMismatches = count(row.settlement_record_mismatches);
     const referralRewardLedgerMismatches = count(row.referral_reward_ledger_mismatches);
     const referralWithdrawalLedgerMismatches = count(row.referral_withdrawal_ledger_mismatches);
-    const checks = {
+    const checks: TreasuryReconciliation["checks"] = {
       creatorFeesMatchLedger: creatorFeesReceivedUsdG === ledger.creatorFeesReceivedUsdG,
       creatorFeesMatchClaimReceipts: creatorFeesReceivedUsdG === creatorFeeClaimedUsdG,
       accruedFeesCoverClaims: unclaimedCreatorFeesUsdG >= 0n,
@@ -194,11 +199,16 @@ export async function readTreasuryReconciliation(pool: SqlPool): Promise<Treasur
       settlementRecordsMatch: settlementRecordMismatches === 0,
       referralRewardsMatchLedger: referralRewardLedgerMismatches === 0,
       referralWithdrawalsMatchOperationsLedger: referralWithdrawalLedgerMismatches === 0,
+      ...(onchainTreasuryUsdGBalance === undefined ? {} : {
+        onchainBalanceCoversAccountedTreasury: onchainTreasuryUsdGBalance >=
+          buybackAvailableUsdG + buybackCommittedUsdG + operationsRetainedUsdG + operationsPayoutsReservedUsdG,
+      }),
     };
     return {
       creatorFeesReceivedUsdG, creatorFeeAccruedUsdG, creatorFeeClaimedUsdG, unclaimedCreatorFeesUsdG,
       buybackAvailableUsdG, buybackCommittedUsdG, buybackSpentUsdG, operationsRetainedUsdG,
       operationsPayoutsReservedUsdG, operationsPayoutsPaidUsdG,
+      ...(onchainTreasuryUsdGBalance === undefined ? {} : { onchainTreasuryUsdGBalance }),
       ledger, activeReservationTotalUsdG, consumedReservationTotalUsdG,
       expiredActiveReservations, quoteReservationStateMismatches,
       settlementRecordMismatches, referralRewardLedgerMismatches, referralWithdrawalLedgerMismatches,
