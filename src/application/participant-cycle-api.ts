@@ -121,7 +121,7 @@ export async function releaseExpiredParticipantCycleQuotes(
          SELECT id,reserved_usdg_atomic
            FROM abc_private.participant_cycles
           WHERE status='RETURN_QUOTED' AND reserved_usdg_atomic IS NOT NULL
-            AND return_quote_expires_at <= $1 - interval '30 minutes'
+            AND return_quote_expires_at <= $1::timestamptz - interval '30 minutes'
           ORDER BY return_quote_expires_at,id
           LIMIT $2
           FOR UPDATE SKIP LOCKED
