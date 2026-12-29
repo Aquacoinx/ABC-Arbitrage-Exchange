@@ -18,19 +18,19 @@ CREATE ROLE service_role NOLOGIN BYPASSRLS;
 SQL
 
 # Apply the same settlement and creator-fee schema extensions used by the live integration branch.
-"${PSQL[@]}" -f supabase/migrations/20261226160000_settlement_intents_and_actual_costs.sql
-"${PSQL[@]}" -f supabase/migrations/20261226170000_creator_fee_reconciliation.sql
-"${PSQL[@]}" -f supabase/migrations/20261226180000_private_ledger_rls_hardening.sql
-"${PSQL[@]}" -f supabase/migrations/20261226190000_private_ledger_browser_deny_policies.sql
+"${PSQL[@]}" -f supabase/migrations/20261226165740_settlement_intents_and_actual_costs.sql
+"${PSQL[@]}" -f supabase/migrations/20261226165745_creator_fee_reconciliation.sql
+"${PSQL[@]}" -f supabase/migrations/20261226165749_private_ledger_rls_hardening.sql
+"${PSQL[@]}" -f supabase/migrations/20261226165949_private_ledger_browser_deny_policies.sql
 "${PSQL[@]}" -f supabase/migrations/20261226193912_admin_audit_events.sql
 "${PSQL[@]}" -f supabase/migrations/20261226193915_service_role_least_privilege.sql
 "${PSQL[@]}" -f supabase/migrations/20261226194056_index_private_ledger_foreign_keys.sql
-"${PSQL[@]}" -f supabase/migrations/20261228104400_execution_journal.sql
-"${PSQL[@]}" -f supabase/migrations/20261228105000_execution_journal_state_consistency.sql
-"${PSQL[@]}" -f supabase/migrations/20261228110000_execution_journal_request_payload.sql
-"${PSQL[@]}" -f supabase/migrations/20261228111500_execution_journal_payload_immutable.sql
-"${PSQL[@]}" -f supabase/migrations/20261228190000_execution_receipt_reconciliations.sql
-"${PSQL[@]}" -f supabase/migrations/20261228193000_execution_receipt_evidence_immutable.sql
+"${PSQL[@]}" -f supabase/migrations/20261228110216_execution_journal.sql
+"${PSQL[@]}" -f supabase/migrations/20261228110236_execution_journal_state_consistency.sql
+"${PSQL[@]}" -f supabase/migrations/20261229025208_execution_journal_request_payload.sql
+"${PSQL[@]}" -f supabase/migrations/20261229025221_execution_journal_payload_immutable.sql
+"${PSQL[@]}" -f supabase/migrations/20261229025226_execution_receipt_reconciliations.sql
+"${PSQL[@]}" -f supabase/migrations/20261229025232_execution_receipt_evidence_immutable.sql
 "${PSQL[@]}" -f supabase/migrations/20261229014920_participant_cycle_lifecycle.sql
 "${PSQL[@]}" -f supabase/migrations/20261229015628_participant_cycle_economic_constraints.sql
 "${PSQL[@]}" -f supabase/migrations/20261229015913_participant_cycle_principal_only_cancellation.sql
