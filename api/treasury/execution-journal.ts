@@ -110,15 +110,18 @@ export default async function handler(request: IncomingMessage, response: Server
         [payoutKey[1]],
       );
       let pending = settlement.rows[0] as { participant_wallet?: string; payout_amount?: string } | undefined;
+      let cyclePayout = false;
       if (!pending) {
         const cycle = await getPool().query(
           `SELECT lower(wallet_address) AS participant_wallet,
                   total_payout_usdg_atomic::text AS payout_amount
              FROM abc_private.participant_cycles
-            WHERE id=$1 AND status IN ('PAYOUT_QUEUED','CANCEL_PENDING')`,
+            WHERE id=$1 AND status IN ('PAYOUT_QUEUED','CANCEL_PENDING')
+              AND reserved_usdg_atomic IS NOT NULL`,
           [payoutKey[1]],
         );
         pending = cycle.rows[0] as { participant_wallet?: string; payout_amount?: string } | undefined;
+        cyclePayout = Boolean(pending);
       }
       if (!pending || pending.participant_wallet !== recipient.toLowerCase() ||
           pending.payout_amount !== amount.toString()) {
@@ -132,6 +135,41 @@ export default async function handler(request: IncomingMessage, response: Server
       const expectedHash = createHash("sha256").update(canonical).digest("hex");
       if (!/^[0-9a-f]{64}$/.test(hash) || expectedHash !== hash) {
         return send(response, 400, { error: "EXECUTION_REQUEST_HASH_MISMATCH" });
+      }
+      if (cyclePayout) {
+        const client = await getPool().connect();
+        let open = false;
+        try {
+          await client.query("BEGIN ISOLATION LEVEL READ COMMITTED"); open = true;
+          const lockedCycle = await client.query<{ wallet_address: string; total_payout_usdg_atomic: string }>(
+            `SELECT lower(wallet_address) AS wallet_address,total_payout_usdg_atomic::text
+               FROM abc_private.participant_cycles
+              WHERE id=$1 AND status IN ('PAYOUT_QUEUED','CANCEL_PENDING')
+                AND reserved_usdg_atomic IS NOT NULL
+              FOR UPDATE`,
+            [payoutKey[1]],
+          );
+          const current = lockedCycle.rows[0];
+          if (!current || current.wallet_address !== recipient.toLowerCase() ||
+              current.total_payout_usdg_atomic !== amount.toString()) {
+            await client.query("ROLLBACK"); open = false;
+            return send(response, 409, { error: "PAYOUT_DOES_NOT_MATCH_PENDING_CYCLE" });
+          }
+          const result = await journal.reserve(key, hash, {
+            chainId: 4663, to: request.to, data: request.data,
+            valueWei: BigInt(request.valueWei as string),
+            gasLimit: BigInt(request.gasLimit as string),
+            maxFeePerGasWei: BigInt(request.maxFeePerGasWei as string),
+            nonce: BigInt(request.nonce as string),
+            amountUsdGAtomic: BigInt(request.amountUsdGAtomic as string),
+            expiresAtMs: request.expiresAtMs, idempotencyKey: key,
+          });
+          await client.query("COMMIT"); open = false;
+          return send(response, 200, { status: result });
+        } catch (error) {
+          if (open) { try { await client.query("ROLLBACK"); } catch { /* preserve original */ } }
+          throw error;
+        } finally { client.release(); }
       }
       const result = await journal.reserve(key, hash, {
         chainId: 4663, to: request.to, data: request.data,
