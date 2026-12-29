@@ -189,7 +189,7 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
     const now = (deps.now ?? Date.now)();
     if (!Number.isSafeInteger(now) || now < 0) return json(503, { error: "CLOCK_UNAVAILABLE" });
     if (action === "status" || action === "quote") {
-      try { await releaseExpiredParticipantCycleQuotes(deps.pool, 100, new Date(now)); }
+      try { await releaseExpiredParticipantCycleQuotes(deps.pool, 1_000, new Date(now)); }
       catch { return json(503, { error: "CYCLE_RESERVATION_MAINTENANCE_UNAVAILABLE" }); }
     }
 
@@ -370,7 +370,7 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
       } catch (error) {
         if(open){try{await client.query("ROLLBACK");}catch{/* preserve original */}}
         const message = error instanceof Error ? error.message : "";
-        if (/finalized|Pons|USDG|ABC|per-cycle limit|wrong chain|rolling_24h/i.test(message)) return json(409, { error: "PURCHASE_VERIFICATION_FAILED", reason: message });
+        if (/finalized|Pons|USDG|ABC|per-cycle limit|wrong chain|rolling_24h|RETURN_QUOTE_FINALITY_GRACE_ACTIVE/i.test(message)) return json(409, { error: "PURCHASE_VERIFICATION_FAILED", reason: message });
         return json(503, { error: "PURCHASE_VERIFICATION_UNAVAILABLE" });
       } finally { client.release(); }
     }
@@ -396,7 +396,7 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
         const cycle = result.rows[0];
         if (!cycle) return json(404,{error:"PARTICIPANT_CYCLE_NOT_FOUND"});
         if (cycle.status !== "RETURN_QUOTED" || !cycle.return_quote_expires_at ||
-            new Date(cycle.return_quote_expires_at).getTime() <= now) {
+            new Date(cycle.return_quote_expires_at).getTime() <= now + 120_000) {
           return json(409,{error:"ACTIVE_RETURN_QUOTE_REQUIRED"});
         }
         const transaction = encodeAbcReturnTransferCalldata(BigInt(cycle.abc_acquired_atomic));
@@ -518,12 +518,10 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
           [cycle.id, trader.rows[0].id],
         );
         const current = lockedCycle.rows[0];
-        if (!current || (
-          current.status !== "PURCHASE_VERIFIED" &&
-          current.status !== "HOLD_ELIGIBLE" &&
-          !(current.status === "RETURN_QUOTED" && current.return_quote_expires_at &&
-            new Date(current.return_quote_expires_at).getTime() <= now)
-        )) {
+        if (current?.status === "RETURN_QUOTED") {
+          throw new Error("RETURN_QUOTE_FINALITY_GRACE_ACTIVE");
+        }
+        if (!current || (current.status !== "PURCHASE_VERIFIED" && current.status !== "HOLD_ELIGIBLE")) {
           throw new Error("CYCLE_STATE_CHANGED");
         }
         const clock = await client.query<{ now_at: Date }>("SELECT clock_timestamp() AS now_at");
