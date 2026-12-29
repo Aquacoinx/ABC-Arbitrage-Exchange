@@ -14,9 +14,9 @@ async function sha256Hex(value, cryptoApi) {
 }
 
 /**
- * Treasury-only OKX payout adapter. It reserves exact transaction terms on
+ * Treasury-only EIP-1193 EVM wallet payout adapter. It reserves exact transaction terms on
  * the server before opening the wallet confirmation and journals the hash
- * immediately after OKX broadcasts. Ambiguous provider failures stay reserved.
+ * immediately after EVM wallet broadcasts. Ambiguous provider failures stay reserved.
  */
 export function createTreasuryOkxPayoutAdapter(input) {
   const endpoint = input.endpoint ?? "/api/treasury/execution-journal";
@@ -54,7 +54,7 @@ export function createTreasuryOkxPayoutAdapter(input) {
     async submit(inputQuote) {
       const provider = input.provider;
       if (!provider || typeof provider.request !== "function") {
-        throw new Error("Connect the central OKX treasury wallet first");
+        throw new Error("Connect the central EVM wallet treasury wallet first");
       }
       if (!UUID.test(String(inputQuote.quoteId ?? "")) ||
           !ADDRESS.test(String(inputQuote.participantWallet ?? ""))) {
@@ -71,10 +71,10 @@ export function createTreasuryOkxPayoutAdapter(input) {
       ]);
       const from = Array.isArray(accounts) && typeof accounts[0] === "string" ? accounts[0] : "";
       if (from.toLowerCase() !== treasury) {
-        throw new Error("Connected OKX account is not the configured central treasury wallet");
+        throw new Error("Connected EVM wallet account is not the configured central treasury wallet");
       }
       if (String(chainId).toLowerCase() !== CHAIN_ID_HEX) {
-        throw new Error("Switch OKX Wallet to Robinhood Chain (4663) before authorizing a payout");
+        throw new Error("Switch EVM wallet to Robinhood Chain (4663) before authorizing a payout");
       }
 
       const balanceOfData = "0x70a08231" + from.slice(2).toLowerCase().padStart(64, "0");
@@ -148,7 +148,7 @@ export function createTreasuryOkxPayoutAdapter(input) {
           }]
         });
         if (typeof transactionHash !== "string" || !TX_HASH.test(transactionHash)) {
-          throw new Error("OKX returned no valid transaction hash; keep the reservation for reconciliation");
+          throw new Error("EVM wallet returned no valid transaction hash; keep the reservation for reconciliation");
         }
       } catch (error) {
         const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
@@ -156,7 +156,7 @@ export function createTreasuryOkxPayoutAdapter(input) {
           await journal({
             action: "failed",
             idempotencyKey: executionRequest.idempotencyKey,
-            reason: "OKX Wallet explicit user rejection (EIP-1193 code 4001)"
+            reason: "EVM wallet explicit user rejection (EIP-1193 code 4001)"
           });
         }
         throw error;
@@ -169,7 +169,7 @@ export function createTreasuryOkxPayoutAdapter(input) {
           transactionHash
         });
       } catch {
-        throw new Error("OKX returned transaction " + transactionHash +
+        throw new Error("EVM wallet returned transaction " + transactionHash +
           " but journal confirmation failed. Do not resend; reconcile this hash.");
       }
       return { status: "SUBMITTED", transactionHash, idempotencyKey: executionRequest.idempotencyKey };
