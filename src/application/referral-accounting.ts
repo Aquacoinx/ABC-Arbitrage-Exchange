@@ -348,6 +348,7 @@ export async function retryUnaccruedReferralRewards(
   }
   const client = await pool.connect();
   let settlements: string[];
+  let cycles: string[] = [];
   try {
     const result = await client.query<{ id: string }>(
       `SELECT s.id
@@ -369,6 +370,28 @@ export async function retryUnaccruedReferralRewards(
       [limit],
     );
     settlements = result.rows.map((row) => row.id);
+    const remaining = Math.max(0, limit - settlements.length);
+    if (remaining > 0) {
+      const cycleResult = await client.query<{ id: string }>(
+        `SELECT c.id
+           FROM abc_private.participant_cycles c
+           JOIN abc_private.traders t ON t.id=c.trader_id
+          WHERE c.status='SETTLED' AND c.payout_tx_hash IS NOT NULL
+            AND c.actual_payout_execution_cost_usdg_atomic IS NOT NULL
+            AND t.referred_by_trader_id IS NOT NULL
+            AND t.referred_by_trader_id <> c.trader_id
+            AND c.actual_payout_usdg_atomic >
+                c.purchase_cost_usdg_atomic + c.purchase_execution_cost_usdg_atomic
+                + c.return_execution_cost_usdg_atomic + c.actual_payout_execution_cost_usdg_atomic + 9
+            AND NOT EXISTS (
+              SELECT 1 FROM abc_private.referral_rewards rr WHERE rr.participant_cycle_id=c.id
+            )
+          ORDER BY c.settled_at ASC,c.id ASC
+          LIMIT $1`,
+        [remaining],
+      );
+      cycles = cycleResult.rows.map((row) => row.id);
+    }
   } finally {
     client.release();
   }
@@ -380,11 +403,19 @@ export async function retryUnaccruedReferralRewards(
       if (result.accrued) accrued++;
       else skipped++;
     } catch {
-      // Leave failed settlements eligible for the next scheduled retry.
       failed++;
     }
   }
-  return { scanned: settlements.length, accrued, skipped, failed };
+  for (const cycleId of cycles) {
+    try {
+      const result = await accrueParticipantCycleReferralReward(pool, cycleId);
+      if (result.accrued) accrued++;
+      else skipped++;
+    } catch {
+      failed++;
+    }
+  }
+  return { scanned: settlements.length + cycles.length, accrued, skipped, failed };
 }
 
 /** Marks a manually executed payout only after an external verifier confirms finality. */
