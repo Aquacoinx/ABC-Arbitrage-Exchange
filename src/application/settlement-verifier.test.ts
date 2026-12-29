@@ -31,7 +31,7 @@ function fixture(overrides: {
   finalized?: number; buyTimestamp?: bigint; transferTo?: string; payoutFrom?: string;
   transferBlock?: number; payoutBlock?: number; buyIndex?: number; transferIndex?: number; payoutIndex?: number;
   chainId?: string; transferToken?: string; payoutToken?: string; payoutAmount?: bigint;
-  outgoingDuringHold?: boolean; transferTimestamp?: bigint;
+  outgoingDuringHold?: boolean; transferTimestamp?: bigint; returnAmount?: bigint;
 } = {}) {
   const buyHash = "0x" + "11".repeat(32), transferHash = "0x" + "22".repeat(32), payoutHash = "0x" + "33".repeat(32);
   const buyTimestamp = overrides.buyTimestamp ?? baseTime + 5n;
@@ -278,7 +278,7 @@ test("allows the one-hour hold and treasury return after the purchase quote expi
 
 
 test("separately verifies a finalized Pons purchase and its one-hour-held ABC return", async () => {
-  const f = fixture();
+  const f = fixture({ returnAmount: 110n });
   const verifier = createSettlementVerifier(f.rpc);
   const purchase = await verifier.verifyParticipantPurchase({
     participantWallet: participant,
