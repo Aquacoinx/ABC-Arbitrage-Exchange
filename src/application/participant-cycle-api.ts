@@ -270,6 +270,47 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
       } finally { client.release(); }
     }
 
+    // Read-only purchase verification is deliberately independent of quote issuance.
+    // It validates chain evidence but never creates a participant cycle or starts a hold.
+    if (action === "verify-purchase") {
+      if (typeof input.purchaseTxHash !== "string" || !TX.test(input.purchaseTxHash)) {
+        return json(400, { error: "VALID_PURCHASE_TRANSACTION_HASH_REQUIRED" });
+      }
+      const client = await deps.pool.connect();
+      try {
+        const traderResult = await client.query<{ id: string; wallet_address: string }>(
+          "SELECT id,wallet_address FROM abc_private.traders WHERE auth_user_id=$1 AND status='ACTIVE'",
+          [identity.id],
+        );
+        const trader = traderResult.rows[0];
+        if (!trader) return json(404, { error: "ACTIVE_PARTICIPANT_NOT_FOUND" });
+        const verified = await deps.verifier.verifyParticipantPurchase({
+          participantWallet: trader.wallet_address,
+          purchaseTxHash: input.purchaseTxHash,
+          maximumPurchaseCostUsdGAtomic: MAX_CYCLE_PURCHASE_USDG_ATOMIC,
+        });
+        return json(200, {
+          verified: true,
+          readOnly: true,
+          cycleCreated: false,
+          holdStarted: false,
+          purchaseTxHash: verified.purchaseTxHash,
+          purchaseBlockNumber: verified.purchaseBlockNumber.toString(),
+          purchaseBlockTimestamp: new Date(verified.purchaseBlockTimestamp * 1_000).toISOString(),
+          purchaseCostUsdGAtomic: verified.purchaseCostUsdGAtomic.toString(),
+          abcAcquiredAtomic: verified.abcAcquiredAtomic.toString(),
+          purchaseGasCostWei: verified.purchaseGasCostWei.toString(),
+          purchaseExecutionCostUsdGAtomic: verified.purchaseExecutionCostUsdGAtomic.toString(),
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "";
+        if (/finalized|Pons|USDG|ABC|per-cycle limit|wrong chain|rolling_24h|RETURN_QUOTE_FINALITY_GRACE_ACTIVE/i.test(message)) {
+          return json(409, { error: "PURCHASE_VERIFICATION_FAILED", reason: message });
+        }
+        return json(503, { error: "PURCHASE_VERIFICATION_UNAVAILABLE" });
+      } finally { client.release(); }
+    }
+
     if (action === "purchase") {
       if (deps.quoteEnabled !== true) return json(503,{error:"CYCLE_QUOTES_DISABLED"});
       if (typeof input.purchaseTxHash !== "string" || !TX.test(input.purchaseTxHash)) {
