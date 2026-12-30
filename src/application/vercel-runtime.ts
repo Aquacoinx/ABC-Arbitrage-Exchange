@@ -37,10 +37,13 @@ let activeDatabaseHost = "NOT_INITIALIZED";
 let activeConnectionVariable = "NONE";
 
 
-function productionGateEnabled(flag: "ABC_QUOTE_POLICY_ENABLED" | "ABC_PARTICIPANT_PURCHASE_ENABLED" | "ABC_PARTICIPANT_RETURN_ENABLED"): boolean {
+export function productionGateEnabled(
+  flag: "ABC_QUOTE_POLICY_ENABLED" | "ABC_PARTICIPANT_PURCHASE_ENABLED" | "ABC_PARTICIPANT_RETURN_ENABLED",
+  environment: NodeJS.ProcessEnv = process.env,
+): boolean {
   // The emergency pause is a global deny switch. A feature flag alone must
   // never reopen a participant path while the programme is paused.
-  return process.env.ABC_EMERGENCY_PAUSED === "false" && process.env[flag] === "true";
+  return environment.ABC_EMERGENCY_PAUSED === "false" && environment[flag] === "true";
 }
 
 function buildQuoteApiPolicyFromEnvironment(): QuoteApiPolicy | null {
