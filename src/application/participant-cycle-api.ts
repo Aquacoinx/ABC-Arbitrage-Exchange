@@ -145,10 +145,9 @@ export async function releaseExpiredParticipantCycleQuotes(
     if (released > 0n) {
       const update = await client.query(
         `UPDATE abc_private.treasury_state
-            SET buyback_available_usdg=buyback_available_usdg+$1,
-                buyback_committed_usdg=buyback_committed_usdg-$1,
+            SET buyback_accrued_committed_usdg=buyback_accrued_committed_usdg-$1,
                 updated_at=clock_timestamp()
-          WHERE singleton=true AND buyback_committed_usdg >= $1
+          WHERE singleton=true AND buyback_accrued_committed_usdg >= $1
           RETURNING singleton`,
         [released.toString()],
       );
@@ -158,11 +157,8 @@ export async function releaseExpiredParticipantCycleQuotes(
         await client.query(
           `INSERT INTO abc_private.treasury_ledger
              (journal_id,account,delta_usdg_atomic,event_type,reference_id,idempotency_key)
-           VALUES
-             ($1,'BUYBACK_AVAILABLE',$2,'RESERVATION_RELEASE',$3,$4),
-             ($1,'BUYBACK_COMMITTED',$5,'RESERVATION_RELEASE',$3,$6)`,
-          [journalId,row.reserved_usdg_atomic,row.id,`cycle-expiry:${row.id}:${journalId}:available`,
-           (-BigInt(row.reserved_usdg_atomic)).toString(),`cycle-expiry:${row.id}:${journalId}:committed`],
+           VALUES ($1,'BUYBACK_ACCRUED_COMMITTED',$2,'RESERVATION_RELEASE',$3,$4)`,
+          [journalId,(-BigInt(row.reserved_usdg_atomic)).toString(),row.id,`cycle-expiry:${row.id}:${journalId}:accrued-committed`],
         );
       }
     }
@@ -982,13 +978,16 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
         const reserve = terms.requiredBuybackReserveUsdGAtomic;
         const reserveUpdate = await client.query(
           `UPDATE abc_private.treasury_state
-              SET buyback_available_usdg=buyback_available_usdg-$1,
-                  buyback_committed_usdg=buyback_committed_usdg+$1,
+              SET buyback_accrued_committed_usdg=buyback_accrued_committed_usdg+$1,
                   updated_at=clock_timestamp()
-            WHERE singleton=true AND buyback_available_usdg >= $1 RETURNING singleton`,
-          [reserve.toString()],
+            WHERE singleton=true
+              AND (SELECT COALESCE(sum(amount_usdg_atomic),0) * $2 / 10000
+                     FROM abc_private.creator_fee_receipts WHERE finalized=true)
+                  >= buyback_accrued_committed_usdg + buyback_accrued_spent_usdg + $1
+            RETURNING singleton`,
+          [reserve.toString(), ARBITRAGE_ALLOCATION_BPS.toString()],
         );
-        if (reserveUpdate.rowCount !== 1) throw new Error("INSUFFICIENT_VERIFIED_BUYBACK_RESERVE");
+        if (reserveUpdate.rowCount !== 1) throw new Error("INSUFFICIENT_ACCRUED_BUYBACK_BUDGET");
         const expiresAt = new Date(dbNow.getTime() + 15 * 60 * 1_000);
         const quoteUpdate = await client.query(
           `UPDATE abc_private.participant_cycles
@@ -1009,10 +1008,8 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
         const journalId = randomUUID();
         await client.query(
           `INSERT INTO abc_private.treasury_ledger(journal_id,account,delta_usdg_atomic,event_type,reference_id,idempotency_key)
-           VALUES ($1,'BUYBACK_AVAILABLE',$2,'QUOTE_RESERVATION',$3,$4),
-                  ($1,'BUYBACK_COMMITTED',$5,'QUOTE_RESERVATION',$3,$6)`,
-          [journalId,(-reserve).toString(),current.id,`cycle-reserve:${current.id}:${journalId}:available`,
-           reserve.toString(),`cycle-reserve:${current.id}:${journalId}:committed`],
+           VALUES ($1,'BUYBACK_ACCRUED_COMMITTED',$2,'QUOTE_RESERVATION',$3,$4)`,
+          [journalId,reserve.toString(),current.id,`cycle-reserve:${current.id}:${journalId}:accrued-committed`],
         );
         await client.query("COMMIT"); open=false;
         return json(200,{
@@ -1106,20 +1103,17 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
         if (releasedPremium > 0n) {
           const updated = await client.query(
             `UPDATE abc_private.treasury_state
-                SET buyback_available_usdg=buyback_available_usdg+$1,
-                    buyback_committed_usdg=buyback_committed_usdg-$1,
+                SET buyback_accrued_committed_usdg=buyback_accrued_committed_usdg-$1,
                     updated_at=clock_timestamp()
-              WHERE singleton=true AND buyback_committed_usdg >= $1 RETURNING singleton`,
+              WHERE singleton=true AND buyback_accrued_committed_usdg >= $1 RETURNING singleton`,
             [releasedPremium.toString()],
           );
           if (updated.rowCount !== 1) throw new Error("CANCELLATION_PREMIUM_RELEASE_FAILED");
           const journalId = randomUUID();
           await client.query(
             `INSERT INTO abc_private.treasury_ledger(journal_id,account,delta_usdg_atomic,event_type,reference_id,idempotency_key)
-             VALUES ($1,'BUYBACK_AVAILABLE',$2,'RESERVATION_RELEASE',$3,$4),
-                    ($1,'BUYBACK_COMMITTED',$5,'RESERVATION_RELEASE',$3,$6)`,
-            [journalId,releasedPremium.toString(),current.id,`cycle-cancel:${current.id}:${journalId}:available`,
-             (-releasedPremium).toString(),`cycle-cancel:${current.id}:${journalId}:committed`],
+             VALUES ($1,'BUYBACK_ACCRUED_COMMITTED',$2,'RESERVATION_RELEASE',$3,$4)`,
+            [journalId,(-releasedPremium).toString(),current.id,`cycle-cancel:${current.id}:${journalId}:accrued-committed`],
           );
         }
         const updatedCycle = await client.query(
