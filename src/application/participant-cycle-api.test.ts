@@ -393,6 +393,63 @@ test("read-only return quote preview calculates terms without writing or reservi
   assert.equal(statements.some((sql) => /(INSERT|UPDATE|DELETE|BEGIN|COMMIT|ROLLBACK)/i.test(sql)), false);
 });
 
+test("existing finalized USDG purchase hash can produce a read-only return preview with all live gates checked", async () => {
+  const now = Date.now();
+  const statements: string[] = [];
+  const pool = poolWith((sql) => {
+    statements.push(sql);
+    if (sql.includes("FROM abc_private.traders")) return { rows: [{ id: traderId, wallet_address: wallet }] };
+    if (sql.startsWith("SELECT buyback_available_usdg::text")) {
+      return { rows: [{ buyback_available_usdg: "1000000000", buyback_committed_usdg: "0", operations_retained_usdg: "0" }] };
+    }
+    if (sql.includes("SELECT count(*)::text FROM abc_private.participant_cycles")) {
+      return { rows: [{ ahead: "2", completed: "24" }] };
+    }
+    return { rows: [] };
+  });
+  let verifiedWallet = "";
+  let providerCalled = false;
+  const v = verifier({
+    verifyParticipantPurchase: async (input: { participantWallet: string; purchaseTxHash: string }) => {
+      verifiedWallet = input.participantWallet;
+      return {
+        purchaseTxHash: input.purchaseTxHash, purchaseSwapLogIndex: 1, purchaseAbcLogIndex: 2,
+        purchaseUsdGLogIndices: [3], purchaseCostUsdGAtomic: 1_650_000n,
+        abcAcquiredAtomic: 438191022497556886743563n, purchaseGasCostWei: 1n,
+        purchaseExecutionCostUsdGAtomic: 10_000n, purchaseBlockNumber: 149308641n,
+        purchaseBlockTimestamp: Math.floor(now / 1000) - 3_700,
+      };
+    },
+  });
+  const handler = createParticipantCycleHandler({
+    pool, verifyAccessToken: async () => ({ id: traderId }), verifier: v,
+    provider: { readCycleEvidence: async (_config, input, _wallet, abc) => {
+      providerCalled = true;
+      assert.equal(input, 1_650_000n);
+      assert.equal(abc, 438191022497556886743563n);
+      return liveEvidence(input, abc!, now);
+    } },
+    configuration: marketConfig, quoteEnabled: false, purchaseEnabled: false, returnEnabled: false,
+    now: () => now,
+  });
+  const response = await handler(makeRequest({
+    action: "preview-purchase-return",
+    purchaseTxHash: "0x" + "8e7c510601900d9b77cdb4dd7b904998d55d207dc1417f448e8694ab523449fc",
+    waitBand: "1_6_HOURS",
+  }));
+  const body = await response.json() as Record<string, unknown>;
+  assert.equal(response.status, 200, JSON.stringify(body));
+  assert.equal(body.status, "PREVIEW_ONLY");
+  assert.equal(body.readOnly, true);
+  assert.equal(body.returnBps, "213");
+  assert.equal(body.additionalReturnUsdGAtomic, "35145");
+  assert.equal(body.totalPayoutUsdGAtomic, "1685145");
+  assert.equal(body.requiredBuybackReserveUsdGAtomic, "1785145");
+  assert.equal(verifiedWallet, wallet);
+  assert.equal(providerCalled, true);
+  assert.equal(statements.some((sql) => /(INSERT|UPDATE|DELETE|BEGIN|COMMIT|ROLLBACK)/i.test(sql)), false);
+});
+
 test("cycle quote uses exact verified ABC amount, live queue throughput and Treasury reserve", async () => {
   const now = Date.now();
   const { pool, reserved } = quotePool(2, 24);
