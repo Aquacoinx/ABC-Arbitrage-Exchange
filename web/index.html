@@ -1725,7 +1725,8 @@ $("cycle-request-quote").addEventListener("click", async () => {
       : "Read-only preview only. No offer issued and no Treasury funds reserved.";
     $("quote-result").hidden = false;
     $("cycle-return-form").hidden = true;
-    $("cycle-quote-status").textContent = "Estimate calculated from the finalized purchase, live market, queue demand and verified buyback reserve. No cycle, quote or reservation was created.";
+    $("cycle-quote-status").textContent = "Estimate calculated from the finalized purchase, live market, queue demand and verified buyback reserve. No new cycle or quote was created and no Treasury reservation was made.";
+    button.disabled = false;
   } catch (error) {
     $("cycle-quote-status").textContent = error instanceof Error ? error.message : "Return offer unavailable.";
     button.disabled = false;
