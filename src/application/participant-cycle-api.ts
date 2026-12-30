@@ -349,6 +349,9 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
         );
         const trader = traderResult.rows[0];
         if (!trader) return json(404, { error: "ACTIVE_PARTICIPANT_NOT_FOUND" });
+        if (!deps.verifier) return json(503, { error: "READ_ONLY_CHAIN_VERIFIER_UNAVAILABLE" });
+        if (!deps.verifier) return json(503, { error: "READ_ONLY_CHAIN_VERIFIER_UNAVAILABLE" });
+        if (!deps.verifier) return json(503, { error: "READ_ONLY_CHAIN_VERIFIER_UNAVAILABLE" });
         const verified = await deps.verifier.verifyParticipantPurchase({
           participantWallet: trader.wallet_address,
           purchaseTxHash: input.purchaseTxHash,
@@ -1164,6 +1167,7 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
       }
       let returned;
       try {
+        if (!deps.verifier) return json(503, { error: "READ_ONLY_CHAIN_VERIFIER_UNAVAILABLE" });
         returned = await deps.verifier.verifyParticipantReturn({
           participantWallet:cycle.wallet_address,purchaseTxHash:cycle.purchase_tx_hash,
           purchaseBlockNumber:BigInt(cycle.purchase_block_number),
