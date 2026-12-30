@@ -136,15 +136,17 @@ const [hookFeeLogs, sweepLogs, treasuryTransfers, centralOutgoingTransfers] = aw
   rpc("eth_getLogs", [{ address: market.usdg, fromBlock: launchBlock, toBlock: "latest", topics: [transferTopic, null, centralTopic] }]),
   rpc("eth_getLogs", [{ address: market.usdg, fromBlock: launchBlock, toBlock: "latest", topics: [transferTopic, centralTopic] }]),
 ]);
-let totalHookFee = 0n, totalCreatorTax = 0n;
+let totalHookFee = 0n, totalCreatorTax = 0n, totalCreatorAccrued = 0n, totalProtocolAccrued = 0n;
 for (const log of hookFeeLogs) {
   const currency = "0x" + log.data.slice(2, 66).slice(24);
   if (currency.toLowerCase() !== market.usdg.toLowerCase()) throw new Error("ABC hook fee was collected in an unexpected currency");
-  totalHookFee += parseWord(log.data, 1);
-  totalCreatorTax += parseWord(log.data, 2);
-}
-const totalCreatorAccrued = totalCreatorTax + totalHookFee * 7000n / 10000n;
-const totalProtocolAccrued = totalHookFee * 3000n / 10000n;
+  const hookFee = parseWord(log.data, 1);
+  const creatorTax = parseWord(log.data, 2);
+  totalHookFee += hookFee;
+  totalCreatorTax += creatorTax;
+  totalCreatorAccrued += creatorTax + hookFee * 7000n / 10000n;
+  totalProtocolAccrued += hookFee * 3000n / 10000n;
+
 const creatorFeeTransfers = treasuryTransfers.filter(log => {
   const from = "0x" + log.topics[1].slice(-40);
   return from.toLowerCase() === market.feeEscrow.toLowerCase() || from.toLowerCase() === market.hook.toLowerCase();
@@ -184,8 +186,8 @@ for (const feeLog of hookFeeLogs) {
     const amount1 = BigInt("0x" + swapLog.data.slice(66, 130));
     const signed0 = amount0 >= (1n << 255n) ? amount0 - (1n << 256n) : amount0;
     const signed1 = amount1 >= (1n << 255n) ? amount1 - (1n << 256n) : amount1;
-    if (!sampleBuyReceipt && signed0 < 0n && signed1 > 0n) sampleBuyReceipt = receipt;
-    if (!sampleSellReceipt && signed0 > 0n && signed1 < 0n) sampleSellReceipt = receipt;
+    if (!sampleBuyReceipt && signed0 > 0n && signed1 < 0n) sampleBuyReceipt = receipt;
+    if (!sampleSellReceipt && signed0 < 0n && signed1 > 0n) sampleSellReceipt = receipt;
   }
 }
 const [sampleFeeReceipt, sampleSweepReceipt, finalizedBlock, safeBlock] = await Promise.all([
