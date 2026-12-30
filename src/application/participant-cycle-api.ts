@@ -256,61 +256,6 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
       } finally { client.release(); }
     }
 
-    // Authenticated, read-only Pons buy/sell market preview. This exposes both
-    // sides of the live pool without preparing calldata, requesting approval,
-    // sending a transaction, or changing participant/Treasury state.
-    if (action === "market-preview") {
-      if (typeof input.amountUsdGAtomic !== "string" || !/^\\d{1,78}$/.test(input.amountUsdGAtomic)) {
-        return json(400, { error: "VALID_USDG_MARKET_PREVIEW_AMOUNT_REQUIRED" });
-      }
-      const amount = BigInt(input.amountUsdGAtomic);
-      if (amount <= 0n || amount > MAX_CYCLE_PURCHASE_USDG_ATOMIC) {
-        return json(400, { error: "MARKET_PREVIEW_AMOUNT_MUST_BE_WITHIN_100_USDG" });
-      }
-      if (!deps.provider || !deps.configuration) {
-        return json(503, { error: "TRUSTED_PONS_MARKET_PROVIDER_NOT_CONFIGURED" });
-      }
-      const client = await deps.pool.connect();
-      try {
-        const traderResult = await client.query<{ wallet_address: string }>(
-          "SELECT wallet_address FROM abc_private.traders WHERE auth_user_id=$1 AND status='ACTIVE'",
-          [identity.id],
-        );
-        const trader = traderResult.rows[0];
-        if (!trader) return json(404, { error: "ACTIVE_PARTICIPANT_NOT_FOUND" });
-        const evidence = await deps.provider.readCycleEvidence(
-          deps.configuration, amount, trader.wallet_address,
-        );
-        if (!evidenceIsTrusted(evidence, deps.configuration, amount, evidence.expectedAbcOutputAtomic, now)) {
-          return json(503, { error: "LIVE_PONS_BUY_SELL_QUOTES_FAILED_VALIDATION" });
-        }
-        return json(200, {
-          source: "PONS_FAMILY",
-          readOnly: true,
-          executable: false,
-          chainId: evidence.chainId,
-          poolId: evidence.poolId,
-          observedAt: new Date(evidence.observedAtMs).toISOString(),
-          expiresAt: new Date(evidence.expiresAtMs).toISOString(),
-          buy: {
-            inputUsdGAtomic: amount.toString(),
-            expectedAbcOutputAtomic: evidence.expectedAbcOutputAtomic.toString(),
-            minimumAbcOutputAtomic: evidence.minimumAbcOutputAtomic.toString(),
-          },
-          sell: {
-            inputAbcAtomic: evidence.expectedAbcOutputAtomic.toString(),
-            expectedUsdGOutputAtomic: evidence.expectedUsdGReturnAtomic.toString(),
-            minimumUsdGOutputAtomic: evidence.minimumUsdGReturnAtomic.toString(),
-          },
-          priceImpactBps: evidence.priceImpactBps.toString(),
-          executionCostUsdGAtomic: evidence.executionCostsUsdGAtomic.toString(),
-          conditions: "Live read-only Pons quote simulation. No approvals, transaction, offer, reservation, or settlement is created.",
-        });
-      } catch {
-        return json(503, { error: "LIVE_PONS_BUY_SELL_QUOTES_UNAVAILABLE" });
-      } finally { client.release(); }
-    }
-
     if (action === "prepare-purchase") {
       if (deps.purchaseEnabled !== true) return json(503, { error: "PARTICIPANT_PURCHASE_DISABLED" });
       if (deps.quoteEnabled !== true) return json(503,{error:"CYCLE_QUOTES_DISABLED"});
