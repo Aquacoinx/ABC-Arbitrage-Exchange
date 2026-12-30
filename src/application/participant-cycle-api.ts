@@ -321,6 +321,101 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
       } finally { client.release(); }
     }
 
+    // Read-only rehearsal against an already-finalized purchase hash. It
+    // deliberately bypasses purchase/quote enablement but never creates a
+    // cycle, reserves funds, or prepares a transaction.
+    if (action === "preview-purchase-return") {
+      if (typeof input.purchaseTxHash !== "string" || !TX.test(input.purchaseTxHash)) {
+        return json(400, { error: "VALID_PURCHASE_TRANSACTION_HASH_REQUIRED" });
+      }
+      if (typeof input.waitBand !== "string" || !BANDS.has(input.waitBand)) {
+        return json(400, { error: "SELECT_ONE_OF_THE_FOUR_PAYOUT_WAIT_BANDS" });
+      }
+      const client = await deps.pool.connect();
+      try {
+        const traderResult = await client.query<{ id: string; wallet_address: string }>(
+          "SELECT id,wallet_address FROM abc_private.traders WHERE auth_user_id=$1 AND status='ACTIVE'",
+          [identity.id],
+        );
+        const trader = traderResult.rows[0];
+        if (!trader) return json(404, { error: "ACTIVE_PARTICIPANT_NOT_FOUND" });
+        const verified = await deps.verifier.verifyParticipantPurchase({
+          participantWallet: trader.wallet_address,
+          purchaseTxHash: input.purchaseTxHash,
+          maximumPurchaseCostUsdGAtomic: MAX_CYCLE_PURCHASE_USDG_ATOMIC,
+        });
+        const holdEligibleAt = verified.purchaseBlockTimestamp * 1_000 + MIN_DYNAMIC_WAIT_MS;
+        if (now < holdEligibleAt) {
+          return json(409, { error: "ONE_HOUR_ABC_HOLD_NOT_COMPLETE", holdEligibleAt: new Date(holdEligibleAt).toISOString() });
+        }
+        if (!deps.provider || !deps.configuration) return json(503, { error: "TRUSTED_PONS_MARKET_PROVIDER_NOT_CONFIGURED" });
+        let evidence: TrustedCycleQuoteEvidence;
+        try {
+          evidence = await deps.provider.readCycleEvidence(
+            deps.configuration, verified.purchaseCostUsdGAtomic, trader.wallet_address, verified.abcAcquiredAtomic,
+          );
+        } catch { return json(503, { error: "LIVE_PONS_MARKET_EVIDENCE_UNAVAILABLE" }); }
+        if (!evidenceIsTrusted(evidence, deps.configuration, verified.purchaseCostUsdGAtomic, verified.abcAcquiredAtomic, now)) {
+          return json(503, { error: "LIVE_PONS_MARKET_EVIDENCE_FAILED_VALIDATION" });
+        }
+        const treasury = await client.query<{
+          buyback_available_usdg: string; buyback_committed_usdg: string; operations_retained_usdg: string;
+        }>("SELECT buyback_available_usdg::text,buyback_committed_usdg::text,operations_retained_usdg::text FROM abc_private.treasury_state WHERE singleton=true");
+        const reserves = treasury.rows[0];
+        if (!reserves) return json(503, { error: "TREASURY_STATE_UNAVAILABLE" });
+        const queue = await client.query<{ ahead: string; completed: string }>(
+          `SELECT
+             (SELECT count(*)::text FROM abc_private.participant_cycles
+               WHERE status IN ('RETURN_QUOTED','PAYOUT_QUEUED','CANCEL_PENDING')) AS ahead,
+             (SELECT count(*)::text FROM abc_private.participant_cycles
+               WHERE status IN ('SETTLED','CANCELLED') AND settled_at > $1::timestamptz - interval '24 hours'
+                 AND settled_at <= $1::timestamptz) AS completed`,
+          [new Date(now)],
+        );
+        const availableReserve = BigInt(reserves.buyback_available_usdg);
+        const accounted = availableReserve + BigInt(reserves.buyback_committed_usdg) + BigInt(reserves.operations_retained_usdg);
+        if (evidence.treasuryBalanceUsdGAtomic < accounted) {
+          return json(409, { error: "RETURN_QUOTE_UNAVAILABLE", reason: "ONCHAIN_TREASURY_BALANCE_BELOW_ACCOUNTED_LEDGER" });
+        }
+        const band = WAIT_BANDS.find((item) => item.id === input.waitBand)!;
+        const terms = calculateDynamicQuoteTerms({
+          principalUsdGAtomic: verified.purchaseCostUsdGAtomic,
+          executionCostsUsdGAtomic: evidence.executionCostsUsdGAtomic,
+          availableBuybackReserveUsdGAtomic: availableReserve,
+          selectedWaitMs: band.minimumWaitMs,
+          selectedWaitBand: band.id,
+          queuedAheadCount: Number(queue.rows[0]?.ahead ?? "0"),
+          completedCyclesPerHour: Number(queue.rows[0]?.completed ?? "0") / 24,
+        });
+        if (!terms.available || terms.returnBps === null ||
+            terms.additionalReturnUsdGAtomic === null || terms.totalPayoutUsdGAtomic === null ||
+            terms.requiredBuybackReserveUsdGAtomic === null || terms.estimatedSettlementWaitMs === null) {
+          return json(409, { error: "RETURN_QUOTE_UNAVAILABLE", reason: terms.reason });
+        }
+        return json(200, {
+          status: "PREVIEW_ONLY", previewOnly: true, readOnly: true,
+          purchaseTxHash: verified.purchaseTxHash,
+          purchaseCostUsdGAtomic: verified.purchaseCostUsdGAtomic.toString(),
+          abcQuantityAtomic: verified.abcAcquiredAtomic.toString(),
+          marketSellValueUsdGAtomic: evidence.expectedUsdGReturnAtomic.toString(),
+          waitBand: band.label,
+          estimatedSettlementWaitMs: terms.estimatedSettlementWaitMs,
+          returnBps: terms.returnBps.toString(),
+          additionalReturnUsdGAtomic: terms.additionalReturnUsdGAtomic.toString(),
+          totalPayoutUsdGAtomic: terms.totalPayoutUsdGAtomic.toString(),
+          executionCostReserveUsdGAtomic: evidence.executionCostsUsdGAtomic.toString(),
+          requiredBuybackReserveUsdGAtomic: terms.requiredBuybackReserveUsdGAtomic.toString(),
+          conditions: "Read-only estimate only. No participant cycle was created, no quote was issued and no Treasury funds were reserved.",
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "";
+        if (/finalized|Pons|USDG|ABC|per-cycle limit|wrong chain|rolling_24h/i.test(message)) {
+          return json(409, { error: "PURCHASE_VERIFICATION_FAILED", reason: message });
+        }
+        return json(503, { error: "RETURN_QUOTE_PREVIEW_UNAVAILABLE" });
+      } finally { client.release(); }
+    }
+
     if (action === "purchase") {
       if (deps.purchaseEnabled !== true) return json(503,{error:"PARTICIPANT_PURCHASE_DISABLED"});
       if (typeof input.purchaseTxHash !== "string" || !TX.test(input.purchaseTxHash)) {
