@@ -286,9 +286,18 @@ export async function verifyAndRecordCreatorFeeClaim(
   // finalized receipt first, then return the already committed accounting row.
   const existingClient = await pool.connect();
   try {
-    const existing = await existingClient.query<{ id: string; amount_usdg_atomic: string }>(
-      `SELECT id,amount_usdg_atomic::text FROM abc_private.creator_fee_claim_receipts
-        WHERE chain_id=$1 AND transaction_hash=$2 AND log_index=$3`,
+    const existing = await existingClient.query<{
+      id: string; amount_usdg_atomic: string;
+      buyback_allocation_usdg_atomic: string | null;
+      operations_allocation_usdg_atomic: string | null;
+    }>(
+      `SELECT c.id,c.amount_usdg_atomic::text,
+              (SELECT delta_usdg_atomic::text FROM abc_private.treasury_ledger
+                WHERE reference_id=c.id AND account='BUYBACK_AVAILABLE' AND event_type='RESERVE_ALLOCATION') AS buyback_allocation_usdg_atomic,
+              (SELECT delta_usdg_atomic::text FROM abc_private.treasury_ledger
+                WHERE reference_id=c.id AND account='OPERATIONS_RETAINED' AND event_type='RESERVE_ALLOCATION') AS operations_allocation_usdg_atomic
+         FROM abc_private.creator_fee_claim_receipts c
+        WHERE c.chain_id=$1 AND c.transaction_hash=$2 AND c.log_index=$3`,
       [CHAIN_ID, txHash, logIndex],
     );
     if (existing.rows[0]) {
@@ -296,12 +305,18 @@ export async function verifyAndRecordCreatorFeeClaim(
         throw new Error("Recorded fee claim amount differs from its finalized USDG transfer");
       }
       const amount = BigInt(existing.rows[0].amount_usdg_atomic);
-      const buyback = amount * 8_000n / 10_000n;
+      const buyback = existing.rows[0].buyback_allocation_usdg_atomic === null
+        ? null : BigInt(existing.rows[0].buyback_allocation_usdg_atomic);
+      const operations = existing.rows[0].operations_allocation_usdg_atomic === null
+        ? null : BigInt(existing.rows[0].operations_allocation_usdg_atomic);
+      if (buyback === null || operations === null || buyback + operations !== amount) {
+        throw new Error("Recorded fee claim is missing its exact 80/20 allocation ledger entries");
+      }
       return {
         claimReceiptId: existing.rows[0].id, transactionHash: txHash,
         amountUsdGAtomic: amount.toString(),
         buybackAllocationUsdGAtomic: buyback.toString(),
-        operationsAllocationUsdGAtomic: (amount - buyback).toString(),
+        operationsAllocationUsdGAtomic: operations.toString(),
         alreadyRecorded: true,
       };
     }
@@ -325,7 +340,11 @@ export async function verifyAndRecordCreatorFeeClaim(
     if (claimableBefore + BigInt(sameBlockAccrual.rows[0]?.amount ?? "0") - claimableAfter !== transferAmount) {
       throw new Error("Fee escrow claimable balance change does not match the finalized USDG transfer");
     }
-    await client.query("SELECT singleton FROM abc_private.treasury_state WHERE singleton=true FOR UPDATE");
+    const treasuryState = await client.query<{ creator_fees_received_usdg: string }>(
+      "SELECT creator_fees_received_usdg::text FROM abc_private.treasury_state WHERE singleton=true FOR UPDATE",
+    );
+    if (!treasuryState.rows[0]) throw new Error("Treasury state is not initialized");
+    const previousCreatorFeesReceived = BigInt(treasuryState.rows[0].creator_fees_received_usdg);
     const unclaimed = await client.query<{ amount: string }>(
       `SELECT (COALESCE((SELECT sum(amount_usdg_atomic) FROM abc_private.creator_fee_receipts WHERE recipient_wallet=$1 AND finalized=true),0)
               - COALESCE((SELECT sum(amount_usdg_atomic) FROM abc_private.creator_fee_claim_receipts WHERE recipient_wallet=$1 AND finalized=true),0))::text AS amount`,
@@ -343,7 +362,7 @@ export async function verifyAndRecordCreatorFeeClaim(
     );
     const claimReceiptId = inserted.rows[0]?.id;
     if (!claimReceiptId) throw new Error("Fee claim receipt was concurrently recorded");
-    const buybackAllocation = transferAmount * 8_000n / 10_000n;
+    const buybackAllocation = cumulativeAllocationDelta(previousCreatorFeesReceived, transferAmount);
     const operationsAllocation = transferAmount - buybackAllocation;
     const treasury = await client.query(
       `UPDATE abc_private.treasury_state
