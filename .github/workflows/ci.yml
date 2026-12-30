@@ -74,3 +74,9 @@ jobs:
         run: node scripts/abc-readonly-rpc-check.mjs
         env:
           ABC_READONLY_PARTICIPANT_WALLET: "0x00000000000000000000000000000000000000ab"
+      - name: Verify finalized participant USDG purchase (read-only)
+        run: npx tsx scripts/abc-verify-participant-purchase.ts
+        env:
+          ABC_ROBINHOOD_RPC_URL: https://rpc.mainnet.chain.robinhood.com
+          ABC_VERIFY_PURCHASE_TX_HASH: "0x8e7c510601900d9b77cdb4dd7b904998d55d207dc1417f448e8694ab523449fc"
+          ABC_VERIFY_PURCHASE_WALLET: "0xDD9bf2400F154f5fE67eA0c553652BeB53b478b1"
