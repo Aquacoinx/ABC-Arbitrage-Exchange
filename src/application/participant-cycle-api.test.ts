@@ -472,7 +472,7 @@ test("purchase registration enforces the rolling 24-hour wallet cap before recor
       purchaseExecutionCostUsdGAtomic: 10_000n, purchaseBlockNumber: 100n,
       purchaseBlockTimestamp: Math.floor(Date.now() / 1000),
     }) }),
-    provider: null, configuration: null, quoteEnabled: true,
+    provider: null, configuration: null, quoteEnabled: false, purchaseEnabled: true,
   });
   const response = await handler(makeRequest({ action: "purchase", purchaseTxHash: purchaseHash }));
   const body = await response.json() as Record<string, unknown>;
