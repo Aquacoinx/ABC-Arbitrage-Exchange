@@ -1720,12 +1720,14 @@ $("cycle-request-quote").addEventListener("click", async () => {
     $("quote-rate").textContent = (Number(body.returnBps) / 100).toFixed(2) + "%";
     $("quote-return").textContent = usdG(body.additionalReturnUsdGAtomic) + " USDG";
     $("quote-buyback").textContent = usdG(body.totalPayoutUsdGAtomic) + " USDG";
-    $("quote-expiry").textContent = previewOnly
+    $("quote-expiry").textContent = body.available
       ? "Read-only preview only. No offer issued and no Treasury funds reserved."
-      : "Read-only preview only. No offer issued and no Treasury funds reserved.";
+      : "Estimate only: verified buyback reserve is currently insufficient. No offer issued and no Treasury funds reserved.";
     $("quote-result").hidden = false;
     $("cycle-return-form").hidden = true;
-    $("cycle-quote-status").textContent = "Estimate calculated from the finalized purchase, live market, queue demand and verified buyback reserve. No new cycle or quote was created and no Treasury reservation was made.";
+    $("cycle-quote-status").textContent = body.available
+      ? "Estimate calculated from the finalized purchase, live market, queue demand and verified buyback reserve. No new cycle or quote was created and no Treasury reservation was made."
+      : "The return calculation is complete, but the verified buyback reserve does not currently cover the required amount. This is not an offer; no funds were reserved.";
     button.disabled = false;
   } catch (error) {
     $("cycle-quote-status").textContent = error instanceof Error ? error.message : "Return offer unavailable.";
