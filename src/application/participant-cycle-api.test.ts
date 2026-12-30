@@ -360,6 +360,39 @@ function quotePool(queueAhead: number, completed: number, reserve = "1000000000"
   return { pool, reserved };
 }
 
+test("read-only return quote preview calculates terms without writing or reserving Treasury funds", async () => {
+  const now = Date.now();
+  const statements: string[] = [];
+  const pool = poolWith((sql) => {
+    statements.push(sql);
+    if (sql.includes("FROM abc_private.participant_cycles c")) return { rows: [quoteCycleRow()] };
+    if (sql.startsWith("SELECT buyback_available_usdg::text")) {
+      return { rows: [{ buyback_available_usdg: "1000000000", buyback_committed_usdg: "0", operations_retained_usdg: "0" }] };
+    }
+    if (sql.includes("SELECT count(*)::text FROM abc_private.participant_cycles")) {
+      return { rows: [{ ahead: "2", completed: "24" }] };
+    }
+    return { rows: [] };
+  });
+  const handler = createParticipantCycleHandler({
+    pool, verifyAccessToken: async () => ({ id: traderId }), verifier: verifier(),
+    provider: { readCycleEvidence: async (_config, _input, _wallet, abc) => liveEvidence(50_000_000n, abc!, now) },
+    configuration: marketConfig, quoteEnabled: false, purchaseEnabled: false, returnEnabled: false,
+    now: () => now,
+  });
+  const response = await handler(makeRequest({ action: "preview-quote", cycleId, waitBand: "1_6_HOURS" }));
+  const body = await response.json() as Record<string, unknown>;
+  assert.equal(response.status, 200, JSON.stringify(body));
+  assert.equal(body.status, "PREVIEW_ONLY");
+  assert.equal(body.previewOnly, true);
+  assert.equal(body.estimatedSettlementWaitMs, 2 * 60 * 60 * 1_000);
+  assert.equal(body.returnBps, "213");
+  assert.equal(body.additionalReturnUsdGAtomic, "1065000");
+  assert.equal(body.totalPayoutUsdGAtomic, "51065000");
+  assert.equal(body.requiredBuybackReserveUsdGAtomic, "51165000");
+  assert.equal(statements.some((sql) => /\\b(INSERT|UPDATE|DELETE|BEGIN|COMMIT|ROLLBACK)\\b/i.test(sql)), false);
+});
+
 test("cycle quote uses exact verified ABC amount, live queue throughput and Treasury reserve", async () => {
   const now = Date.now();
   const { pool, reserved } = quotePool(2, 24);
