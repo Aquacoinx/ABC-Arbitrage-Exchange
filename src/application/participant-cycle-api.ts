@@ -703,6 +703,20 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
       if (cycle.status !== "PURCHASE_VERIFIED" && cycle.status !== "HOLD_ELIGIBLE") {
         return json(409, { error: "CYCLE_NOT_READY_FOR_RETURN_QUOTE_PREVIEW" });
       }
+      const queueStatus = await client.query<{ status: string }>(
+        `SELECT status FROM abc_private.queue_entries
+          WHERE trader_id=$1 AND status IN ('QUEUED','WAITING','ANALYSIS','QUOTED')
+          ORDER BY enqueued_at DESC,id DESC LIMIT 1`,
+        [cycle.trader_id],
+      );
+      if (queueStatus.rows[0]?.status !== "ANALYSIS") {
+        return json(409, {
+          error: "RETURN_PREVIEW_NOT_AVAILABLE",
+          reason: queueStatus.rows[0]?.status === "WAITING"
+            ? "QUEUE_WAITING_PERIOD_NOT_COMPLETE"
+            : "PARTICIPANT_NOT_IN_ANALYSIS",
+        });
+      }
       if (now < new Date(cycle.hold_eligible_at).getTime()) {
         return json(409, { error: "ONE_HOUR_ABC_HOLD_NOT_COMPLETE", holdEligibleAt: new Date(cycle.hold_eligible_at).toISOString() });
       }
