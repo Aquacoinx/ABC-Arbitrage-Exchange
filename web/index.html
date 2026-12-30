@@ -315,7 +315,9 @@
     <div class="quote-metric"><span>Finalized creator fees accrued</span><strong id="treasury-fee-accrued">—</strong></div>
     <div class="quote-metric"><span>Creator fees received by treasury</span><strong id="treasury-fee-claimed">—</strong></div>
     <div class="quote-metric"><span>Unclaimed accrued fees (not cash)</span><strong id="treasury-fee-unclaimed">—</strong></div>
-    <div class="quote-metric"><span>Buyback reserve available (80%)</span><strong id="treasury-buyback-available">—</strong></div>
+    <div class="quote-metric"><span>Accrued buyback allocation (80%, not cash)</span><strong id="treasury-buyback-accrued">—</strong></div>
+    <div class="quote-metric"><span>Unclaimed buyback allocation (80%, not cash)</span><strong id="treasury-buyback-unclaimed">—</strong></div>
+    <div class="quote-metric"><span>Buyback reserve available (claimed USDG)</span><strong id="treasury-buyback-available">—</strong></div>
     <div class="quote-metric"><span>Operations retained (20%)</span><strong id="treasury-operations-retained">—</strong></div>
    </div>
    <div class="quote-form-row">
@@ -1225,6 +1227,8 @@ async function loadTreasuryAdminStatus() {
     $("treasury-fee-accrued").textContent = usdG(body.creatorFeeAccruedUsdGAtomic) + " USDG";
     $("treasury-fee-claimed").textContent = usdG(body.creatorFeeClaimedUsdGAtomic) + " USDG";
     $("treasury-fee-unclaimed").textContent = usdG(body.creatorFeeUnclaimedUsdGAtomic) + " USDG";
+    $("treasury-buyback-accrued").textContent = usdG(body.buybackAllocationOnAccruedFeesUsdGAtomic || "0") + " USDG";
+    $("treasury-buyback-unclaimed").textContent = usdG(body.buybackAllocationOnUnclaimedFeesUsdGAtomic || "0") + " USDG";
     $("treasury-buyback-available").textContent = usdG(body.treasury?.buyback_available_usdg || "0") + " USDG";
     $("treasury-operations-retained").textContent = usdG(body.treasury?.operations_retained_usdg || "0") + " USDG";
     const unmatchedCount = Number(body.unmatchedOutgoingTransferCount || 0);
@@ -1250,7 +1254,7 @@ async function loadTreasuryAdminStatus() {
         unmatchedDetails + " Do not assign these outflows to buyback or operations without verified purpose and an audited administrator decision.";
     } else {
       $("treasury-admin-feedback").textContent =
-        "Treasury status refreshed. Live central-wallet USDG covers the recorded liquid reserves and no unmatched outgoing transfers were found. Accrued escrow fees remain unavailable until a finalized claim reaches the central wallet.";
+        "Treasury status refreshed. Finalized Pons fee events have been rescanned. The accrued 80% buyback allocation is shown separately from spendable Treasury USDG; only a finalized escrow claim increases the spendable reserve.";
     }
   } catch (error) {
     $("treasury-execution-policy-status").textContent = "Execution policy status unavailable. Payout execution remains fail-closed.";
