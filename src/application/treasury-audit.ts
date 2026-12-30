@@ -1,4 +1,5 @@
 import type { SqlPool } from "./quote-issuer.js";
+import { ARBITRAGE_ALLOCATION_BPS } from "../domain/fees.js";
 
 interface AuditRow {
   creator_fees_received_usdg: string;
@@ -29,6 +30,10 @@ export interface TreasuryReconciliation {
   creatorFeeAccruedUsdG: bigint;
   creatorFeeClaimedUsdG: bigint;
   unclaimedCreatorFeesUsdG: bigint;
+  buybackAllocationOnAccruedCreatorFeesUsdG: bigint;
+  buybackAllocationOnClaimedCreatorFeesUsdG: bigint;
+  unclaimedBuybackAllocationUsdG: bigint;
+  operationsAllocationOnAccruedCreatorFeesUsdG: bigint;
   buybackAvailableUsdG: bigint;
   buybackCommittedUsdG: bigint;
   buybackSpentUsdG: bigint;
@@ -161,6 +166,14 @@ export async function readTreasuryReconciliation(
     const creatorFeeAccruedUsdG = amount(row.accrued_fee_total);
     const creatorFeeClaimedUsdG = amount(row.claimed_fee_total);
     const unclaimedCreatorFeesUsdG = creatorFeeAccruedUsdG - creatorFeeClaimedUsdG;
+    const buybackAllocationOnAccruedCreatorFeesUsdG =
+      creatorFeeAccruedUsdG * ARBITRAGE_ALLOCATION_BPS / 10_000n;
+    const buybackAllocationOnClaimedCreatorFeesUsdG =
+      creatorFeeClaimedUsdG * ARBITRAGE_ALLOCATION_BPS / 10_000n;
+    const unclaimedBuybackAllocationUsdG =
+      buybackAllocationOnAccruedCreatorFeesUsdG - buybackAllocationOnClaimedCreatorFeesUsdG;
+    const operationsAllocationOnAccruedCreatorFeesUsdG =
+      creatorFeeAccruedUsdG - buybackAllocationOnAccruedCreatorFeesUsdG;
     const buybackAvailableUsdG = amount(row.buyback_available_usdg);
     const buybackCommittedUsdG = amount(row.buyback_committed_usdg);
     const buybackSpentUsdG = amount(row.buyback_spent_usdg);
@@ -206,6 +219,8 @@ export async function readTreasuryReconciliation(
     };
     return {
       creatorFeesReceivedUsdG, creatorFeeAccruedUsdG, creatorFeeClaimedUsdG, unclaimedCreatorFeesUsdG,
+      buybackAllocationOnAccruedCreatorFeesUsdG, buybackAllocationOnClaimedCreatorFeesUsdG,
+      unclaimedBuybackAllocationUsdG, operationsAllocationOnAccruedCreatorFeesUsdG,
       buybackAvailableUsdG, buybackCommittedUsdG, buybackSpentUsdG, operationsRetainedUsdG,
       operationsPayoutsReservedUsdG, operationsPayoutsPaidUsdG,
       ...(onchainTreasuryUsdGBalance === undefined ? {} : { onchainTreasuryUsdGBalance }),
