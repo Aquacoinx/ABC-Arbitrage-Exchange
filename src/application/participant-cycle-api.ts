@@ -284,6 +284,20 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
         );
         const trader = traderResult.rows[0];
         if (!trader) return json(404, { error: "ACTIVE_PARTICIPANT_NOT_FOUND" });
+        const queueStatus = await client.query<{ status: string }>(
+          `SELECT status FROM abc_private.queue_entries
+            WHERE trader_id=$1 AND status IN ('QUEUED','WAITING','ANALYSIS','QUOTED')
+            ORDER BY enqueued_at DESC,id DESC LIMIT 1`,
+          [trader.id],
+        );
+        if (queueStatus.rows[0]?.status !== "ANALYSIS") {
+          return json(409, {
+            error: "RETURN_PREVIEW_NOT_AVAILABLE",
+            reason: queueStatus.rows[0]?.status === "WAITING"
+              ? "QUEUE_WAITING_PERIOD_NOT_COMPLETE"
+              : "PARTICIPANT_NOT_IN_ANALYSIS",
+          });
+        }
         const verified = await deps.verifier.verifyParticipantPurchase({
           participantWallet: trader.wallet_address,
           purchaseTxHash: input.purchaseTxHash,
