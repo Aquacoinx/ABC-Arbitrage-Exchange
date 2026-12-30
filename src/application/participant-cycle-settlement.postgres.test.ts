@@ -37,7 +37,6 @@ test("participant cycle payout finalization writes immutable settlement evidence
   const returnExecutionCost = 10_000n;
   const payoutExecutionCost = 30_000n;
   const actualSpent = payoutAmount + payoutExecutionCost;
-  const availableRelease = reserved - actualSpent;
   const expectedTransferData = "0xa9059cbb" +
     participantWallet.slice(2).padStart(64, "0") +
     payoutAmount.toString(16).padStart(64, "0");
@@ -48,10 +47,13 @@ test("participant cycle payout finalization writes immutable settlement evidence
     buyback_committed_usdg: string;
     buyback_spent_usdg: string;
     operations_retained_usdg: string;
+    buyback_accrued_committed_usdg: string;
+    buyback_accrued_spent_usdg: string;
   }>(
     `SELECT creator_fees_received_usdg::text,buyback_available_usdg::text,
             buyback_committed_usdg::text,buyback_spent_usdg::text,
-            operations_retained_usdg::text
+            operations_retained_usdg::text,buyback_accrued_committed_usdg::text,
+            buyback_accrued_spent_usdg::text
        FROM abc_private.treasury_state WHERE singleton=true`,
   );
   const originalTreasury = treasuryBefore.rows[0];
@@ -81,12 +83,21 @@ test("participant cycle payout finalization writes immutable settlement evidence
       `UPDATE abc_private.treasury_state
           SET creator_fees_received_usdg=65000000,
               buyback_available_usdg=575000,
-              buyback_committed_usdg=$1,
+              buyback_committed_usdg=0,
               buyback_spent_usdg=0,
               operations_retained_usdg=13000000,
+              buyback_accrued_committed_usdg=$1,
+              buyback_accrued_spent_usdg=0,
               updated_at=clock_timestamp()
         WHERE singleton=true`,
       [reserved.toString()],
+    );
+
+    await pool.query(
+      `INSERT INTO abc_private.treasury_ledger
+         (journal_id,account,delta_usdg_atomic,event_type,reference_id,idempotency_key)
+       VALUES ($1,'BUYBACK_ACCRUED_COMMITTED',$2,'QUOTE_RESERVATION',$3,$4)`,
+      [randomUUID(),reserved.toString(),cycleId,`cycle-reserve:${cycleId}:fixture`],
     );
 
     const purchasedAt = new Date(Date.now() - 3 * 60 * 60 * 1_000);
@@ -226,22 +237,20 @@ test("participant cycle payout finalization writes immutable settlement evidence
     const treasuryAfter = await pool.query<{
       creator_fees_received_usdg: string; operations_retained_usdg: string;
       buyback_available_usdg: string; buyback_committed_usdg: string; buyback_spent_usdg: string;
+      buyback_accrued_committed_usdg: string; buyback_accrued_spent_usdg: string;
     }>(
       `SELECT creator_fees_received_usdg::text,operations_retained_usdg::text,
-              buyback_available_usdg::text,buyback_committed_usdg::text,buyback_spent_usdg::text
+              buyback_available_usdg::text,buyback_committed_usdg::text,buyback_spent_usdg::text,
+              buyback_accrued_committed_usdg::text,buyback_accrued_spent_usdg::text
          FROM abc_private.treasury_state WHERE singleton=true`,
     );
     assert.equal(treasuryAfter.rows[0]?.creator_fees_received_usdg, "65000000");
     assert.equal(treasuryAfter.rows[0]?.operations_retained_usdg, "13000000");
-    assert.equal(treasuryAfter.rows[0]?.buyback_available_usdg, (575_000n + availableRelease).toString());
+    assert.equal(treasuryAfter.rows[0]?.buyback_available_usdg, "575000");
     assert.equal(treasuryAfter.rows[0]?.buyback_committed_usdg, "0");
-    assert.equal(treasuryAfter.rows[0]?.buyback_spent_usdg, actualSpent.toString());
-    assert.equal(
-      BigInt(treasuryAfter.rows[0]!.buyback_available_usdg) +
-      BigInt(treasuryAfter.rows[0]!.buyback_committed_usdg) +
-      BigInt(treasuryAfter.rows[0]!.buyback_spent_usdg),
-      52_000_000n,
-    );
+    assert.equal(treasuryAfter.rows[0]?.buyback_spent_usdg, "0");
+    assert.equal(treasuryAfter.rows[0]?.buyback_accrued_committed_usdg, "0");
+    assert.equal(treasuryAfter.rows[0]?.buyback_accrued_spent_usdg, actualSpent.toString());
 
     const ledger = await pool.query<{ account: string; delta_usdg_atomic: string }>(
       `SELECT account,delta_usdg_atomic::text FROM abc_private.treasury_ledger
@@ -252,9 +261,9 @@ test("participant cycle payout finalization writes immutable settlement evidence
     assert.deepEqual(
       ledger.rows.map((row) => [row.account,row.delta_usdg_atomic]).sort((a,b) => a[0].localeCompare(b[0])),
       [
-        ["BUYBACK_AVAILABLE",availableRelease.toString()],
-        ["BUYBACK_COMMITTED",(-reserved).toString()],
-        ["BUYBACK_SPENT",actualSpent.toString()],
+        ["BUYBACK_ACCRUED_COMMITTED",reserved.toString()],
+        ["BUYBACK_ACCRUED_COMMITTED",(-reserved).toString()],
+        ["BUYBACK_ACCRUED_SPENT",actualSpent.toString()],
       ],
     );
 
@@ -304,12 +313,14 @@ test("participant cycle payout finalization writes immutable settlement evidence
       `UPDATE abc_private.treasury_state
           SET creator_fees_received_usdg=$1,buyback_available_usdg=$2,
               buyback_committed_usdg=$3,buyback_spent_usdg=$4,
-              operations_retained_usdg=$5,updated_at=clock_timestamp()
+              operations_retained_usdg=$5,buyback_accrued_committed_usdg=$6,
+              buyback_accrued_spent_usdg=$7,updated_at=clock_timestamp()
         WHERE singleton=true`,
       [
         originalTreasury.creator_fees_received_usdg,originalTreasury.buyback_available_usdg,
         originalTreasury.buyback_committed_usdg,originalTreasury.buyback_spent_usdg,
-        originalTreasury.operations_retained_usdg,
+        originalTreasury.operations_retained_usdg,originalTreasury.buyback_accrued_committed_usdg,
+        originalTreasury.buyback_accrued_spent_usdg,
       ],
     );
   }
