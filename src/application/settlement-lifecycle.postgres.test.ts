@@ -168,8 +168,8 @@ test("participant quote-to-settlement, retry safety, referral accrual and treasu
     abc_private.creator_fee_receipts, abc_private.queue_entries,
     abc_private.traders RESTART IDENTITY CASCADE`);
   await pool.query(`UPDATE abc_private.treasury_state
-    SET creator_fees_received_usdg = 20000000, buyback_available_usdg = 15000000,
-        buyback_committed_usdg = 0, buyback_spent_usdg = 0, operations_retained_usdg = 5000000
+    SET creator_fees_received_usdg = 20000000, buyback_available_usdg = 16000000,
+        buyback_committed_usdg = 0, buyback_spent_usdg = 0, operations_retained_usdg = 4000000
     WHERE singleton = true`);
 
   const fee = await pool.query<{ id: string }>(
@@ -343,7 +343,7 @@ test("participant quote-to-settlement, retry safety, referral accrual and treasu
     FROM abc_private.treasury_state WHERE singleton=true`);
   assert.deepEqual(counts.rows[0], {
     settlements: "2", intents: "2", rewards: "1", rewardLedger: "1",
-    paid: "20000000", committed: "0", spent: "11330000", available: "3670000",
+    paid: "20000000", committed: "0", spent: "11330000", available: "4670000",
   });
 
   const audit = await readTreasuryReconciliation(pool);
