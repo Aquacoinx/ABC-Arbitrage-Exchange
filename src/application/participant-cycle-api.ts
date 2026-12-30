@@ -703,12 +703,16 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
       if (cycle.status !== "PURCHASE_VERIFIED" && cycle.status !== "HOLD_ELIGIBLE") {
         return json(409, { error: "CYCLE_NOT_READY_FOR_RETURN_QUOTE_PREVIEW" });
       }
-      const queueStatus = await client.query<{ status: string }>(
-        `SELECT status FROM abc_private.queue_entries
-          WHERE trader_id=$1 AND status IN ('QUEUED','WAITING','ANALYSIS','QUOTED')
-          ORDER BY enqueued_at DESC,id DESC LIMIT 1`,
-        [cycle.trader_id],
-      );
+      const queueClient = await deps.pool.connect();
+      let queueStatus;
+      try {
+        queueStatus = await queueClient.query<{ status: string }>(
+          `SELECT status FROM abc_private.queue_entries
+            WHERE trader_id=$1 AND status IN ('QUEUED','WAITING','ANALYSIS','QUOTED')
+            ORDER BY enqueued_at DESC,id DESC LIMIT 1`,
+          [cycle.trader_id],
+        );
+      } finally { queueClient.release(); }
       if (queueStatus.rows[0]?.status !== "ANALYSIS") {
         return json(409, {
           error: "RETURN_PREVIEW_NOT_AVAILABLE",
