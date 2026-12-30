@@ -107,7 +107,7 @@ function verifier() {
   } as unknown as ReturnType<typeof createSettlementVerifier>;
 }
 
-test("finalizes cycle payout exactly once and releases unused reserve to available buyback funds", async () => {
+test("finalizes cycle payout against accrued budget and releases unused commitment", async () => {
   const treasuryValues: unknown[][] = [];
   const { pool, queries } = fakePool("PAYOUT_QUEUED", treasuryValues);
   const handler = createTreasurySettlementOperatorHandler({
@@ -120,7 +120,7 @@ test("finalizes cycle payout exactly once and releases unused reserve to availab
   assert.equal(body.status, "SETTLED");
   assert.equal(body.realizedReturnUsdGAtomic, "1050000");
   assert.equal(body.realizedReturnBps, 210);
-  assert.deepEqual(treasuryValues[0], ["51200000", "51130000", "70000"]);
+  assert.deepEqual(treasuryValues[0], ["51200000", "51130000"]);
   assert.ok(queries.some((sql) => sql.includes("UPDATE abc_private.participant_cycles")));
 });
 
