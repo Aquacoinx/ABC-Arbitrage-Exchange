@@ -1686,18 +1686,17 @@ $("verify-cycle-purchase").addEventListener("click", async () => {
   const tx = $("cycle-purchase-tx").value.trim();
   if (!/^0x[0-9a-fA-F]{64}$/.test(tx)) { $("cycle-hold-status").textContent = "Enter a valid Robinhood Chain transaction hash."; return; }
   const button = $("verify-cycle-purchase"); button.disabled = true;
-  $("cycle-hold-status").textContent = "Checking the transaction receipt and verifying the PonsFamily ABC purchase (read-only)…";
+  $("cycle-hold-status").textContent = "Verifying the finalized PonsFamily USDG purchase and recording your participant cycle…";
   try {
-    const body = await submitCycleAction({ action: "verify-purchase", purchaseTxHash: tx });
-    $("cycle-hold-status").textContent =
-      "On-chain purchase verified (read-only). USDG spent: " + body.purchaseCostUsdGAtomic +
-      " atomic units; ABC received: " + body.abcAcquiredAtomic +
-      " atomic units; block: " + body.purchaseBlockNumber +
-      ". No participant cycle was created and no hold, quote or payout was started.";
-    $("cycle-request-quote").disabled = false;
+    const body = await submitCycleAction({ action: "record-purchase", purchaseTxHash: tx });
+    if (!body.cycleId) throw new Error("The purchase was verified but the participant cycle was not confirmed.");
+    activeCycleId = body.cycleId;
+    localStorage.setItem("abc_active_cycle_id", activeCycleId);
     $("quote-result").hidden = true;
+    await restoreCycleStatus();
+    $("cycle-quote-status").textContent = "Purchase verified and participant cycle recorded. The one-hour hold is measured from the finalized purchase block; quote issuance remains subject to separate programme controls and verified reserve.";
   } catch (error) {
-    $("cycle-hold-status").textContent = error instanceof Error ? error.message : "Purchase verification failed.";
+    $("cycle-hold-status").textContent = error instanceof Error ? error.message : "Purchase verification and cycle recording failed.";
   } finally { button.disabled = false; }
 });
 $("cycle-request-quote").addEventListener("click", async () => {
