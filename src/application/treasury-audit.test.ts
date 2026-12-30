@@ -52,6 +52,8 @@ test("treasury audit passes the live-balance check only when all liquid reserves
 test("offline unit audits retain their existing ledger-only checks", async () => {
   const result = await readTreasuryReconciliation(auditPool());
   assert.equal("onchainBalanceCoversAccountedTreasury" in result.checks, false);
+  assert.equal(result.checks.buybackAllocationMatchesClaimedCreatorFees, true);
+  assert.equal(result.checks.operationsAllocationMatchesClaimedCreatorFees, true);
   assert.equal(result.reconciled, true);
 });
 
