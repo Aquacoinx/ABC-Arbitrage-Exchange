@@ -6,6 +6,7 @@ import type { QuoteMarketConfiguration, TrustedCycleQuoteProvider, TrustedCycleQ
 import { calculateDynamicQuoteTerms, MIN_DYNAMIC_WAIT_MS } from "../domain/dynamic-quote.js";
 import { WAIT_BANDS, type WaitBandId } from "../domain/wait-bands.js";
 import { encodeAbcPurchaseCalldata, encodeAbcReturnTransferCalldata } from "./pons-v4-purchase-calldata.js";
+import { encodeAbcMarketSwapCalldata } from "./pons-v4-market-swap-calldata.js";
 import { ABC_PONS_V4_MARKET as market } from "./abc-pons-v4-market.js";
 import { MAX_CYCLE_PURCHASE_USDG_ATOMIC } from "../domain/participant-cycle.js";
 
@@ -191,6 +192,68 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
     if (action === "status" || action === "quote") {
       try { await releaseExpiredParticipantCycleQuotes(deps.pool, 1_000, new Date(now)); }
       catch { return json(503, { error: "CYCLE_RESERVATION_MAINTENANCE_UNAVAILABLE" }); }
+    }
+
+    // Private participant market execution preparation. This returns unsigned calldata only;
+    // the connected participant wallet remains responsible for approvals, signing and broadcast.
+    if (action === "prepare-market-swap") {
+      const side = input.side;
+      const amountRaw = input.amountAtomic;
+      if ((side !== "BUY" && side !== "SELL") || typeof amountRaw !== "string" || !/^\\d{1,38}$/.test(amountRaw)) {
+        return json(400, { error: "VALID_MARKET_SWAP_SIDE_AND_AMOUNT_REQUIRED" });
+      }
+      const amount = BigInt(amountRaw);
+      if (amount <= 0n || amount >= (1n << 128n)) return json(400, { error: "MARKET_SWAP_AMOUNT_OUT_OF_RANGE" });
+      if (!deps.provider || !deps.configuration) return json(503, { error: "TRUSTED_PONS_MARKET_PROVIDER_NOT_CONFIGURED" });
+      const client = await deps.pool.connect();
+      try {
+        const traderResult = await client.query<{ wallet_address: string }>(
+          "SELECT wallet_address FROM abc_private.traders WHERE auth_user_id=$1 AND status='ACTIVE'",
+          [identity.id],
+        );
+        const trader = traderResult.rows[0];
+        if (!trader) return json(404, { error: "ACTIVE_PARTICIPANT_NOT_FOUND" });
+        let evidence: TrustedCycleQuoteEvidence;
+        let quoteInputUsdG: bigint;
+        if (side === "BUY") {
+          quoteInputUsdG = amount;
+          evidence = await deps.provider.readCycleEvidence(deps.configuration, quoteInputUsdG, trader.wallet_address);
+        } else {
+          // First obtain the exact sell-side USDG output, then re-read at that USDG
+          // notional so the provider's depth guard is applied to this sell size.
+          const seed = await deps.provider.readCycleEvidence(deps.configuration, 1_000_000n, trader.wallet_address, amount);
+          quoteInputUsdG = seed.expectedUsdGReturnAtomic;
+          if (quoteInputUsdG <= 0n) return json(503, { error: "LIVE_PONS_SELL_QUOTE_UNAVAILABLE" });
+          evidence = await deps.provider.readCycleEvidence(deps.configuration, quoteInputUsdG, trader.wallet_address, amount);
+        }
+        if (!evidenceIsTrusted(evidence, deps.configuration, quoteInputUsdG,
+            side === "BUY" ? evidence.expectedAbcOutputAtomic : amount, now)) {
+          return json(503, { error: "LIVE_PONS_MARKET_SWAP_EVIDENCE_FAILED_VALIDATION" });
+        }
+        const deadlineSeconds = BigInt(Math.floor(now / 1_000) + 120);
+        const minimumOutputAtomic = side === "BUY"
+          ? evidence.minimumAbcOutputAtomic : evidence.minimumUsdGReturnAtomic;
+        const transaction = encodeAbcMarketSwapCalldata({
+          side, amountInAtomic: amount, minimumOutputAtomic, deadlineSeconds,
+        });
+        return json(200, {
+          source: "PONS_FAMILY", side, executable: true, signed: false, broadcast: false,
+          chainId: 4663, poolId: evidence.poolId,
+          transaction, amountInAtomic: amount.toString(),
+          expectedOutputAtomic: (side === "BUY" ? evidence.expectedAbcOutputAtomic : evidence.expectedUsdGReturnAtomic).toString(),
+          minimumOutputAtomic: minimumOutputAtomic.toString(),
+          inputToken: side === "BUY" ? deps.configuration.quoteAssetAddress : deps.configuration.tokenAddress,
+          outputToken: side === "BUY" ? deps.configuration.tokenAddress : deps.configuration.quoteAssetAddress,
+          routerAddress: market.universalRouterAddress, permit2Address: market.permit2Address,
+          observedAt: new Date(evidence.observedAtMs).toISOString(),
+          expiresAt: new Date(evidence.expiresAtMs).toISOString(),
+          priceImpactBps: evidence.priceImpactBps.toString(),
+          executionCostUsdGAtomic: evidence.executionCostsUsdGAtomic.toString(),
+          conditions: "Unsigned Pons v4 swap transaction. The participant wallet must approve the input token, simulate, sign and broadcast. No programme return or Treasury action is created.",
+        });
+      } catch {
+        return json(503, { error: "LIVE_PONS_MARKET_SWAP_PREPARATION_UNAVAILABLE" });
+      } finally { client.release(); }
     }
 
     // Authenticated, read-only Pons buy/sell market preview. This exposes both
