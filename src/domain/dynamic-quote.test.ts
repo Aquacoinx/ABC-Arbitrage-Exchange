@@ -112,7 +112,7 @@ test("buyback reserve includes the full payout plus execution-cost reserve", () 
     executionCostsUsdGAtomic: 100_000n,
     availableBuybackReserveUsdGAtomic: 200_000_000n,
     selectedWaitMs: 6 * 60 * 60 * 1_000,
-    selectedWaitBand: "1_6_HOURS",
+    selectedWaitBand: "6_12_HOURS",
     queuedAheadCount: 0,
     completedCyclesPerHour: 1,
   });
