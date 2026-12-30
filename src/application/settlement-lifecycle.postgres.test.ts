@@ -193,8 +193,8 @@ test("participant quote-to-settlement, retry safety, referral accrual and treasu
        (journal_id,account,delta_usdg_atomic,event_type,reference_id,idempotency_key)
      VALUES
        ($1,'CREATOR_FEES_RECEIVED',20000000,'CREATOR_FEE_RECEIPT',$2,'e2e:creator-fees'),
-       ($1,'BUYBACK_AVAILABLE',15000000,'RESERVE_ALLOCATION',$3,'e2e:buyback-allocation'),
-       ($1,'OPERATIONS_RETAINED',5000000,'RESERVE_ALLOCATION',$3,'e2e:operations-allocation')`,
+       ($1,'BUYBACK_AVAILABLE',16000000,'RESERVE_ALLOCATION',$3,'e2e:buyback-allocation'),
+       ($1,'OPERATIONS_RETAINED',4000000,'RESERVE_ALLOCATION',$3,'e2e:operations-allocation')`,
     [journal, fee.rows[0]!.id, claim.rows[0]!.id],
   );
 
