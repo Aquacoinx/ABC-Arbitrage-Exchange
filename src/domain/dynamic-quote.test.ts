@@ -97,3 +97,28 @@ test("selected wait bands constrain queue estimates without silently changing ba
   assert.equal(outside.available, false);
   assert.equal(outside.reason, "QUEUE_DELAY_EXCEEDS_SELECTED_WAIT_BAND");
 });
+
+test("wait-band boundaries match the published 2.00%, 2.65%, 3.43%, 4.22% and 5.00% schedule", () => {
+  assert.equal(returnBpsForWait(1 * 60 * 60 * 1_000), 200n);
+  assert.equal(returnBpsForWait(6 * 60 * 60 * 1_000), 265n);
+  assert.equal(returnBpsForWait(12 * 60 * 60 * 1_000), 343n);
+  assert.equal(returnBpsForWait(18 * 60 * 60 * 1_000), 422n);
+  assert.equal(returnBpsForWait(24 * 60 * 60 * 1_000), 500n);
+});
+
+test("buyback reserve includes the full payout plus execution-cost reserve", () => {
+  const terms = calculateDynamicQuoteTerms({
+    principalUsdGAtomic: 100_000_000n,
+    executionCostsUsdGAtomic: 100_000n,
+    availableBuybackReserveUsdGAtomic: 200_000_000n,
+    selectedWaitMs: 6 * 60 * 60 * 1_000,
+    selectedWaitBand: "1_6_HOURS",
+    queuedAheadCount: 0,
+    completedCyclesPerHour: 1,
+  });
+  assert.equal(terms.returnBps, 265n);
+  assert.equal(terms.additionalReturnUsdGAtomic, 2_650_000n);
+  assert.equal(terms.totalPayoutUsdGAtomic, 102_650_000n);
+  assert.equal(terms.requiredBuybackReserveUsdGAtomic, 102_750_000n);
+  assert.equal(terms.available, true);
+});
