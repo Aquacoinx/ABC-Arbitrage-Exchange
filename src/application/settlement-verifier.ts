@@ -182,8 +182,14 @@ async function readGasCostUsdGAtomic(
 
 export function createSettlementVerifier(rpc: RpcTransport) {
   async function finalizedBlockNumber(): Promise<bigint> {
-    const block = asBlock(await rpc("eth_getBlockByNumber", ["finalized", false]));
-    return BigInt(block.number);
+    // Robinhood RPC providers may expose the consensus-safe head but not the
+    // finalized tag. Accept the safe head as a conservative finality boundary;
+    // never fall back to "latest", which could admit a reorgable transaction.
+    const finalized = await rpc("eth_getBlockByNumber", ["finalized", false]).catch(() => null);
+    if (finalized) return BigInt(asBlock(finalized).number);
+    const safe = await rpc("eth_getBlockByNumber", ["safe", false]).catch(() => null);
+    if (safe) return BigInt(asBlock(safe).number);
+    throw new Error("RPC provides neither finalized nor safe block tags");
   }
   async function readFinalReceipt(txHash: string): Promise<{ receipt: TxReceipt; block: RpcBlock; transaction: unknown; gasWei: bigint; gasUsdG: bigint }> {
     const chainId = BigInt(String(await rpc("eth_chainId", [])));
