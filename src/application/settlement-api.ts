@@ -600,6 +600,7 @@ async function finalizeParticipantCyclePayout(
 ): Promise<{ status: "SETTLED" | "CANCELLED"; actualSpentUsdGAtomic: bigint; realizedReturnUsdGAtomic: bigint; realizedReturnBps: number }> {
   const reserved = BigInt(cycle.reserved_usdg_atomic);
   const actualSpent = payout.payoutAmountUsdGAtomic + payout.payoutExecutionCostUsdGAtomic;
+  if (actualSpent > reserved) throw new Error("FINALIZED_PAYOUT_EXCEEDS_ACCRUED_BUYBACK_RESERVATION");
   const realizedReturn = cycle.status === "CANCEL_PENDING" ? 0n :
     payout.payoutAmountUsdGAtomic - BigInt(cycle.purchase_cost_usdg_atomic) -
     BigInt(cycle.purchase_execution_cost_usdg_atomic) -
