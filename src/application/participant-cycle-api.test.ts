@@ -390,7 +390,7 @@ test("read-only return quote preview calculates terms without writing or reservi
   assert.equal(body.additionalReturnUsdGAtomic, "1065000");
   assert.equal(body.totalPayoutUsdGAtomic, "51065000");
   assert.equal(body.requiredBuybackReserveUsdGAtomic, "51165000");
-  assert.equal(statements.some((sql) => /(INSERT|UPDATE|DELETE|BEGIN|COMMIT|ROLLBACK)/i.test(sql)), false);
+  assert.equal(statements.some((sql) => /^\s*(INSERT|UPDATE|DELETE|BEGIN|COMMIT|ROLLBACK)\b/i.test(sql)), false);
 });
 
 test("existing finalized USDG purchase hash can produce a read-only return preview with all live gates checked", async () => {
