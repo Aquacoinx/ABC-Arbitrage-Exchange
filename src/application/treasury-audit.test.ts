@@ -13,6 +13,8 @@ function auditPool(overrides: Record<string, string> = {}): SqlPool {
     buyback_accrued_committed_usdg: "0",
     buyback_accrued_spent_usdg: "0",
     active_cycle_reservation_total: "0",
+    ledger_accrued_committed: "0",
+    ledger_accrued_spent: "0",
     ledger_creator_fees: "10000000",
     ledger_buyback_available: "8000000",
     ledger_buyback_committed: "0",
