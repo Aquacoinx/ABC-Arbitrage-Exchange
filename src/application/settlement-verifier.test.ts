@@ -28,7 +28,7 @@ const round = (answer: bigint, timestamp: bigint) => "0x" + [
 ].join("");
 
 function fixture(overrides: {
-  finalized?: number; buyTimestamp?: bigint; transferTo?: string; payoutFrom?: string;
+  finalized?: number; safe?: number; finalizedUnavailable?: boolean; buyTimestamp?: bigint; transferTo?: string; payoutFrom?: string;
   transferBlock?: number; payoutBlock?: number; buyIndex?: number; transferIndex?: number; payoutIndex?: number;
   chainId?: string; transferToken?: string; payoutToken?: string; payoutAmount?: bigint;
   payoutTransactionTo?: string; payoutRecipient?: string; payoutValue?: string;
@@ -72,8 +72,13 @@ function fixture(overrides: {
     if (method === "eth_getBlockByNumber") {
       const tag = params[0] as string;
       if (tag === "finalized") {
+        if (overrides.finalizedUnavailable) throw new Error("finalized tag unsupported");
         const final = overrides.finalized ?? 32;
         return { number: "0x" + final.toString(16), timestamp: "0x" + (baseTime + 30n).toString(16) };
+      }
+      if (tag === "safe") {
+        const safe = overrides.safe ?? overrides.finalized ?? 32;
+        return { number: "0x" + safe.toString(16), timestamp: "0x" + (baseTime + 30n).toString(16) };
       }
       return blocks.get(tag) ?? null;
     }
@@ -151,6 +156,17 @@ test("verifies finalized Pons buy, exact ABC treasury transfer and exact central
   });
   assert.equal(payout.payoutAmountUsdGAtomic, 102n);
   assert.ok(payout.payoutExecutionCostUsdGAtomic > 0n);
+});
+
+test("uses the safe consensus head when the RPC does not expose the finalized tag", async () => {
+  const f = fixture({ finalizedUnavailable: true, safe: 32 });
+  const verified = await createSettlementVerifier(f.rpc).verifyParticipantPurchase({
+    participantWallet: participant,
+    purchaseTxHash: f.buyHash,
+    maximumPurchaseCostUsdGAtomic: 200n,
+  });
+  assert.equal(verified.purchaseCostUsdGAtomic, 100n);
+  assert.equal(verified.abcAcquiredAtomic, 110n);
 });
 
 test("uses a fresh on-chain gas oracle with a 2x margin when historical RPC state is unavailable", async () => {
