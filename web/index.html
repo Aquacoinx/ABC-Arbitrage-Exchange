@@ -1490,7 +1490,7 @@ async function sendParticipantWalletTransaction(to, data, label) {
 
 function parseMarketUsdGAtomic(value) {
   const text = String(value || "").trim();
-  if (!/^\\d+(?:\\.\\d{1,6})?$/.test(text)) throw new Error("Enter a positive USDG amount with up to six decimal places.");
+  if (!/^\d+(?:\.\d{1,6})?$/.test(text)) throw new Error("Enter a positive USDG amount with up to six decimal places.");
   const [whole, fraction = ""] = text.split(".");
   const atomic = BigInt(whole) * 1_000_000n + BigInt((fraction + "000000").slice(0, 6));
   if (atomic <= 0n || atomic >= (1n << 128n)) throw new Error("USDG amount is outside the supported swap range.");
@@ -1511,8 +1511,7 @@ async function executePrivateMarketSwap(side) {
   const sellButton = $("market-sell-btn");
   const output = $("market-trade-status");
   const receiptNode = $("market-trade-receipt");
-  const button = side === "BUY" ? buyButton : sellButton;
-  if (button.disabled) return;
+  if (buyButton.disabled || sellButton.disabled) return;
   buyButton.disabled = true;
   sellButton.disabled = true;
   receiptNode.textContent = "";
@@ -1535,25 +1534,8 @@ async function executePrivateMarketSwap(side) {
     const balance = await walletCall(inputToken, "0x70a08231" + abiAddressWord(wallet));
     if (balance < amount) throw new Error("Your wallet does not have enough " + (side === "BUY" ? "USDG" : "ABC") + ".");
 
-    output.textContent = "Preparing a fresh Pons v4 " + side.toLowerCase() + " transaction for your wallet…";
-    const prepared = await submitCycleAction({
-      action: "prepare-market-swap", side, amountAtomic: amount.toString()
-    });
-    const transaction = prepared.transaction;
-    if (!prepared.executable || prepared.signed || prepared.broadcast ||
-        Number(prepared.chainId) !== ABC_ROBINHOOD_CHAIN_ID ||
-        String(prepared.routerAddress).toLowerCase() !== ABC_UNIVERSAL_ROUTER ||
-        !transaction || String(transaction.to).toLowerCase() !== ABC_UNIVERSAL_ROUTER ||
-        String(transaction.value).toLowerCase() !== "0x0" ||
-        typeof transaction.data !== "string" ||
-        transaction.data.slice(0, 10).toLowerCase() !== "0x3593564c" ||
-        BigInt(prepared.minimumOutputAtomic || "0") <= 0n) {
-      throw new Error("The Pons service returned an invalid or non-executable market swap.");
-    }
-    if (new Date(prepared.expiresAt).getTime() <= Date.now() + 15_000) {
-      throw new Error("The Pons market evidence expired. Prepare a fresh trade.");
-    }
-
+    // Complete only the necessary, exact-amount token permissions first. The
+    // short-lived market quote is fetched after approvals so it cannot go stale.
     const erc20Allowance = await walletCall(
       inputToken, "0xdd62ed3e" + abiAddressWord(wallet) + abiAddressWord(ABC_PERMIT2)
     );
@@ -1586,14 +1568,27 @@ async function executePrivateMarketSwap(side) {
       }
     }
 
-    if (new Date(prepared.expiresAt).getTime() <= Date.now() + 15_000) {
-      throw new Error("The Pons market evidence expired during approval. Refresh and prepare the trade again.");
+    output.textContent = "Preparing a fresh Pons v4 " + side.toLowerCase() + " swap. Review the exact output and confirm in your wallet.";
+    const prepared = await submitCycleAction({
+      action: "prepare-market-swap", side, amountAtomic: amount.toString()
+    });
+    const transaction = prepared.transaction;
+    if (!prepared.executable || prepared.signed || prepared.broadcast ||
+        Number(prepared.chainId) !== ABC_ROBINHOOD_CHAIN_ID ||
+        String(prepared.routerAddress).toLowerCase() !== ABC_UNIVERSAL_ROUTER ||
+        !transaction || String(transaction.to).toLowerCase() !== ABC_UNIVERSAL_ROUTER ||
+        String(transaction.value).toLowerCase() !== "0x0" ||
+        typeof transaction.data !== "string" ||
+        transaction.data.slice(0, 10).toLowerCase() !== "0x3593564c" ||
+        BigInt(prepared.minimumOutputAtomic || "0") <= 0n ||
+        new Date(prepared.expiresAt).getTime() <= Date.now() + 5_000) {
+      throw new Error("The Pons service returned an invalid, expired or non-executable market swap.");
     }
-    output.textContent = side + " ABC swap ready. Expected output: " +
+    output.textContent = side + " ABC swap: expected " +
       (side === "BUY" ? formatAbc(prepared.expectedOutputAtomic) + " ABC" : usdG(prepared.expectedOutputAtomic) + " USDG") +
-      "; minimum output: " +
+      "; minimum " +
       (side === "BUY" ? formatAbc(prepared.minimumOutputAtomic) + " ABC" : usdG(prepared.minimumOutputAtomic) + " USDG") +
-      ". Review and confirm the swap in your wallet.";
+      ". Confirm the transaction in your wallet.";
     await activeProvider.request({
       method: "eth_estimateGas",
       params: [{ from: wallet, to: transaction.to, data: transaction.data, value: "0x0" }]
@@ -1606,12 +1601,11 @@ async function executePrivateMarketSwap(side) {
       throw new Error("Wallet did not return a valid swap transaction hash.");
     }
     output.textContent = side + " swap submitted. Waiting for on-chain confirmation… " + hash;
-    const mined = await waitForWalletReceipt(hash, side + " ABC swap");
-    if (String(mined.status).toLowerCase() !== "0x1") throw new Error("The swap transaction reverted.");
+    await waitForWalletReceipt(hash, side + " ABC swap");
     output.textContent = side + " swap confirmed on Robinhood Chain.";
     output.dataset.state = "success";
     receiptNode.textContent = "Transaction: " + hash + ". " +
-      (side === "BUY" ? "Use this hash in Step 1 below if this purchase is intended for an ABC programme cycle." :
+      (side === "BUY" ? "If this purchase is for a programme cycle, submit this hash in Step 1 below for separate verification." :
        "This market sale is separate from any programme return or Treasury payout.");
   } catch (error) {
     output.textContent = error instanceof Error ? error.message : "Pons market swap failed.";
