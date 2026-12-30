@@ -435,8 +435,13 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
       } finally { client.release(); }
     }
 
-    if (action === "purchase") {
-      if (deps.purchaseEnabled !== true) return json(503,{error:"PARTICIPANT_PURCHASE_DISABLED"});
+    // Recording an already-finalized external PonsFamily USDG purchase is not a
+    // programme-funded purchase. It is safe while direct programme purchases,
+    // quote issuance and all execution controls remain disabled: verification
+    // is read-only on-chain and the only write is the idempotent participant-cycle
+    // record plus its hold-eligibility timestamp.
+    if (action === "purchase" || action === "record-purchase") {
+      if (action === "purchase" && deps.purchaseEnabled !== true) return json(503,{error:"PARTICIPANT_PURCHASE_DISABLED"});
       if (typeof input.purchaseTxHash !== "string" || !TX.test(input.purchaseTxHash)) {
         return json(400, { error: "VALID_PURCHASE_TRANSACTION_HASH_REQUIRED" });
       }
