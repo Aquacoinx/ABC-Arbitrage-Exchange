@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createCreatorFeeReconciliationHandler, scanFinalizedCreatorFeeEvents, verifyAndRecordCreatorFeeClaim } from "./creator-fee-reconciliation.js";
+import { cumulativeAllocationDelta } from "../domain/fees.js";
 import { ABC_PONS_V4_MARKET as market } from "./abc-pons-v4-market.js";
 import type { SqlClient, SqlPool } from "./quote-issuer.js";
 import type { RpcTransport } from "./pons-v4-readonly-provider.js";
@@ -65,7 +66,8 @@ function fixtures(options: { wrongCurrency?: boolean; alreadyRecorded?: boolean 
           } else if (sql.startsWith("UPDATE abc_private.creator_fee_scan_state")) {
             state.lastScanned = String(values[0]); rowCount = 1;
           } else if (sql.includes("FROM abc_private.creator_fee_claim_receipts") && sql.startsWith("SELECT id")) {
-            rows = options.alreadyRecorded ? [{ id: "00000000-0000-4000-8000-000000000002", amount_usdg_atomic: "2700000" }] : []; rowCount = options.alreadyRecorded ? 1 : 0;
+            rows = options.alreadyRecorded ? [{ id: "00000000-0000-4000-8000-000000000002", amount_usdg_atomic: "2700000",
+              buyback_allocation_usdg_atomic: "2160000", operations_allocation_usdg_atomic: "540000" }] : []; rowCount = options.alreadyRecorded ? 1 : 0;
           } else if (sql.includes("sum(amount_usdg_atomic)") && sql.includes("creator_fee_receipts WHERE block_number")) {
             rows = [{ amount: "0" }]; rowCount = 1;
           } else if (sql.includes("sum(amount_usdg_atomic)") && sql.includes("creator_fee_claim_receipts")) {
@@ -149,6 +151,10 @@ test("records only finalized fee-escrow USDG claims and allocates exactly 80/20"
   assert.equal(result.claimableBeforeUsdGAtomic, "2700000");
   assert.equal(result.claimableAfterUsdGAtomic, "0");
   assert.deepEqual(f.state.treasuryValues, ["2700000", "2160000", "540000"]);
+});
+
+test("cumulative claim allocation preserves exact 80/20 totals across fragmented receipts", async () => {
+  assert.equal(cumulativeAllocationDelta(10_000_001n, 16_255_819n), 13_004_656n);
 });
 
 test("idempotent claim replay returns the recorded receipt without historical eth_call state", async () => {
