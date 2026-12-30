@@ -1449,12 +1449,12 @@ async function walletCall(to, data) {
   const raw = await activeProvider.request({ method: "eth_call", params: [{ to, data }, "latest"] });
   return BigInt(String(raw));
 }
-async function readPermit2Allowance(wallet) {
+async function readPermit2Allowance(wallet, tokenAddress) {
   const raw = String(await activeProvider.request({
     method: "eth_call",
     params: [{
       to: ABC_PERMIT2,
-      data: "0x927da105" + abiAddressWord(wallet) + abiAddressWord(ABC_USDG) + abiAddressWord(ABC_UNIVERSAL_ROUTER)
+      data: "0x927da105" + abiAddressWord(wallet) + abiAddressWord(tokenAddress) + abiAddressWord(ABC_UNIVERSAL_ROUTER)
     }, "latest"]
   }));
   const hex = raw.startsWith("0x") ? raw.slice(2) : raw;
@@ -1486,139 +1486,136 @@ async function sendParticipantWalletTransaction(to, data, label) {
   await waitForWalletReceipt(hash, label);
   return hash;
 }
-async function buyAbcFromSite() {
-  const button = $("cycle-buy-abc");
-  const output = $("cycle-buy-status");
+
+
+function parseTokenAtomic(value, decimals) {
+  const text = String(value || "").trim();
+  const pattern = new RegExp("^\\\\d+(?:\\\\.\\\\d{1," + decimals + "})?$");
+  if (!pattern.test(text)) throw new Error("Enter a positive token amount with up to " + decimals + " decimal places.");
+  const [whole, fraction = ""] = text.split(".");
+  const atomic = BigInt(whole) * (10n ** BigInt(decimals)) +
+    BigInt((fraction + "0".repeat(decimals)).slice(0, decimals));
+  if (atomic <= 0n || atomic >= (1n << 128n)) throw new Error("Token amount is outside the supported swap range.");
+  return atomic;
+}
+async function executePrivateMarketSwap(side) {
+  const buyButton = $("market-buy-btn");
+  const sellButton = $("market-sell-btn");
+  const output = $("market-trade-status");
+  const receiptNode = $("market-trade-receipt");
+  const button = side === "BUY" ? buyButton : sellButton;
   if (button.disabled) return;
-  button.disabled = true;
+  buyButton.disabled = true;
+  sellButton.disabled = true;
+  receiptNode.textContent = "";
+  output.dataset.state = "";
   try {
-    if (!activeProvider || !activeAddress) throw new Error("Connect and sign in with your EVM wallet first.");
+    if (!activeProvider || !activeAddress) throw new Error("Connect and sign in with your approved arbitrage participant wallet first.");
     const [accounts, chainId] = await Promise.all([
       activeProvider.request({ method: "eth_accounts" }),
       activeProvider.request({ method: "eth_chainId" })
     ]);
     const wallet = Array.isArray(accounts) ? String(accounts[0] || "") : "";
     const numericChain = typeof chainId === "string" ? Number.parseInt(chainId, 16) : Number(chainId);
-    if (wallet.toLowerCase() !== activeAddress.toLowerCase()) throw new Error("The connected wallet changed. Sign in again.");
-    if (numericChain !== ABC_ROBINHOOD_CHAIN_ID) throw new Error("Switch your EVM wallet to Robinhood Chain (4663).");
+    if (!wallet || wallet.toLowerCase() !== activeAddress.toLowerCase()) throw new Error("The connected wallet changed. Sign in again.");
+    if (numericChain !== ABC_ROBINHOOD_CHAIN_ID) throw new Error("Switch your wallet to Robinhood Chain (4663).");
 
-    const amount = parseUsdGAtomic($("cycle-buy-amount").value);
-    if (amount < 1n || amount > 100_000_000n) throw new Error("Each cycle purchase must be above zero and no more than 100 USDG.");
-    const balance = await walletCall(ABC_USDG, "0x70a08231" + abiAddressWord(wallet));
-    if (balance < amount) throw new Error("Your wallet does not have enough USDG for this purchase.");
-    output.textContent = "Checking whether a trusted PonsFamily purchase quote is available…";
-    await submitCycleAction({ action: "prepare-purchase", amountUsdGAtomic: amount.toString() });
+    const amount = side === "BUY"
+      ? BigInt(parseUsdGInput($("market-buy-amount").value))
+      : parseTokenAtomic($("market-sell-amount").value, 18);
+    const inputToken = side === "BUY" ? ABC_USDG : ABC_TOKEN_ADDRESS;
+    const balance = await walletCall(inputToken, "0x70a08231" + abiAddressWord(wallet));
+    if (balance < amount) throw new Error("Your wallet does not have enough " + (side === "BUY" ? "USDG" : "ABC") + ".");
+
+    output.textContent = "Preparing a fresh Pons v4 " + side.toLowerCase() + " transaction for your wallet…";
+    const prepared = await submitCycleAction({
+      action: "prepare-market-swap", side, amountAtomic: amount.toString()
+    });
+    const transaction = prepared.transaction;
+    if (!prepared.executable || prepared.signed || prepared.broadcast ||
+        Number(prepared.chainId) !== ABC_ROBINHOOD_CHAIN_ID ||
+        String(prepared.routerAddress).toLowerCase() !== ABC_UNIVERSAL_ROUTER ||
+        !transaction || String(transaction.to).toLowerCase() !== ABC_UNIVERSAL_ROUTER ||
+        String(transaction.value).toLowerCase() !== "0x0" ||
+        typeof transaction.data !== "string" ||
+        transaction.data.slice(0, 10).toLowerCase() !== "0x3593564c" ||
+        BigInt(prepared.minimumOutputAtomic || "0") <= 0n) {
+      throw new Error("The Pons service returned an invalid or non-executable market swap.");
+    }
+    if (new Date(prepared.expiresAt).getTime() <= Date.now() + 15_000) {
+      throw new Error("The Pons market evidence expired. Prepare a fresh trade.");
+    }
 
     const erc20Allowance = await walletCall(
-      ABC_USDG, "0xdd62ed3e" + abiAddressWord(wallet) + abiAddressWord(ABC_PERMIT2)
+      inputToken, "0xdd62ed3e" + abiAddressWord(wallet) + abiAddressWord(ABC_PERMIT2)
     );
     if (erc20Allowance < amount) {
-      output.textContent = "Approve only this purchase amount of USDG for Permit2 in your wallet.";
+      output.textContent = "Approve only this " + (side === "BUY" ? "USDG" : "ABC") + " trade amount for Permit2 in your wallet.";
       if (erc20Allowance > 0n) {
-        await sendParticipantWalletTransaction(ABC_USDG, "0x095ea7b3" + abiAddressWord(ABC_PERMIT2) + abiUintWord(0), "USDG approval reset");
+        await sendParticipantWalletTransaction(inputToken,
+          "0x095ea7b3" + abiAddressWord(ABC_PERMIT2) + abiUintWord(0),
+          (side === "BUY" ? "USDG" : "ABC") + " approval reset");
       }
-      await sendParticipantWalletTransaction(ABC_USDG, "0x095ea7b3" + abiAddressWord(ABC_PERMIT2) + abiUintWord(amount), "USDG approval");
-      const verifiedAllowance = await walletCall(ABC_USDG, "0xdd62ed3e" + abiAddressWord(wallet) + abiAddressWord(ABC_PERMIT2));
-      if (verifiedAllowance < amount) throw new Error("USDG approval was not reflected on-chain; no purchase was sent.");
+      await sendParticipantWalletTransaction(inputToken,
+        "0x095ea7b3" + abiAddressWord(ABC_PERMIT2) + abiUintWord(amount),
+        (side === "BUY" ? "USDG" : "ABC") + " Permit2 token approval");
+      const verified = await walletCall(inputToken,
+        "0xdd62ed3e" + abiAddressWord(wallet) + abiAddressWord(ABC_PERMIT2));
+      if (verified < amount) throw new Error("Token approval was not confirmed; no swap was sent.");
     }
 
-    const permitState = await readPermit2Allowance(wallet);
-    const permitAllowance = permitState.amount;
-    const permitExpiry = permitState.expiration;
+    const permitState = await readPermit2Allowance(wallet, inputToken);
     const nowSeconds = BigInt(Math.floor(Date.now() / 1000));
     const approvalExpiry = nowSeconds + 900n;
-    if (permitAllowance < amount || permitExpiry < nowSeconds + 60n) {
-      output.textContent = "Approve the exact USDG amount for the ABC router through Permit2 (15-minute expiry).";
-      const permitData = "0x87517c45" + abiAddressWord(ABC_USDG) +
+    if (permitState.amount < amount || permitState.expiration < nowSeconds + 60n) {
+      output.textContent = "Approve the exact token amount for the Pons router through Permit2 (15-minute expiry).";
+      const permitData = "0x87517c45" + abiAddressWord(inputToken) +
         abiAddressWord(ABC_UNIVERSAL_ROUTER) + abiUintWord(amount) + abiUintWord(approvalExpiry);
       await sendParticipantWalletTransaction(ABC_PERMIT2, permitData, "Permit2 router approval");
-      const verifiedPermit = await readPermit2Allowance(wallet);
+      const verifiedPermit = await readPermit2Allowance(wallet, inputToken);
       if (verifiedPermit.amount < amount || verifiedPermit.expiration < approvalExpiry) {
-        throw new Error("Permit2 router approval was not reflected on-chain; no purchase was sent.");
+        throw new Error("Permit2 router approval was not reflected on-chain; no swap was sent.");
       }
     }
 
-    output.textContent = "Fetching a fresh PonsFamily quote and preparing the protected ABC purchase…";
-    const prepared = await submitCycleAction({ action: "prepare-purchase", amountUsdGAtomic: amount.toString() });
-    const transaction = prepared.transaction;
-    if (!transaction || String(transaction.to).toLowerCase() !== ABC_UNIVERSAL_ROUTER ||
-        String(transaction.value).toLowerCase() !== "0x0" || typeof transaction.data !== "string" ||
-        transaction.data.slice(0, 10).toLowerCase() !== "0x3593564c" ||
-        BigInt(prepared.minimumAbcOutputAtomic || "0") <= 0n) {
-      throw new Error("The server returned an invalid ABC purchase transaction.");
+    if (new Date(prepared.expiresAt).getTime() <= Date.now() + 15_000) {
+      throw new Error("The Pons market evidence expired during approval. Refresh and prepare the trade again.");
     }
-    output.textContent = "Spend " + usdG(amount.toString()) + " USDG for about " +
-      formatAbc(prepared.expectedAbcOutputAtomic) + " ABC (minimum " +
-      formatAbc(prepared.minimumAbcOutputAtomic) + "). Current market sell reference: " +
-      usdG(prepared.marketSellValueUsdGAtomic) + " USDG. Remaining rolling 24-hour purchase capacity after this cycle: " +
-      usdG(prepared.remainingRolling24hUsdGAtomic) + " USDG. Confirm in your wallet.";
+    output.textContent = side + " ABC swap ready. Expected output: " +
+      (side === "BUY" ? formatAbc(prepared.expectedOutputAtomic) + " ABC" : usdG(prepared.expectedOutputAtomic) + " USDG") +
+      "; minimum output: " +
+      (side === "BUY" ? formatAbc(prepared.minimumOutputAtomic) + " ABC" : usdG(prepared.minimumOutputAtomic) + " USDG") +
+      ". Review and confirm the swap in your wallet.";
     await activeProvider.request({
       method: "eth_estimateGas",
       params: [{ from: wallet, to: transaction.to, data: transaction.data, value: "0x0" }]
     });
-    const purchaseHash = await activeProvider.request({
+    const hash = await activeProvider.request({
       method: "eth_sendTransaction",
       params: [{ from: wallet, to: transaction.to, data: transaction.data, value: "0x0" }]
     });
-    if (typeof purchaseHash !== "string" || !/^0x[0-9a-f]{64}$/i.test(purchaseHash)) {
-      throw new Error("Wallet did not return a valid ABC purchase transaction hash.");
+    if (typeof hash !== "string" || !/^0x[0-9a-f]{64}$/i.test(hash)) {
+      throw new Error("Wallet did not return a valid swap transaction hash.");
     }
-    $("cycle-purchase-tx").value = purchaseHash;
-    output.textContent = "Purchase submitted. Waiting for the transaction to be mined…";
-    await waitForWalletReceipt(purchaseHash, "ABC purchase");
-    output.textContent = "Purchase mined. Verifying the PonsFamily swap and starting the one-hour hold…";
-    try {
-      const cycle = await submitCycleAction({ action: "purchase", purchaseTxHash: purchaseHash });
-      activeCycleId = cycle.cycleId;
-      localStorage.setItem("abcActiveCycleId", activeCycleId);
-      await restoreCycleStatus();
-      output.textContent = "ABC purchase verified. Your one-hour wallet hold has started.";
-    } catch (verificationError) {
-      output.textContent = "Purchase is mined but not yet finalized for verification. Your transaction hash is saved; use Verify purchase again after finality. " +
-        (verificationError instanceof Error ? verificationError.message : "");
-      output.dataset.state = "info";
-    }
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "ABC purchase could not be completed.";
-    output.textContent = message === "PARTICIPANT_PURCHASE_DISABLED"
-      ? "Program purchases are disabled in this deployment. Do not buy ABC for a program cycle until the program is enabled."
-      : message;
-    output.dataset.state = "error";
-  } finally {
-    button.disabled = false;
-  }
-}
-$("cycle-buy-abc").addEventListener("click", buyAbcFromSite);
-
-async function refreshPonsMarketQuotes() {
-  const button = $("refresh-pons-market");
-  const output = $("pons-market-status");
-  if (button.disabled) return;
-  button.disabled = true;
-  output.textContent = "Querying the Pons v4 quoter for both directions…";
-  try {
-    const amount = parseUsdGInput($("cycle-buy-amount").value);
-    if (BigInt(amount) > 100_000_000n) throw new Error("Market preview is limited to 100 USDG input.");
-    const body = await submitCycleAction({ action: "market-preview", amountUsdGAtomic: amount });
-    $("pons-buy-input").textContent = usdG(body.buy.inputUsdGAtomic) + " USDG";
-    $("pons-buy-output").textContent = formatAbc(body.buy.expectedAbcOutputAtomic) + " ABC";
-    $("pons-buy-minimum").textContent = formatAbc(body.buy.minimumAbcOutputAtomic) + " ABC";
-    $("pons-sell-input").textContent = formatAbc(body.sell.inputAbcAtomic) + " ABC";
-    $("pons-sell-output").textContent = usdG(body.sell.expectedUsdGOutputAtomic) + " USDG";
-    $("pons-sell-minimum").textContent = usdG(body.sell.minimumUsdGOutputAtomic) + " USDG";
-    output.textContent = "Pons read-only quotes updated " + new Date(body.observedAt).toLocaleString() +
-      ". Price impact: " + (Number(body.priceImpactBps) / 100).toFixed(2) +
-      "%. Quote expires " + new Date(body.expiresAt).toLocaleTimeString() +
-      ". No transaction or approval was requested.";
+    output.textContent = side + " swap submitted. Waiting for on-chain confirmation… " + hash;
+    const mined = await waitForWalletReceipt(hash, side + " ABC swap");
+    if (String(mined.status).toLowerCase() !== "0x1") throw new Error("The swap transaction reverted.");
+    output.textContent = side + " swap confirmed on Robinhood Chain.";
     output.dataset.state = "success";
+    receiptNode.textContent = "Transaction: " + hash + ". " +
+      (side === "BUY" ? "Use this hash in Step 1 below if this purchase is intended for an ABC programme cycle." :
+       "This market sale is separate from any programme return or Treasury payout.");
   } catch (error) {
-    output.textContent = error instanceof Error ? error.message : "Pons buy/sell market quotes are unavailable.";
+    output.textContent = error instanceof Error ? error.message : "Pons market swap failed.";
     output.dataset.state = "error";
   } finally {
-    button.disabled = false;
+    buyButton.disabled = false;
+    sellButton.disabled = false;
   }
 }
-$("refresh-pons-market").addEventListener("click", refreshPonsMarketQuotes);
+$("market-buy-btn").addEventListener("click", () => executePrivateMarketSwap("BUY"));
+$("market-sell-btn").addEventListener("click", () => executePrivateMarketSwap("SELL"));
+
 
 async function returnAbcToProject() {
   const button = $("cycle-return-abc");
