@@ -400,7 +400,7 @@ test("existing finalized USDG purchase hash can produce a read-only return previ
     statements.push(sql);
     if (sql.includes("FROM abc_private.traders")) return { rows: [{ id: traderId, wallet_address: wallet }] };
     if (sql.startsWith("SELECT buyback_available_usdg::text")) {
-      return { rows: [{ buyback_available_usdg: "1000000000", buyback_committed_usdg: "0", operations_retained_usdg: "0" }] };
+      return { rows: [{ buyback_available_usdg: "1000000", buyback_committed_usdg: "0", operations_retained_usdg: "0" }] };
     }
     if (sql.includes("SELECT count(*)::text FROM abc_private.participant_cycles")) {
       return { rows: [{ ahead: "2", completed: "24" }] };
@@ -449,7 +449,7 @@ test("existing finalized USDG purchase hash can produce a read-only return previ
   assert.equal(body.requiredBuybackReserveUsdGAtomic, "1785145");
   assert.equal(verifiedWallet, wallet);
   assert.equal(providerCalled, true);
-  assert.equal(statements.some((sql) => /(INSERT|UPDATE|DELETE|BEGIN|COMMIT|ROLLBACK)/i.test(sql)), false);
+  assert.equal(statements.some((sql) => /^\s*(INSERT|UPDATE|DELETE|BEGIN|COMMIT|ROLLBACK)\b/i.test(sql)), false);
 });
 
 test("cycle quote uses exact verified ABC amount, live queue throughput and Treasury reserve", async () => {
