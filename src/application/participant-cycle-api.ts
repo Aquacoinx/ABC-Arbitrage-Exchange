@@ -387,13 +387,16 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
           queuedAheadCount: Number(queue.rows[0]?.ahead ?? "0"),
           completedCyclesPerHour: Number(queue.rows[0]?.completed ?? "0") / 24,
         });
-        if (!terms.available || terms.returnBps === null ||
+        if (terms.returnBps === null ||
             terms.additionalReturnUsdGAtomic === null || terms.totalPayoutUsdGAtomic === null ||
-            terms.requiredBuybackReserveUsdGAtomic === null || terms.estimatedSettlementWaitMs === null) {
+            terms.requiredBuybackReserveUsdGAtomic === null || terms.estimatedSettlementWaitMs === null ||
+            (!terms.available && terms.reason !== "INSUFFICIENT_TREASURY_RESERVE")) {
           return json(409, { error: "RETURN_QUOTE_UNAVAILABLE", reason: terms.reason });
         }
         return json(200, {
           status: "PREVIEW_ONLY", previewOnly: true, readOnly: true,
+          available: terms.available,
+          availabilityReason: terms.reason,
           purchaseTxHash: verified.purchaseTxHash,
           purchaseCostUsdGAtomic: verified.purchaseCostUsdGAtomic.toString(),
           abcQuantityAtomic: verified.abcAcquiredAtomic.toString(),
@@ -730,15 +733,18 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
           queuedAheadCount,
           completedCyclesPerHour: completedLast24h / 24,
         });
-        if (!terms.available || terms.returnBps === null ||
+        if (terms.returnBps === null ||
             terms.additionalReturnUsdGAtomic === null || terms.totalPayoutUsdGAtomic === null ||
-            terms.requiredBuybackReserveUsdGAtomic === null || terms.estimatedSettlementWaitMs === null) {
+            terms.requiredBuybackReserveUsdGAtomic === null || terms.estimatedSettlementWaitMs === null ||
+            (!terms.available && terms.reason !== "INSUFFICIENT_TREASURY_RESERVE")) {
           return json(409, { error: "RETURN_QUOTE_UNAVAILABLE", reason: terms.reason });
         }
         return json(200, {
           cycleId: cycle.id,
           status: "PREVIEW_ONLY",
           previewOnly: true,
+          available: terms.available,
+          availabilityReason: terms.reason,
           waitBand: band.label,
           estimatedSettlementWaitMs: terms.estimatedSettlementWaitMs,
           returnBps: terms.returnBps.toString(),
