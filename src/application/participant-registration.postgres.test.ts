@@ -62,7 +62,7 @@ test("participant registration enrolls once and status reads the authenticated a
     }));
     const statusBody = await statusResponse.json() as { queue: { status: string; position: number } };
     assert.equal(statusResponse.status, 200);
-    assert.equal(statusBody.queue.status, "QUEUED");
+    assert.equal(statusBody.queue.status, "WAITING");
     assert.equal(statusBody.queue.position, 1);
 
     const invalid = await register(new Request("https://local.test/api/participant/register", {
