@@ -36,6 +36,7 @@ test("participant purchase, quote, ABC return and treasury payout finalize one v
   const participantAuthId = randomUUID();
   const operatorAuthId = randomUUID();
   const purchaseTxHash = hash();
+  const feeReceiptTxHash = hash();
   const returnTxHash = hash();
   const payoutTxHash = hash();
   const journalId = randomUUID();
@@ -49,8 +50,10 @@ test("participant purchase, quote, ABC return and treasury payout finalize one v
   const treasuryBefore = (await pool.query<{
     creator_fees_received_usdg: string; buyback_available_usdg: string;
     buyback_committed_usdg: string; buyback_spent_usdg: string; operations_retained_usdg: string;
+    buyback_accrued_committed_usdg: string; buyback_accrued_spent_usdg: string;
   }>(`SELECT creator_fees_received_usdg::text,buyback_available_usdg::text,
-             buyback_committed_usdg::text,buyback_spent_usdg::text,operations_retained_usdg::text
+             buyback_committed_usdg::text,buyback_spent_usdg::text,operations_retained_usdg::text,
+             buyback_accrued_committed_usdg::text,buyback_accrued_spent_usdg::text
         FROM abc_private.treasury_state WHERE singleton=true`)).rows[0];
   assert.ok(treasuryBefore);
   let participantTraderId: string | null = null;
@@ -76,7 +79,15 @@ test("participant purchase, quote, ABC return and treasury payout finalize one v
       `UPDATE abc_private.treasury_state
           SET creator_fees_received_usdg=65000000,buyback_available_usdg=100000000,
               buyback_committed_usdg=0,buyback_spent_usdg=0,operations_retained_usdg=13000000,
+              buyback_accrued_committed_usdg=0,buyback_accrued_spent_usdg=0,
               updated_at=clock_timestamp() WHERE singleton=true`,
+    );
+    await pool.query(
+      `INSERT INTO abc_private.creator_fee_receipts
+         (chain_id,transaction_hash,log_index,recipient_wallet,fee_bps,total_fee_bps,
+          pons_protocol_fee_bps,gross_trade_usdg_atomic,amount_usdg_atomic,eligible_abc_trade,finalized,block_number)
+       VALUES ('4663',$1,0,$2,270,300,30,2407407407,65000000,true,true,1)`,
+      [feeReceiptTxHash,market.centralWallet.toLowerCase()],
     );
 
     const now = Date.now();
@@ -246,6 +257,7 @@ test("participant purchase, quote, ABC return and treasury payout finalize one v
   } finally {
     await pool.query("DELETE FROM abc_private.execution_receipt_reconciliations WHERE execution_journal_id=$1",[journalId]).catch(()=>{});
     await pool.query("DELETE FROM abc_private.execution_journal WHERE id=$1",[journalId]).catch(()=>{});
+    await pool.query("DELETE FROM abc_private.creator_fee_receipts WHERE transaction_hash=$1",[feeReceiptTxHash]).catch(()=>{});
     if(cycleId){
       await pool.query("DELETE FROM abc_private.treasury_ledger WHERE reference_id=$1",[cycleId]).catch(()=>{});
       await pool.query("DELETE FROM abc_private.referral_ledger WHERE referrer_trader_id=$1",[referrerTraderId]).catch(()=>{});
@@ -258,10 +270,12 @@ test("participant purchase, quote, ABC return and treasury payout finalize one v
     await pool.query(
       `UPDATE abc_private.treasury_state
           SET creator_fees_received_usdg=$1,buyback_available_usdg=$2,buyback_committed_usdg=$3,
-              buyback_spent_usdg=$4,operations_retained_usdg=$5,updated_at=clock_timestamp()
+              buyback_spent_usdg=$4,operations_retained_usdg=$5,
+              buyback_accrued_committed_usdg=$6,buyback_accrued_spent_usdg=$7,updated_at=clock_timestamp()
         WHERE singleton=true`,
       [treasuryBefore.creator_fees_received_usdg,treasuryBefore.buyback_available_usdg,
-       treasuryBefore.buyback_committed_usdg,treasuryBefore.buyback_spent_usdg,treasuryBefore.operations_retained_usdg],
+       treasuryBefore.buyback_committed_usdg,treasuryBefore.buyback_spent_usdg,treasuryBefore.operations_retained_usdg,
+       treasuryBefore.buyback_accrued_committed_usdg,treasuryBefore.buyback_accrued_spent_usdg],
     );
   }
 });
