@@ -638,34 +638,24 @@ async function finalizeParticipantCyclePayout(
     }
     const treasury = await client.query(
       `UPDATE abc_private.treasury_state
-          SET buyback_committed_usdg=buyback_committed_usdg-$1,
-              buyback_spent_usdg=buyback_spent_usdg+$2,
-              buyback_available_usdg=buyback_available_usdg+$3,
+          SET buyback_accrued_committed_usdg=buyback_accrued_committed_usdg-$1,
+              buyback_accrued_spent_usdg=buyback_accrued_spent_usdg+$2,
               updated_at=clock_timestamp()
-        WHERE singleton=true AND buyback_committed_usdg >= $1
-          AND ($3::numeric >= 0 OR buyback_available_usdg >= -$3::numeric)
+        WHERE singleton=true AND buyback_accrued_committed_usdg >= $1
         RETURNING singleton`,
-      [reserved.toString(),actualSpent.toString(),availableDelta.toString()],
+      [reserved.toString(),actualSpent.toString()],
     );
-    if (treasury.rowCount !== 1) throw new Error("CYCLE_PAYOUT_EXCEEDS_RESERVED_TREASURY_CAPACITY");
+    if (treasury.rowCount !== 1) throw new Error("CYCLE_PAYOUT_EXCEEDS_ACCRUED_BUYBACK_COMMITMENT");
     const journalId = randomUUID();
     await client.query(
       `INSERT INTO abc_private.treasury_ledger
          (journal_id,account,delta_usdg_atomic,event_type,reference_id,idempotency_key)
        VALUES
-         ($1,'BUYBACK_COMMITTED',$2,'BUYBACK_SETTLEMENT',$3,$4),
-         ($1,'BUYBACK_SPENT',$5,'BUYBACK_SETTLEMENT',$3,$6)`,
-      [journalId,(-reserved).toString(),cycle.id,`cycle-payout:${cycle.id}:${journalId}:committed`,
-       actualSpent.toString(),`cycle-payout:${cycle.id}:${journalId}:spent`],
+         ($1,'BUYBACK_ACCRUED_COMMITTED',$2,'BUYBACK_SETTLEMENT',$3,$4),
+         ($1,'BUYBACK_ACCRUED_SPENT',$5,'BUYBACK_SETTLEMENT',$3,$6)`,
+      [journalId,(-reserved).toString(),cycle.id,`cycle-payout:${cycle.id}:${journalId}:accrued-committed`,
+       actualSpent.toString(),`cycle-payout:${cycle.id}:${journalId}:accrued-spent`],
     );
-    if (availableDelta !== 0n) {
-      await client.query(
-        `INSERT INTO abc_private.treasury_ledger
-           (journal_id,account,delta_usdg_atomic,event_type,reference_id,idempotency_key)
-         VALUES ($1,'BUYBACK_AVAILABLE',$2,'BUYBACK_SETTLEMENT',$3,$4)`,
-        [journalId,availableDelta.toString(),cycle.id,`cycle-payout:${cycle.id}:${journalId}:available`],
-      );
-    }
     const updated = await client.query(
       `UPDATE abc_private.participant_cycles
           SET status=$2,payout_tx_hash=$3,payout_log_index=$4,
