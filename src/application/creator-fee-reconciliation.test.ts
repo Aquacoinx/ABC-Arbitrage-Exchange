@@ -68,6 +68,10 @@ function fixtures(options: { wrongCurrency?: boolean; alreadyRecorded?: boolean 
           } else if (sql.includes("FROM abc_private.creator_fee_claim_receipts c") && sql.startsWith("SELECT c.id")) {
             rows = options.alreadyRecorded ? [{ id: "00000000-0000-4000-8000-000000000002", amount_usdg_atomic: "2700000",
               buyback_allocation_usdg_atomic: "2160000", operations_allocation_usdg_atomic: "540000" }] : []; rowCount = options.alreadyRecorded ? 1 : 0;
+          } else if (sql.includes("sum(amount_usdg_atomic)") && sql.includes("creator_fee_receipts WHERE finalized=true")) {
+            rows = [{ amount: "2700000" }]; rowCount = 1;
+          } else if (sql.includes("sum(amount_usdg_atomic)") && sql.includes("creator_fee_claim_receipts WHERE finalized=true")) {
+            rows = [{ amount: "0" }]; rowCount = 1;
           } else if (sql.includes("sum(amount_usdg_atomic)") && sql.includes("creator_fee_receipts WHERE block_number")) {
             rows = [{ amount: "0" }]; rowCount = 1;
           } else if (sql.includes("sum(amount_usdg_atomic)") && sql.includes("creator_fee_claim_receipts")) {
@@ -223,6 +227,14 @@ test("central treasury wallet identity is required for treasury status and claim
   assert.equal(status.status, 200);
   const statusBody = await status.json() as {
     treasuryOnchainUsdGBalanceAtomic: string;
+    creatorFeeAccruedUsdGAtomic: string;
+    creatorFeeClaimedUsdGAtomic: string;
+    creatorFeeUnclaimedUsdGAtomic: string;
+    buybackAllocationOnAccruedFeesUsdGAtomic: string;
+    buybackAllocationOnClaimedFeesUsdGAtomic: string;
+    buybackAllocationOnUnclaimedFeesUsdGAtomic: string;
+    operationsAllocationOnAccruedFeesUsdGAtomic: string;
+    feeScanInsertedReceipts: number;
     treasuryLiquidReservesUsdGAtomic: string;
     treasuryBalanceShortfallUsdGAtomic: string;
     treasuryBalanceCoversLedger: boolean;
@@ -232,6 +244,14 @@ test("central treasury wallet identity is required for treasury status and claim
     unmatchedOutgoingTransfers: Array<{ transactionHash: string; recipient: string; amountUsdGAtomic: string }>;
   };
   assert.equal(statusBody.treasuryOnchainUsdGBalanceAtomic, "1000000");
+  assert.equal(statusBody.creatorFeeAccruedUsdGAtomic, "2700000");
+  assert.equal(statusBody.creatorFeeClaimedUsdGAtomic, "0");
+  assert.equal(statusBody.creatorFeeUnclaimedUsdGAtomic, "2700000");
+  assert.equal(statusBody.buybackAllocationOnAccruedFeesUsdGAtomic, "2160000");
+  assert.equal(statusBody.buybackAllocationOnClaimedFeesUsdGAtomic, "0");
+  assert.equal(statusBody.buybackAllocationOnUnclaimedFeesUsdGAtomic, "2160000");
+  assert.equal(statusBody.operationsAllocationOnAccruedFeesUsdGAtomic, "540000");
+  assert.equal(statusBody.feeScanInsertedReceipts, 1);
   assert.equal(statusBody.treasuryLiquidReservesUsdGAtomic, "2700000");
   assert.equal(statusBody.treasuryBalanceShortfallUsdGAtomic, "1700000");
   assert.equal(statusBody.treasuryBalanceCoversLedger, false);
