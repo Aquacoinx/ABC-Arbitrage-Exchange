@@ -214,6 +214,20 @@
       <button class="btn btn-main" id="cycle-buy-abc" type="button">Buy ABC with USDG →</button>
      </div>
      <div class="quote-note" id="cycle-buy-status">Program purchase and quote issuance are disabled in this deployment. Do not buy ABC for a program cycle until they are enabled.</div>
+     <div class="quote-result" id="pons-market-panel" aria-live="polite">
+      <div class="quote-result-head"><strong>PonsFamily live market API · read-only</strong><span>Robinhood Chain · v4 pool</span></div>
+      <p class="quote-note">Fetch both directions directly from the configured Pons quoter. These are market simulations only—not a purchase, project return offer, or settlement.</p>
+      <button class="btn btn-ghost" id="refresh-pons-market" type="button">Refresh Pons buy / sell quotes →</button>
+      <div class="quote-metrics">
+       <div class="quote-metric"><span>BUY · USDG input</span><strong id="pons-buy-input">—</strong></div>
+       <div class="quote-metric"><span>BUY · expected ABC</span><strong id="pons-buy-output">—</strong></div>
+       <div class="quote-metric"><span>BUY · minimum ABC</span><strong id="pons-buy-minimum">—</strong></div>
+       <div class="quote-metric"><span>SELL · ABC input</span><strong id="pons-sell-input">—</strong></div>
+       <div class="quote-metric"><span>SELL · expected USDG</span><strong id="pons-sell-output">—</strong></div>
+       <div class="quote-metric"><span>SELL · minimum USDG</span><strong id="pons-sell-minimum">—</strong></div>
+      </div>
+      <div class="quote-note" id="pons-market-status">Sign in, set a USDG amount above, then refresh to retrieve live Pons buy and sell simulations.</div>
+     </div>
      <div class="quote-form-row">
       <div class="field"><label for="cycle-purchase-tx">PonsFamily ABC purchase transaction hash</label><input id="cycle-purchase-tx" type="text" maxlength="66" placeholder="0x…" autocomplete="off"></div>
       <button class="btn btn-main" id="verify-cycle-purchase" type="button">Verify purchase →</button>
@@ -1574,6 +1588,36 @@ async function buyAbcFromSite() {
   }
 }
 $("cycle-buy-abc").addEventListener("click", buyAbcFromSite);
+
+async function refreshPonsMarketQuotes() {
+  const button = $("refresh-pons-market");
+  const output = $("pons-market-status");
+  if (button.disabled) return;
+  button.disabled = true;
+  output.textContent = "Querying the Pons v4 quoter for both directions…";
+  try {
+    const amount = parseUsdGInput($("cycle-buy-amount").value);
+    if (BigInt(amount) > 100_000_000n) throw new Error("Market preview is limited to 100 USDG input.");
+    const body = await submitCycleAction({ action: "market-preview", amountUsdGAtomic: amount });
+    $("pons-buy-input").textContent = usdG(body.buy.inputUsdGAtomic) + " USDG";
+    $("pons-buy-output").textContent = formatAbc(body.buy.expectedAbcOutputAtomic) + " ABC";
+    $("pons-buy-minimum").textContent = formatAbc(body.buy.minimumAbcOutputAtomic) + " ABC";
+    $("pons-sell-input").textContent = formatAbc(body.sell.inputAbcAtomic) + " ABC";
+    $("pons-sell-output").textContent = usdG(body.sell.expectedUsdGOutputAtomic) + " USDG";
+    $("pons-sell-minimum").textContent = usdG(body.sell.minimumUsdGOutputAtomic) + " USDG";
+    output.textContent = "Pons read-only quotes updated " + new Date(body.observedAt).toLocaleString() +
+      ". Price impact: " + (Number(body.priceImpactBps) / 100).toFixed(2) +
+      "%. Quote expires " + new Date(body.expiresAt).toLocaleTimeString() +
+      ". No transaction or approval was requested.";
+    output.dataset.state = "success";
+  } catch (error) {
+    output.textContent = error instanceof Error ? error.message : "Pons buy/sell market quotes are unavailable.";
+    output.dataset.state = "error";
+  } finally {
+    button.disabled = false;
+  }
+}
+$("refresh-pons-market").addEventListener("click", refreshPonsMarketQuotes);
 
 async function returnAbcToProject() {
   const button = $("cycle-return-abc");
