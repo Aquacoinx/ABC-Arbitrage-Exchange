@@ -10,6 +10,8 @@ interface AuditRow {
   buyback_accrued_committed_usdg: string;
   buyback_accrued_spent_usdg: string;
   active_cycle_reservation_total: string;
+  ledger_accrued_committed: string;
+  ledger_accrued_spent: string;
   ledger_creator_fees: string;
   ledger_buyback_available: string;
   ledger_buyback_committed: string;
@@ -81,6 +83,8 @@ export interface TreasuryReconciliation {
     operationsAllocationMatchesClaimedCreatorFees: boolean;
     accruedBuybackBudgetCoversCommitments: boolean;
     accruedBuybackCommitmentsMatchActiveCycles: boolean;
+    accruedBuybackCommittedMatchesLedger: boolean;
+    accruedBuybackSpentMatchesLedger: boolean;
     onchainBalanceCoversAccountedTreasury?: boolean;
   };
   reconciled: boolean;
@@ -109,6 +113,8 @@ export async function readTreasuryReconciliation(
          COALESCE((SELECT sum(reserved_usdg_atomic) FROM abc_private.participant_cycles
                     WHERE status IN ('RETURN_QUOTED','PAYOUT_QUEUED','CANCEL_PENDING')
                       AND reserved_usdg_atomic IS NOT NULL),0)::text AS active_cycle_reservation_total,
+         COALESCE((SELECT sum(delta_usdg_atomic) FROM abc_private.treasury_ledger WHERE account = 'BUYBACK_ACCRUED_COMMITTED'), 0)::text AS ledger_accrued_committed,
+         COALESCE((SELECT sum(delta_usdg_atomic) FROM abc_private.treasury_ledger WHERE account = 'BUYBACK_ACCRUED_SPENT'), 0)::text AS ledger_accrued_spent,
          COALESCE((SELECT sum(delta_usdg_atomic) FROM abc_private.treasury_ledger WHERE account = 'CREATOR_FEES_RECEIVED'), 0)::text AS ledger_creator_fees,
          COALESCE((SELECT sum(delta_usdg_atomic) FROM abc_private.treasury_ledger WHERE account = 'BUYBACK_AVAILABLE'), 0)::text AS ledger_buyback_available,
          COALESCE((SELECT sum(delta_usdg_atomic) FROM abc_private.treasury_ledger WHERE account = 'BUYBACK_COMMITTED'), 0)::text AS ledger_buyback_committed,
@@ -239,6 +245,10 @@ export async function readTreasuryReconciliation(
         buybackAllocationOnAccruedCreatorFeesUsdG >= accruedBuybackCommittedUsdG + accruedBuybackSpentUsdG,
       accruedBuybackCommitmentsMatchActiveCycles:
         accruedBuybackCommittedUsdG === activeCycleReservationTotalUsdG,
+      accruedBuybackCommittedMatchesLedger:
+        accruedBuybackCommittedUsdG === amount(row.ledger_accrued_committed),
+      accruedBuybackSpentMatchesLedger:
+        accruedBuybackSpentUsdG === amount(row.ledger_accrued_spent),
       ...(onchainTreasuryUsdGBalance === undefined ? {} : {
         onchainBalanceCoversAccountedTreasury: onchainTreasuryUsdGBalance >=
           buybackAvailableUsdG + buybackCommittedUsdG + operationsRetainedUsdG + operationsPayoutsReservedUsdG,
