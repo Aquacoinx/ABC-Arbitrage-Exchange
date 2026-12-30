@@ -375,13 +375,13 @@ function quotePool(queueAhead: number, completed: number, reserve = "1000000000"
     if (sql.includes("FROM abc_private.participant_cycles c")) return { rows: [quoteCycleRow()] };
     if (sql.includes("FROM abc_private.traders")) return { rows: [{ id: traderId }] };
     if (sql.includes("FROM abc_private.treasury_state") && sql.includes("FOR UPDATE")) {
-      return { rows: [{ buyback_available_usdg: reserve, buyback_committed_usdg: "0", operations_retained_usdg: "0", accrued_fee_total: (BigInt(reserve) * 10_000n / 8_000n).toString(), buyback_accrued_committed_usdg: "0", buyback_accrued_spent_usdg: "0", singleton: true }] };
+      return { rows: [{ buyback_available_usdg: "0", buyback_committed_usdg: "0", operations_retained_usdg: "0", accrued_fee_total: (BigInt(reserve) * 10_000n / 8_000n).toString(), buyback_accrued_committed_usdg: "0", buyback_accrued_spent_usdg: "0", singleton: true }] };
     }
     if (sql.includes("FROM abc_private.participant_cycles WHERE id=$1")) return { rows: [quoteCycleRow()] };
     if (sql.includes("clock_timestamp() AS now_at")) return { rows: [{ now_at: new Date() }] };
     if (sql.includes("WITH expired AS")) return { rows: [] };
     if (sql.startsWith("SELECT buyback_available_usdg::text")) {
-      return { rows: [{ buyback_available_usdg: reserve, buyback_committed_usdg: "0", operations_retained_usdg: "0", accrued_fee_total: (BigInt(reserve) * 10_000n / 8_000n).toString(), buyback_accrued_committed_usdg: "0", buyback_accrued_spent_usdg: "0", }] };
+      return { rows: [{ buyback_available_usdg: "0", buyback_committed_usdg: "0", operations_retained_usdg: "0", accrued_fee_total: (BigInt(reserve) * 10_000n / 8_000n).toString(), buyback_accrued_committed_usdg: "0", buyback_accrued_spent_usdg: "0", }] };
     }
     if (sql.includes("SELECT count(*)::text FROM abc_private.participant_cycles")) {
       return { rows: [{ ahead: String(queueAhead), completed: String(completed) }] };
@@ -404,7 +404,7 @@ test("read-only return quote preview calculates terms without writing or reservi
     if (sql.includes("FROM abc_private.participant_cycles c")) return { rows: [quoteCycleRow()] };
     if (sql.includes("FROM abc_private.queue_entries")) return { rows: [{ status: "ANALYSIS" }] };
     if (sql.startsWith("SELECT buyback_available_usdg::text")) {
-      return { rows: [{ buyback_available_usdg: "1000000", buyback_committed_usdg: "0", operations_retained_usdg: "0", accrued_fee_total: "1250000", buyback_accrued_committed_usdg: "0", buyback_accrued_spent_usdg: "0" }] };
+      return { rows: [{ buyback_available_usdg: "0", buyback_committed_usdg: "0", operations_retained_usdg: "0", accrued_fee_total: "1250000", buyback_accrued_committed_usdg: "0", buyback_accrued_spent_usdg: "0" }] };
     }
     if (sql.includes("SELECT count(*)::text FROM abc_private.participant_cycles")) {
       return { rows: [{ ahead: "2", completed: "24" }] };
@@ -422,6 +422,7 @@ test("read-only return quote preview calculates terms without writing or reservi
   assert.equal(response.status, 200, JSON.stringify(body));
   assert.equal(body.status, "PREVIEW_ONLY");
   assert.equal(body.previewOnly, true);
+  assert.equal(body.available, true, "finalized accrued 80% budget must support the preview even when claimed cash reserve is zero");
   assert.equal(body.estimatedSettlementWaitMs, 2 * 60 * 60 * 1_000);
   assert.equal(body.returnBps, "213");
   assert.equal(body.additionalReturnUsdGAtomic, "1065000");
@@ -460,7 +461,7 @@ test("existing finalized USDG purchase hash can produce a read-only return previ
     if (sql.includes("FROM abc_private.traders")) return { rows: [{ id: traderId, wallet_address: wallet }] };
     if (sql.includes("FROM abc_private.queue_entries")) return { rows: [{ status: "ANALYSIS" }] };
     if (sql.startsWith("SELECT buyback_available_usdg::text")) {
-      return { rows: [{ buyback_available_usdg: "1000000", buyback_committed_usdg: "0", operations_retained_usdg: "0", accrued_fee_total: "1250000", buyback_accrued_committed_usdg: "0", buyback_accrued_spent_usdg: "0" }] };
+      return { rows: [{ buyback_available_usdg: "0", buyback_committed_usdg: "0", operations_retained_usdg: "0", accrued_fee_total: "1250000", buyback_accrued_committed_usdg: "0", buyback_accrued_spent_usdg: "0" }] };
     }
     if (sql.includes("SELECT count(*)::text FROM abc_private.participant_cycles")) {
       return { rows: [{ ahead: "2", completed: "24" }] };
@@ -520,7 +521,7 @@ test("WAITING participants cannot preview return quotes before ANALYSIS", async 
     if (sql.includes("FROM abc_private.traders")) return { rows: [{ id: traderId, wallet_address: wallet }] };
     if (sql.includes("FROM abc_private.queue_entries")) return { rows: [{ status: "WAITING" }] };
     if (sql.startsWith("SELECT buyback_available_usdg::text")) {
-      return { rows: [{ buyback_available_usdg: "1000000", buyback_committed_usdg: "0", operations_retained_usdg: "0", accrued_fee_total: "1250000", buyback_accrued_committed_usdg: "0", buyback_accrued_spent_usdg: "0" }] };
+      return { rows: [{ buyback_available_usdg: "0", buyback_committed_usdg: "0", operations_retained_usdg: "0", accrued_fee_total: "1250000", buyback_accrued_committed_usdg: "0", buyback_accrued_spent_usdg: "0" }] };
     }
     if (sql.includes("SELECT count(*)::text FROM abc_private.participant_cycles")) {
       return { rows: [{ ahead: "2", completed: "24" }] };
