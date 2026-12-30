@@ -201,7 +201,7 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
     if (action === "prepare-market-swap") {
       const side = input.side;
       const amountRaw = input.amountAtomic;
-      if ((side !== "BUY" && side !== "SELL") || typeof amountRaw !== "string" || !/^\\d{1,38}$/.test(amountRaw)) {
+      if ((side !== "BUY" && side !== "SELL") || typeof amountRaw !== "string" || !/^\d{1,38}$/.test(amountRaw)) {
         return json(400, { error: "VALID_MARKET_SWAP_SIDE_AND_AMOUNT_REQUIRED" });
       }
       const amount = BigInt(amountRaw);
