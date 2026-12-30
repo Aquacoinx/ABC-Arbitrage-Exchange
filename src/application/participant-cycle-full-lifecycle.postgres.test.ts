@@ -248,9 +248,9 @@ test("participant purchase, quote, ABC return and treasury payout finalize one v
       "SELECT account,delta_usdg_atomic::text AS delta FROM abc_private.treasury_ledger WHERE reference_id=$1 ORDER BY account",
       [cycleId],
     );
-    assert.equal(ledger.rows.length,5);
-    const committed = ledger.rows.filter(row=>row.account==="BUYBACK_COMMITTED").reduce((s,row)=>s+BigInt(row.delta),0n);
-    const spent = ledger.rows.filter(row=>row.account==="BUYBACK_SPENT").reduce((s,row)=>s+BigInt(row.delta),0n);
+    assert.equal(ledger.rows.length,3);
+    const committed = ledger.rows.filter(row=>row.account==="BUYBACK_ACCRUED_COMMITTED").reduce((s,row)=>s+BigInt(row.delta),0n);
+    const spent = ledger.rows.filter(row=>row.account==="BUYBACK_ACCRUED_SPENT").reduce((s,row)=>s+BigInt(row.delta),0n);
     assert.equal(committed,0n);
     assert.equal(spent,actualSpent);
     assert.ok(reserved>=actualSpent);
