@@ -37,8 +37,16 @@ let activeDatabaseHost = "NOT_INITIALIZED";
 let activeConnectionVariable = "NONE";
 
 
+function productionGateEnabled(flag: "ABC_QUOTE_POLICY_ENABLED" | "ABC_PARTICIPANT_PURCHASE_ENABLED" | "ABC_PARTICIPANT_RETURN_ENABLED"): boolean {
+  // The emergency pause is a global deny switch. A feature flag alone must
+  // never reopen a participant path while the programme is paused.
+  return process.env.ABC_EMERGENCY_PAUSED === "false" && process.env[flag] === "true";
+}
+
 function buildQuoteApiPolicyFromEnvironment(): QuoteApiPolicy | null {
-  if (process.env.ABC_LEGACY_QUOTE_POLICY_ENABLED !== "true") return null;
+  // Keep the legacy participant quote endpoint aligned with the same explicit
+  // production quote gate as the cycle API; do not depend on an orphaned flag.
+  if (!productionGateEnabled("ABC_QUOTE_POLICY_ENABLED")) return null;
   const maxRolling = process.env.ABC_MAX_ROLLING_24H_USDG_ATOMIC ?? "";
   const minimumReturn = process.env.ABC_MIN_NET_RETURN_BPS ?? "";
   const maximumReturn = process.env.ABC_MAX_NET_RETURN_BPS ?? "";
@@ -143,9 +151,9 @@ function getHandlers() {
     verifyAccessToken: createSupabaseAccessTokenVerifier(supabaseUrl, anonKey),
     verifier: rpcTransport ? createSettlementVerifier(rpcTransport) : null,
     provider: rpcTransport ? createPonsV4ReadOnlyProvider(rpcTransport) : null,
-    quoteEnabled: process.env.ABC_QUOTE_POLICY_ENABLED === "true",
-    purchaseEnabled: process.env.ABC_PARTICIPANT_PURCHASE_ENABLED === "true",
-    returnEnabled: process.env.ABC_PARTICIPANT_RETURN_ENABLED === "true",
+    quoteEnabled: productionGateEnabled("ABC_QUOTE_POLICY_ENABLED"),
+    purchaseEnabled: productionGateEnabled("ABC_PARTICIPANT_PURCHASE_ENABLED"),
+    returnEnabled: productionGateEnabled("ABC_PARTICIPANT_RETURN_ENABLED"),
     configuration: {
       chainId: ABC_PONS_V4_MARKET.chainId,
       protocolVersion: "UNISWAP_V4_PONS_HOOK",
