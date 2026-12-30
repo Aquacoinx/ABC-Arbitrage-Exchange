@@ -131,7 +131,7 @@
   <article class="feature"><div class="feature-icon">◇</div><h3>Project fee allocation</h3><p>Of the project's 2.70% share, 80% is allocated to the buyback/arbitrage reserve and 20% to operations. Referral rewards, if enabled, are funded only from the operations allocation and accrue only after a completed, verified profitable cycle.</p></article>
   <article class="feature"><div class="feature-icon">!</div><h3>Market and payout risk</h3><p>ABC prices and liquidity can change. Slippage, network costs, failed transactions, delays, or loss of principal are possible. Offers are not guaranteed; any payout requires separate treasury verification and settlement.</p></article>
  </div>
- <p class="privacy">A fee-escrow balance is not spendable treasury cash; only finalized USDG received and reconciled by the central treasury can fund an offer. When an offer is made, any payout requires manual central-treasury verification and settlement. The portal does not automatically sign transactions or execute swaps. Participant terms and the privacy notice are programme information, not a legal opinion; the operator remains responsible for applicable local requirements.</p>
+ <p class="privacy">A fee-escrow balance is not spendable treasury cash; only finalized USDG received and reconciled by the central treasury can fund an offer. When an offer is made, any payout requires manual central-treasury verification and settlement. Market swaps are submitted only after the participant approves and signs in their own wallet. Programme buybacks and USDG payouts remain separate, manually controlled processes. Participant terms and the privacy notice are programme information, not a legal opinion; the operator remains responsible for applicable local requirements.</p>
 </section>
 
 
@@ -210,7 +210,7 @@
     </div>
     <div class="cycle-flow" id="cycle-flow">
      <h4>Step 1 · Verify your PonsFamily ABC purchase</h4>
-     <p>Each cycle is limited to 100 USDG, with a 100 USDG total wallet limit in any rolling 24 hours. Only one purchase/hold/return cycle can be active per wallet at a time; once ABC is returned and verified, another cycle can start while earlier payouts remain queued. Direct purchase from this site uses your connected wallet and requires explicit USDG approval for Permit2; sign-in itself never requests token approval. When participant purchases are enabled, you can buy here or on PonsFamily and submit the finalized transaction hash below.</p>
+     <p>Each cycle is limited to 100 USDG, with a 100 USDG total wallet limit in any rolling 24 hours. Only one purchase/hold/return cycle can be active per wallet at a time; once ABC is returned and verified, another cycle can start while earlier payouts remain queued. Use the private trading desk above to buy ABC with USDG or sell ABC for USDG through Pons. Only a finalized USDG-funded buy can qualify for a programme cycle; paste its transaction hash below for separate verification. Market swaps are signed by your wallet and do not create a return offer or payout. Other ABC holders remain free to trade on any venue.</p>
      <div class="quote-result market-trade-panel" id="pons-market-panel" aria-live="polite">
        <div class="quote-result-head"><strong>Private ABC trading desk</strong><span>PonsFamily · Robinhood Chain</span></div>
        <p class="quote-note">Authenticated arbitrage participants can buy ABC with USDG or sell ABC for USDG here. Trades route through the configured Pons v4 pool. Your wallet approves, signs and broadcasts each trade; ABC never takes custody.</p>
@@ -368,7 +368,7 @@
  </div>
 </section>
 </main>
-<footer class="wrap footer"><span><strong>ABC</strong> · Participant portal</span><span>Robinhood Chain · Manual USDG settlement · No automated signing or swaps · Terms pending legal review</span><span>© ABC</span></footer>
+<footer class="wrap footer"><span><strong>ABC</strong> · Participant portal</span><span>Robinhood Chain · Participant-signed Pons swaps · Manual programme settlement · Terms pending legal review</span><span>© ABC</span></footer>
 <script>
 (function () {
   var started = Date.now();
