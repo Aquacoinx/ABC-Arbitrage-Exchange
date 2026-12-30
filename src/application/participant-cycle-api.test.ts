@@ -367,7 +367,7 @@ test("read-only return quote preview calculates terms without writing or reservi
     statements.push(sql);
     if (sql.includes("FROM abc_private.participant_cycles c")) return { rows: [quoteCycleRow()] };
     if (sql.startsWith("SELECT buyback_available_usdg::text")) {
-      return { rows: [{ buyback_available_usdg: "1000000000", buyback_committed_usdg: "0", operations_retained_usdg: "0" }] };
+      return { rows: [{ buyback_available_usdg: "1000000", buyback_committed_usdg: "0", operations_retained_usdg: "0" }] };
     }
     if (sql.includes("SELECT count(*)::text FROM abc_private.participant_cycles")) {
       return { rows: [{ ahead: "2", completed: "24" }] };
@@ -441,6 +441,8 @@ test("existing finalized USDG purchase hash can produce a read-only return previ
   assert.equal(response.status, 200, JSON.stringify(body));
   assert.equal(body.status, "PREVIEW_ONLY");
   assert.equal(body.readOnly, true);
+  assert.equal(body.available, false);
+  assert.equal(body.availabilityReason, "INSUFFICIENT_TREASURY_RESERVE");
   assert.equal(body.returnBps, "213");
   assert.equal(body.additionalReturnUsdGAtomic, "35145");
   assert.equal(body.totalPayoutUsdGAtomic, "1685145");
