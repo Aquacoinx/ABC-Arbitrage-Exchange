@@ -402,6 +402,7 @@ test("read-only return quote preview calculates terms without writing or reservi
   const pool = poolWith((sql) => {
     statements.push(sql);
     if (sql.includes("FROM abc_private.participant_cycles c")) return { rows: [quoteCycleRow()] };
+    if (sql.includes("FROM abc_private.queue_entries")) return { rows: [{ status: "ANALYSIS" }] };
     if (sql.startsWith("SELECT buyback_available_usdg::text")) {
       return { rows: [{ buyback_available_usdg: "1000000", buyback_committed_usdg: "0", operations_retained_usdg: "0" }] };
     }
@@ -427,6 +428,28 @@ test("read-only return quote preview calculates terms without writing or reservi
   assert.equal(body.totalPayoutUsdGAtomic, "51065000");
   assert.equal(body.requiredBuybackReserveUsdGAtomic, "51165000");
   assert.equal(statements.some((sql) => /^\s*(INSERT|UPDATE|DELETE|BEGIN|COMMIT|ROLLBACK)\b/i.test(sql)), false);
+});
+
+test("cycle return preview is blocked until the participant queue reaches ANALYSIS", async () => {
+  const now = Date.now();
+  let providerCalled = false;
+  const pool = poolWith((sql) => {
+    if (sql.includes("FROM abc_private.participant_cycles c")) return { rows: [quoteCycleRow()] };
+    if (sql.includes("FROM abc_private.queue_entries")) return { rows: [{ status: "WAITING" }] };
+    return { rows: [] };
+  });
+  const handler = createParticipantCycleHandler({
+    pool, verifyAccessToken: async () => ({ id: traderId }), verifier: verifier(),
+    provider: { readCycleEvidence: async () => { providerCalled = true; throw new Error("must not read market before analysis"); } },
+    configuration: marketConfig, quoteEnabled: false, purchaseEnabled: false, returnEnabled: false,
+    now: () => now,
+  });
+  const response = await handler(makeRequest({ action: "preview-quote", cycleId, waitBand: "1_6_HOURS" }));
+  const body = await response.json() as Record<string, unknown>;
+  assert.equal(response.status, 409);
+  assert.equal(body.error, "RETURN_PREVIEW_NOT_AVAILABLE");
+  assert.equal(body.reason, "QUEUE_WAITING_PERIOD_NOT_COMPLETE");
+  assert.equal(providerCalled, false);
 });
 
 test("existing finalized USDG purchase hash can produce a read-only return preview with all live gates checked", async () => {
