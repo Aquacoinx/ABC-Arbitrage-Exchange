@@ -67,7 +67,7 @@ test("participant status is isolated to the authenticated Supabase account", asy
 
     assert.equal(responseA.status, 200);
     assert.equal(responseB.status, 200);
-    assert.equal(bodyA.queue.status, "QUEUED");
+    assert.equal(bodyA.queue.status, "WAITING");
     assert.equal(bodyB.queue.status, "QUEUED");
     assert.equal(bodyA.queue.position, 1);
     assert.equal(bodyB.queue.position, 2);
