@@ -65,7 +65,7 @@ function fixtures(options: { wrongCurrency?: boolean; alreadyRecorded?: boolean 
             state.insertedFee = values; rows = [{ id: "00000000-0000-4000-8000-000000000001" }]; rowCount = 1;
           } else if (sql.startsWith("UPDATE abc_private.creator_fee_scan_state")) {
             state.lastScanned = String(values[0]); rowCount = 1;
-          } else if (sql.includes("FROM abc_private.creator_fee_claim_receipts") && sql.startsWith("SELECT id")) {
+          } else if (sql.includes("FROM abc_private.creator_fee_claim_receipts c") && sql.startsWith("SELECT c.id")) {
             rows = options.alreadyRecorded ? [{ id: "00000000-0000-4000-8000-000000000002", amount_usdg_atomic: "2700000",
               buyback_allocation_usdg_atomic: "2160000", operations_allocation_usdg_atomic: "540000" }] : []; rowCount = options.alreadyRecorded ? 1 : 0;
           } else if (sql.includes("sum(amount_usdg_atomic)") && sql.includes("creator_fee_receipts WHERE block_number")) {
