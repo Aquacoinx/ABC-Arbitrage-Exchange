@@ -147,16 +147,7 @@
  <div class="leaderboard-foot" id="leaderboard-updated">Rankings update as verified records are finalized. Wallet addresses are never displayed in full.</div>
 </section>
 
-<section class="wrap section" id="leaderboard">
- <div class="section-title"><div><div class="eyebrow">Verified programme activity</div><h2>ABC leaderboard.</h2></div><p>Compete on completed cycles, realized profit and referrals. Only finalized settlements and verified referral rewards count.</p></div>
- <div class="leaderboard-grid" id="leaderboard-grid" aria-live="polite">
-  <article class="leaderboard-card"><div class="leaderboard-card-head"><span>01</span><h3>Largest completed cycle</h3></div><div class="leaderboard-loading">Loading verified rankings…</div></article>
-  <article class="leaderboard-card"><div class="leaderboard-card-head"><span>02</span><h3>Highest realized profit</h3></div><div class="leaderboard-loading">Loading verified rankings…</div></article>
-  <article class="leaderboard-card"><div class="leaderboard-card-head"><span>03</span><h3>Most eligible referrals</h3></div><div class="leaderboard-loading">Loading verified rankings…</div></article>
-  <article class="leaderboard-card"><div class="leaderboard-card-head"><span>04</span><h3>Highest referral earnings</h3></div><div class="leaderboard-loading">Loading verified rankings…</div></article>
- </div>
- <div class="leaderboard-foot" id="leaderboard-updated">Rankings update as verified records are finalized. Wallet addresses are never displayed in full.</div>
-</section>
+
 <section class="wrap section" id="access">
  <div class="section-title"><div><div class="eyebrow">Secure participant access</div><h2>Welcome to ABC.</h2></div><p>Create your wallet-based account or return to your existing account. Your wallet remains under your control.</p></div>
  <div class="access">
@@ -459,46 +450,7 @@ loadPublicLeaderboard();
 setInterval(loadPublicLeaderboard, 60000);
 
 
-async function loadPublicLeaderboard() {
-  const grid = document.getElementById("leaderboard-grid");
-  if (!grid) return;
-  const definitions = [
-    { key: "highestCycle", title: "Largest completed cycle", money: true },
-    { key: "highestRealizedProfit", title: "Highest realized profit", money: true },
-    { key: "mostEligibleReferrals", title: "Most eligible referrals", money: false },
-    { key: "highestReferralEarnings", title: "Highest referral earnings", money: true }
-  ];
-  const formatAtomic = (value) => {
-    try {
-      const amount = BigInt(value);
-      const whole = amount / 1000000n;
-      const fraction = (amount % 1000000n).toString().padStart(6, "0").replace(/0+$/, "");
-      return "$" + whole.toLocaleString("en-US") + (fraction ? "." + fraction : "") + " USDG";
-    } catch { return "—"; }
-  };
-  try {
-    const response = await fetch("/api/leaderboard", { headers: { accept: "application/json" }, cache: "no-store" });
-    if (!response.ok) throw new Error("Leaderboard unavailable");
-    const body = await response.json();
-    grid.innerHTML = definitions.map((definition, index) => {
-      const rows = body.categories?.[definition.key] || [];
-      const entries = rows.length ? rows.map((row) =>
-        '<div class="leaderboard-row"><span class="leaderboard-rank">#' + Number(row.rank) +
-        '</span><span class="leaderboard-name">' + String(row.participant).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])) +
-        '</span><strong class="leaderboard-metric">' + (definition.money ? formatAtomic(row.metric) : Number(row.metric).toLocaleString("en-US")) +
-        '</strong></div>').join("") : '<div class="leaderboard-empty">No verified entries yet. Be among the first.</div>';
-      return '<article class="leaderboard-card"><div class="leaderboard-card-head"><span>0' + (index + 1) +
-        '</span><h3>' + definition.title + '</h3></div>' + entries + '</article>';
-    }).join("");
-    const updated = document.getElementById("leaderboard-updated");
-    if (updated) updated.textContent = "Updated " + new Date(body.updatedAt).toLocaleString() +
-      " · Only finalized settlements and verified referral rewards count · Wallet addresses are masked.";
-  } catch {
-    grid.querySelectorAll(".leaderboard-loading").forEach(node => { node.textContent = "Rankings will appear when verified activity is available."; });
-  }
-}
-loadPublicLeaderboard();
-setInterval(loadPublicLeaderboard, 60000);
+
 
 </script>
 <script type="module">
