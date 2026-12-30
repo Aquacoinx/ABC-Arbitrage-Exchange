@@ -828,7 +828,6 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
         const accruedBudget = BigInt(reserves.accrued_fee_total) * ARBITRAGE_ALLOCATION_BPS / 10_000n;
         const availableReserve = accruedBudget - BigInt(reserves.buyback_accrued_committed_usdg) - BigInt(reserves.buyback_accrued_spent_usdg);
         if (availableReserve < 0n) return json(503, { error: "ACCRUED_BUYBACK_BUDGET_REQUIRES_RECONCILIATION" });
-        const treasuryEvidenceConsistent = true;
         const terms = calculateDynamicQuoteTerms({
           principalUsdGAtomic: BigInt(cycle.purchase_cost_usdg_atomic),
           executionCostsUsdGAtomic: evidence.executionCostsUsdGAtomic,
