@@ -1694,30 +1694,38 @@ $("verify-cycle-purchase").addEventListener("click", async () => {
       " atomic units; ABC received: " + body.abcAcquiredAtomic +
       " atomic units; block: " + body.purchaseBlockNumber +
       ". No participant cycle was created and no hold, quote or payout was started.";
-    $("cycle-request-quote").disabled = true;
+    $("cycle-request-quote").disabled = false;
     $("quote-result").hidden = true;
   } catch (error) {
     $("cycle-hold-status").textContent = error instanceof Error ? error.message : "Purchase verification failed.";
   } finally { button.disabled = false; }
 });
 $("cycle-request-quote").addEventListener("click", async () => {
-  if (!activeCycleId) { $("cycle-quote-status").textContent = "Verify your PonsFamily purchase first."; return; }
+  const purchaseTxHash = $("cycle-purchase-tx").value.trim();
+  if (!activeCycleId && !/^0x[0-9a-fA-F]{64}$/.test(purchaseTxHash)) {
+    $("cycle-quote-status").textContent = "Verify your PonsFamily USDG purchase first."; return;
+  }
   const button = $("cycle-request-quote"); button.disabled = true;
-  $("cycle-quote-status").textContent = "Checking the exact ABC sellback quote, queue demand and verified Treasury reserve…";
+  const previewOnly = !activeCycleId;
+  $("cycle-quote-status").textContent = previewOnly
+    ? "Running a read-only return estimate against your finalized purchase, live market, queue and verified reserve…"
+    : "Checking the exact ABC sellback quote, queue demand and verified Treasury reserve…";
   try {
-    const body = await submitCycleAction({
-      action: "quote", cycleId: activeCycleId, waitBand: $("cycle-wait-band").value
-    });
+    const body = await submitCycleAction(previewOnly
+      ? { action: "preview-purchase-return", purchaseTxHash, waitBand: $("cycle-wait-band").value }
+      : { action: "preview-quote", cycleId: activeCycleId, waitBand: $("cycle-wait-band").value });
     $("quote-abc").textContent = formatAbc(body.abcQuantityAtomic) + " ABC";
     $("quote-market-sell").textContent = usdG(body.marketSellValueUsdGAtomic) + " USDG";
     $("quote-wait").textContent = $("cycle-wait-band").selectedOptions[0].textContent.split(" · ")[0] + " / " + formatDuration(body.estimatedSettlementWaitMs);
     $("quote-rate").textContent = (Number(body.returnBps) / 100).toFixed(2) + "%";
     $("quote-return").textContent = usdG(body.additionalReturnUsdGAtomic) + " USDG";
     $("quote-buyback").textContent = usdG(body.totalPayoutUsdGAtomic) + " USDG";
-    $("quote-expiry").textContent = "Reserved offer expires: " + new Date(body.quoteExpiresAt).toLocaleString() + ". Payout wait begins only after the ABC return is finalized.";
+    $("quote-expiry").textContent = previewOnly
+      ? "Read-only preview only. No offer issued and no Treasury funds reserved."
+      : "Read-only preview only. No offer issued and no Treasury funds reserved.";
     $("quote-result").hidden = false;
-    $("cycle-return-form").hidden = false;
-    $("cycle-quote-status").textContent = "Conditional offer reserved. Review the exact ABC amount and return terms before transferring.";
+    $("cycle-return-form").hidden = true;
+    $("cycle-quote-status").textContent = "Estimate calculated from the finalized purchase, live market, queue demand and verified buyback reserve. No cycle, quote or reservation was created.";
   } catch (error) {
     $("cycle-quote-status").textContent = error instanceof Error ? error.message : "Return offer unavailable.";
     button.disabled = false;
