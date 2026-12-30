@@ -259,7 +259,7 @@ test("participant cycle payout finalization writes immutable settlement evidence
     );
     assert.equal(ledger.rows.length, 3);
     assert.deepEqual(
-      ledger.rows.map((row) => [row.account,row.delta_usdg_atomic]).sort((a,b) => a[0].localeCompare(b[0])),
+      ledger.rows.map((row) => [row.account,row.delta_usdg_atomic]).sort((a,b) => a[0].localeCompare(b[0]) || (BigInt(a[1]) < BigInt(b[1]) ? -1 : BigInt(a[1]) > BigInt(b[1]) ? 1 : 0)),
       [
         ["BUYBACK_ACCRUED_COMMITTED",reserved.toString()],
         ["BUYBACK_ACCRUED_COMMITTED",(-reserved).toString()],
