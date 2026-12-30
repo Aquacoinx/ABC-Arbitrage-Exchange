@@ -578,6 +578,88 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
       });
     }
 
+    // Read-only quote rehearsal. This path deliberately does not reserve Treasury
+    // funds, mutate cycle state, create a quote, or enable return execution.
+    if (action === "preview-quote") {
+      if (cycle.status !== "PURCHASE_VERIFIED" && cycle.status !== "HOLD_ELIGIBLE") {
+        return json(409, { error: "CYCLE_NOT_READY_FOR_RETURN_QUOTE_PREVIEW" });
+      }
+      if (now < new Date(cycle.hold_eligible_at).getTime()) {
+        return json(409, { error: "ONE_HOUR_ABC_HOLD_NOT_COMPLETE", holdEligibleAt: new Date(cycle.hold_eligible_at).toISOString() });
+      }
+      if (typeof input.waitBand !== "string" || !BANDS.has(input.waitBand)) {
+        return json(400, { error: "SELECT_ONE_OF_THE_FOUR_PAYOUT_WAIT_BANDS" });
+      }
+      if (!deps.provider || !deps.configuration) return json(503, { error: "TRUSTED_PONS_MARKET_PROVIDER_NOT_CONFIGURED" });
+      let evidence: TrustedCycleQuoteEvidence;
+      try {
+        evidence = await deps.provider.readCycleEvidence(
+          deps.configuration, BigInt(cycle.purchase_cost_usdg_atomic), cycle.wallet_address,
+          BigInt(cycle.abc_acquired_atomic),
+        );
+      } catch { return json(503, { error: "LIVE_PONS_MARKET_EVIDENCE_UNAVAILABLE" }); }
+      if (!evidenceIsTrusted(evidence, deps.configuration, BigInt(cycle.purchase_cost_usdg_atomic), BigInt(cycle.abc_acquired_atomic), now)) {
+        return json(503, { error: "LIVE_PONS_MARKET_EVIDENCE_FAILED_VALIDATION" });
+      }
+
+      const client = await deps.pool.connect();
+      try {
+        const treasury = await client.query<{
+          buyback_available_usdg: string; buyback_committed_usdg: string; operations_retained_usdg: string;
+        }>("SELECT buyback_available_usdg::text,buyback_committed_usdg::text,operations_retained_usdg::text FROM abc_private.treasury_state WHERE singleton=true");
+        const reserves = treasury.rows[0];
+        if (!reserves) return json(503, { error: "TREASURY_STATE_UNAVAILABLE" });
+        const queue = await client.query<{ ahead: string; completed: string }>(
+          `SELECT
+             (SELECT count(*)::text FROM abc_private.participant_cycles
+               WHERE status IN ('RETURN_QUOTED','PAYOUT_QUEUED','CANCEL_PENDING')) AS ahead,
+             (SELECT count(*)::text FROM abc_private.participant_cycles
+               WHERE status IN ('SETTLED','CANCELLED') AND settled_at > $1::timestamptz - interval '24 hours'
+                 AND settled_at <= $1::timestamptz) AS completed`,
+          [new Date(now)],
+        );
+        const queuedAheadCount = Number(queue.rows[0]?.ahead ?? "0");
+        const completedLast24h = Number(queue.rows[0]?.completed ?? "0");
+        const band = WAIT_BANDS.find((item) => item.id === input.waitBand)!;
+        const availableReserve = BigInt(reserves.buyback_available_usdg);
+        const accounted = availableReserve + BigInt(reserves.buyback_committed_usdg) + BigInt(reserves.operations_retained_usdg);
+        if (evidence.treasuryBalanceUsdGAtomic < accounted) {
+          return json(409, { error: "RETURN_QUOTE_UNAVAILABLE", reason: "ONCHAIN_TREASURY_BALANCE_BELOW_ACCOUNTED_LEDGER" });
+        }
+        const terms = calculateDynamicQuoteTerms({
+          principalUsdGAtomic: BigInt(cycle.purchase_cost_usdg_atomic),
+          executionCostsUsdGAtomic: evidence.executionCostsUsdGAtomic,
+          availableBuybackReserveUsdGAtomic: availableReserve,
+          selectedWaitMs: band.minimumWaitMs,
+          selectedWaitBand: band.id,
+          queuedAheadCount,
+          completedCyclesPerHour: completedLast24h / 24,
+        });
+        if (!terms.available || terms.returnBps === null ||
+            terms.additionalReturnUsdGAtomic === null || terms.totalPayoutUsdGAtomic === null ||
+            terms.requiredBuybackReserveUsdGAtomic === null || terms.estimatedSettlementWaitMs === null) {
+          return json(409, { error: "RETURN_QUOTE_UNAVAILABLE", reason: terms.reason });
+        }
+        return json(200, {
+          cycleId: cycle.id,
+          status: "PREVIEW_ONLY",
+          previewOnly: true,
+          waitBand: band.label,
+          estimatedSettlementWaitMs: terms.estimatedSettlementWaitMs,
+          returnBps: terms.returnBps.toString(),
+          additionalReturnUsdGAtomic: terms.additionalReturnUsdGAtomic.toString(),
+          totalPayoutUsdGAtomic: terms.totalPayoutUsdGAtomic.toString(),
+          marketSellValueUsdGAtomic: evidence.expectedUsdGReturnAtomic.toString(),
+          abcQuantityAtomic: cycle.abc_acquired_atomic,
+          executionCostReserveUsdGAtomic: evidence.executionCostsUsdGAtomic.toString(),
+          requiredBuybackReserveUsdGAtomic: terms.requiredBuybackReserveUsdGAtomic.toString(),
+          conditions: "Read-only estimate only. No quote was issued and no Treasury funds were reserved. A live offer requires separate enablement and fresh verification.",
+        });
+      } catch {
+        return json(503, { error: "RETURN_QUOTE_PREVIEW_UNAVAILABLE" });
+      } finally { client.release(); }
+    }
+
     if (action === "quote") {
       if (deps.quoteEnabled !== true) return json(503, { error: "CYCLE_QUOTE_ISSUANCE_DISABLED" });
       if (cycle.status === "RETURN_QUOTED" && cycle.return_quote_expires_at &&
