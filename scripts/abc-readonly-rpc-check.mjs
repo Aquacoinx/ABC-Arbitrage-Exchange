@@ -146,6 +146,7 @@ for (const log of hookFeeLogs) {
   totalCreatorTax += creatorTax;
   totalCreatorAccrued += creatorTax + hookFee * 7000n / 10000n;
   totalProtocolAccrued += hookFee * 3000n / 10000n;
+}
 
 const creatorFeeTransfers = treasuryTransfers.filter(log => {
   const from = "0x" + log.topics[1].slice(-40);
