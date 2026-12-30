@@ -3,7 +3,7 @@ import type { AccessTokenVerifier } from "./participant-api.js";
 import type { SqlPool } from "./quote-issuer.js";
 import type { createSettlementVerifier } from "./settlement-verifier.js";
 import type { QuoteMarketConfiguration, TrustedCycleQuoteProvider, TrustedCycleQuoteEvidence } from "./participant-quote-api.js";
-import { calculateDynamicQuoteTerms } from "../domain/dynamic-quote.js";
+import { calculateDynamicQuoteTerms, MIN_DYNAMIC_WAIT_MS } from "../domain/dynamic-quote.js";
 import { WAIT_BANDS, type WaitBandId } from "../domain/wait-bands.js";
 import { encodeAbcPurchaseCalldata, encodeAbcReturnTransferCalldata } from "./pons-v4-purchase-calldata.js";
 import { ABC_PONS_V4_MARKET as market } from "./abc-pons-v4-market.js";
