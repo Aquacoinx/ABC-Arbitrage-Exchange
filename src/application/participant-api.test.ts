@@ -49,6 +49,52 @@ test("response is limited to the participant's queue and hides treasury and mark
 });
 
 
+test("first participant status poll starts the oldest queued entry and starts its wait clock", async () => {
+  const queueId = "00000000-0000-4000-8000-000000000010";
+  const traderId = "00000000-0000-4000-8000-000000000001";
+  const startedAt = new Date();
+  let updateCalled = false;
+  let connections = 0;
+  const pool = { connect: async () => {
+    connections += 1;
+    const connection = connections;
+    return {
+      query: async <Row = Record<string, unknown>>(sql: string) => {
+        let rows: unknown[] = [];
+        if (connection === 1 && sql.includes("JOIN abc_private.queue_entries")) {
+          rows = [{ queue_entry_id: queueId, queue_status: "QUEUED", queue_position: 1, queued_ahead_count: 0,
+            waiting_started_at: null, waiting_period_ms: "3600000", throughput_per_hour: "0", quote_id: null,
+            quote_purchase_cost_usdg_atomic: null, quote_buyback_amount_usdg_atomic: null, quote_abc_quantity_atomic: null,
+            quote_analysis_evidence: null, quote_net_return_usdg_atomic: null, quote_net_return_bps: null, quote_expires_at: null }];
+        } else if (connection === 1 && sql.includes("FROM abc_private.settlements s")) {
+          rows = [];
+        } else if (connection === 2 && sql.includes("SELECT q.id, q.trader_id")) {
+          rows = [{ id: queueId, trader_id: traderId }];
+        } else if (connection === 3 && sql.includes("SELECT id FROM abc_private.traders")) {
+          rows = [{ id: traderId }];
+        } else if (connection === 3 && sql.includes("SELECT id, trader_id, status, waiting_period_ms")) {
+          rows = [{ id: queueId, trader_id: traderId, status: "QUEUED", waiting_period_ms: "3600000",
+            enqueued_at: new Date(Date.now() - 1_000), waiting_started_at: null }];
+        } else if (connection === 3 && sql.includes("UPDATE abc_private.queue_entries")) {
+          updateCalled = true;
+          rows = [{ id: queueId, trader_id: traderId, status: "WAITING", waiting_period_ms: "3600000",
+            enqueued_at: new Date(Date.now() - 1_000), waiting_started_at: startedAt }];
+        }
+        return { rows: rows as Row[], rowCount: rows.length };
+      },
+      release: () => {},
+    };
+  }};
+  const handler = createParticipantStatusHandler(pool, async () => ({ id: traderId }));
+  const response = await handler(new Request("https://local.test", { headers: { authorization: "Bearer valid" } }));
+  const body = await response.json() as Record<string, any>;
+  assert.equal(response.status, 200);
+  assert.equal(body.queue.id, queueId);
+  assert.equal(body.queue.status, "WAITING");
+  assert.equal(body.queue.waitingTimeRemainingMs, 3_600_000);
+  assert.equal(updateCalled, true);
+});
+
 test("participant status reports queued delay plus mandatory wait without starting the wait early", async () => {
   const pool = { connect: async () => ({
     query: async <Row = Record<string, unknown>>(sql: string) => ({
