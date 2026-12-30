@@ -1488,9 +1488,17 @@ async function sendParticipantWalletTransaction(to, data, label) {
 }
 
 
+function parseMarketUsdGAtomic(value) {
+  const text = String(value || "").trim();
+  if (!/^\\d+(?:\\.\\d{1,6})?$/.test(text)) throw new Error("Enter a positive USDG amount with up to six decimal places.");
+  const [whole, fraction = ""] = text.split(".");
+  const atomic = BigInt(whole) * 1_000_000n + BigInt((fraction + "000000").slice(0, 6));
+  if (atomic <= 0n || atomic >= (1n << 128n)) throw new Error("USDG amount is outside the supported swap range.");
+  return atomic;
+}
 function parseTokenAtomic(value, decimals) {
   const text = String(value || "").trim();
-  const pattern = new RegExp("^\\\\d+(?:\\\\.\\\\d{1," + decimals + "})?$");
+  const pattern = new RegExp("^\\d+(?:\\.\\d{1," + decimals + "})?$");
   if (!pattern.test(text)) throw new Error("Enter a positive token amount with up to " + decimals + " decimal places.");
   const [whole, fraction = ""] = text.split(".");
   const atomic = BigInt(whole) * (10n ** BigInt(decimals)) +
@@ -1521,7 +1529,7 @@ async function executePrivateMarketSwap(side) {
     if (numericChain !== ABC_ROBINHOOD_CHAIN_ID) throw new Error("Switch your wallet to Robinhood Chain (4663).");
 
     const amount = side === "BUY"
-      ? BigInt(parseUsdGInput($("market-buy-amount").value))
+      ? parseMarketUsdGAtomic($("market-buy-amount").value)
       : parseTokenAtomic($("market-sell-amount").value, 18);
     const inputToken = side === "BUY" ? ABC_USDG : ABC_TOKEN_ADDRESS;
     const balance = await walletCall(inputToken, "0x70a08231" + abiAddressWord(wallet));
