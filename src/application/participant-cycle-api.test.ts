@@ -87,6 +87,42 @@ test("records only a finalized Pons purchase by the authenticated wallet", async
   assert.equal(inserted, true);
 });
 
+test("records a finalized external Pons purchase while direct programme purchases remain disabled", async () => {
+  let inserted = false;
+  let maximum = 0n;
+  const pool = poolWith((sql) => {
+    if (sql.includes("FROM abc_private.traders")) return { rows: [{ id: traderId, wallet_address: wallet }] };
+    if (sql.includes("INSERT INTO abc_private.participant_cycles")) {
+      inserted = true;
+      return { rows: [{ id: cycleId }] };
+    }
+    return {};
+  });
+  const v = verifier({
+    verifyParticipantPurchase: async (input: { maximumPurchaseCostUsdGAtomic: bigint }) => {
+      maximum = input.maximumPurchaseCostUsdGAtomic;
+      return {
+        purchaseTxHash: purchaseHash, purchaseSwapLogIndex: 1, purchaseAbcLogIndex: 3,
+        purchaseUsdGLogIndices: [4], purchaseCostUsdGAtomic: 50_000_000n,
+        abcAcquiredAtomic: 10n ** 18n, purchaseGasCostWei: 1n,
+        purchaseExecutionCostUsdGAtomic: 10_000n, purchaseBlockNumber: 100n,
+        purchaseBlockTimestamp: Math.floor(Date.now() / 1000) - 3_700,
+      };
+    },
+  });
+  const handler = createParticipantCycleHandler({
+    pool, verifyAccessToken: async () => ({ id: traderId }), verifier: v,
+    provider: null, configuration: null, quoteEnabled: false, purchaseEnabled: false,
+  });
+  const response = await handler(makeRequest({ action: "record-purchase", purchaseTxHash: purchaseHash }));
+  const body = await response.json() as Record<string, unknown>;
+  assert.equal(response.status, 200);
+  assert.equal(body.cycleId, cycleId);
+  assert.equal(body.status, "PURCHASE_VERIFIED");
+  assert.equal(maximum, 100_000_000n);
+  assert.equal(inserted, true);
+});
+
 test("purchase-hash verification is independently gated from quote issuance", async () => {
   let verifierCalled = false;
   let databaseConnected = false;
