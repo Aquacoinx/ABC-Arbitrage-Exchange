@@ -218,6 +218,26 @@ test("pinned Robinhood mainnet fork: live quote, net-profit and treasury reserve
       WHERE singleton = true`,
     [buybackAmount.toString()],
   );
+  // The pinned historical fork can have less actual central-wallet cash than
+  // the simulated quote requires. In that case prove the on-chain balance gate
+  // blocks issuance even when the database ledger alone appears sufficient;
+  // never manufacture or assume a funded mainnet treasury in this test.
+  if (evidence.treasuryBalanceUsdGAtomic < buybackAmount) {
+    const unfunded = await quoteHandler(makeRequest());
+    assert.equal(unfunded.status, 409);
+    assert.equal((await unfunded.json() as { error: string }).error, "INSUFFICIENT_VERIFIED_TREASURY_RESERVE");
+    const noReservation = await pool.query<{ quotes: string; reservations: string; available: string }>(
+      `SELECT
+         (SELECT count(*) FROM abc_private.quotes)::text AS quotes,
+         (SELECT count(*) FROM abc_private.quote_reservations)::text AS reservations,
+         buyback_available_usdg::text AS available
+       FROM abc_private.treasury_state WHERE singleton = true`,
+    );
+    assert.deepEqual(noReservation.rows[0], {
+      quotes: "0", reservations: "0", available: buybackAmount.toString(),
+    });
+    return;
+  }
   const issuedResponse = await quoteHandler(makeRequest());
   assert.equal(issuedResponse.status, 200);
   const issuedBody = await issuedResponse.json() as {
