@@ -606,7 +606,6 @@ async function finalizeParticipantCyclePayout(
     BigInt(cycle.return_execution_cost_usdg_atomic) - payout.payoutExecutionCostUsdGAtomic;
   const realizedReturnBps = cycle.status === "CANCEL_PENDING" ? 0 :
     Number(realizedReturn * 10_000n / BigInt(cycle.purchase_cost_usdg_atomic));
-  const availableDelta = reserved - actualSpent;
   const finalStatus = cycle.status === "CANCEL_PENDING" ? "CANCELLED" : "SETTLED";
   const client = await pool.connect();
   let open = false;
