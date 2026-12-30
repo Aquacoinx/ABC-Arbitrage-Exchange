@@ -621,10 +621,11 @@ export function createCreatorFeeReconciliationHandler(dependencies: {
           const client = await dependencies.pool.connect();
           try {
             const [treasury, accrued, claimed, operationsReserved, firstClaim, programTransactions] = await Promise.all([
-              client.query<{ creator_fees_received_usdg: string; buyback_available_usdg: string; buyback_committed_usdg: string; buyback_spent_usdg: string; operations_retained_usdg: string }>(
+              client.query<{ creator_fees_received_usdg: string; buyback_available_usdg: string; buyback_committed_usdg: string; buyback_spent_usdg: string; operations_retained_usdg: string; buyback_accrued_committed_usdg: string; buyback_accrued_spent_usdg: string }>(
                 `SELECT creator_fees_received_usdg::text,buyback_available_usdg::text,
                         buyback_committed_usdg::text,buyback_spent_usdg::text,
-                        operations_retained_usdg::text
+                        operations_retained_usdg::text,buyback_accrued_committed_usdg::text,
+                        buyback_accrued_spent_usdg::text
                    FROM abc_private.treasury_state WHERE singleton=true`,
               ),
               client.query<{ amount: string }>("SELECT COALESCE(sum(amount_usdg_atomic),0)::text AS amount FROM abc_private.creator_fee_receipts WHERE finalized=true"),
@@ -643,6 +644,9 @@ export function createCreatorFeeReconciliationHandler(dependencies: {
             const accruedBuybackAllocation = accruedAmount * ARBITRAGE_ALLOCATION_BPS / 10_000n;
             const claimedBuybackAllocation = claimedAmount * ARBITRAGE_ALLOCATION_BPS / 10_000n;
             const accruedOperationsAllocation = accruedAmount - accruedBuybackAllocation;
+            const accruedBuybackCommitted = BigInt(treasury.rows[0]?.buyback_accrued_committed_usdg ?? "0");
+            const accruedBuybackSpent = BigInt(treasury.rows[0]?.buyback_accrued_spent_usdg ?? "0");
+            const accruedBuybackBudgetAvailable = accruedBuybackAllocation - accruedBuybackCommitted - accruedBuybackSpent;
             const treasuryRow = treasury.rows[0] ?? null;
             const chainId = BigInt(String(await dependencies.rpc!("eth_chainId", [])));
             if (chainId !== BigInt(market.chainId)) throw new Error("Treasury balance RPC is connected to the wrong EVM chain");
@@ -708,6 +712,9 @@ export function createCreatorFeeReconciliationHandler(dependencies: {
               buybackAllocationOnClaimedFeesUsdGAtomic: claimedBuybackAllocation.toString(),
               buybackAllocationOnUnclaimedFeesUsdGAtomic: (accruedBuybackAllocation - claimedBuybackAllocation).toString(),
               operationsAllocationOnAccruedFeesUsdGAtomic: accruedOperationsAllocation.toString(),
+              accruedBuybackBudgetAvailableUsdGAtomic: accruedBuybackBudgetAvailable.toString(),
+              accruedBuybackBudgetCommittedUsdGAtomic: accruedBuybackCommitted.toString(),
+              accruedBuybackBudgetSpentUsdGAtomic: accruedBuybackSpent.toString(),
               treasury: treasuryRow,
               treasuryOnchainUsdGBalanceAtomic: onchainBalance.toString(),
               treasuryLiquidReservesUsdGAtomic: treasuryRow ? accountedLiquid.toString() : null,
