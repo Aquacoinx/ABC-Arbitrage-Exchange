@@ -1656,7 +1656,7 @@ async function restoreCycleStatus() {
     const body = await submitCycleAction({ action: "status", cycleId: activeCycleId });
     $("cycle-hold-status").textContent = body.holdRemainingMs > 0
       ? "Purchase verified. Your one-hour hold completes at " + new Date(body.holdEligibleAt).toLocaleString() + ". Remaining: " + formatDuration(body.holdRemainingMs) + "."
-      : "One-hour hold complete. You can request a live return offer.";
+      : "One-hour hold complete. You can check a read-only return estimate; an actual offer still requires separate quote approval and verified Treasury reserve.";
     $("cycle-request-quote").disabled = body.holdRemainingMs > 0 || body.status === "RETURN_QUOTED" || body.status === "PAYOUT_QUEUED" || body.status === "CANCEL_PENDING" || body.status === "CANCELLED" || body.status === "SETTLED";
     if (body.status === "RETURN_QUOTED") {
       $("cycle-return-form").hidden = false;
