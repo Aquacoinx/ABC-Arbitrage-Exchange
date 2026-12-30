@@ -181,12 +181,14 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
     if (!bearer) return json(401, { error: "AUTHENTICATION_REQUIRED" });
     const identity = await deps.verifyAccessToken(bearer[1]!);
     if (!identity) return json(401, { error: "INVALID_SESSION" });
-    if (!deps.verifier) return json(503, { error: "READ_ONLY_CHAIN_VERIFIER_UNAVAILABLE" });
     let body: unknown;
     try { body = await request.json(); } catch { return json(400, { error: "INVALID_JSON" }); }
     if (!body || typeof body !== "object" || Array.isArray(body)) return json(400, { error: "INVALID_REQUEST" });
     const input = body as Record<string, unknown>;
     const action = input.action;
+    if (!deps.verifier && action !== "prepare-market-swap") {
+      return json(503, { error: "READ_ONLY_CHAIN_VERIFIER_UNAVAILABLE" });
+    }
     const now = (deps.now ?? Date.now)();
     if (!Number.isSafeInteger(now) || now < 0) return json(503, { error: "CLOCK_UNAVAILABLE" });
     if (action === "status" || action === "quote") {
