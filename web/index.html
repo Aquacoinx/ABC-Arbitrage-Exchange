@@ -317,6 +317,9 @@
     <div class="quote-metric"><span>Unclaimed accrued fees (not cash)</span><strong id="treasury-fee-unclaimed">—</strong></div>
     <div class="quote-metric"><span>Accrued buyback allocation (80%, not cash)</span><strong id="treasury-buyback-accrued">—</strong></div>
     <div class="quote-metric"><span>Unclaimed buyback allocation (80%, not cash)</span><strong id="treasury-buyback-unclaimed">—</strong></div>
+    <div class="quote-metric"><span>Accrued 80% budget available for participant quotes</span><strong id="treasury-buyback-budget-available">—</strong></div>
+    <div class="quote-metric"><span>Accrued 80% budget committed to cycles</span><strong id="treasury-buyback-budget-committed">—</strong></div>
+    <div class="quote-metric"><span>Accrued 80% budget spent on completed payouts</span><strong id="treasury-buyback-budget-spent">—</strong></div>
     <div class="quote-metric"><span>Buyback reserve available (claimed USDG)</span><strong id="treasury-buyback-available">—</strong></div>
     <div class="quote-metric"><span>Operations retained (20%)</span><strong id="treasury-operations-retained">—</strong></div>
    </div>
@@ -1229,6 +1232,9 @@ async function loadTreasuryAdminStatus() {
     $("treasury-fee-unclaimed").textContent = usdG(body.creatorFeeUnclaimedUsdGAtomic) + " USDG";
     $("treasury-buyback-accrued").textContent = usdG(body.buybackAllocationOnAccruedFeesUsdGAtomic || "0") + " USDG";
     $("treasury-buyback-unclaimed").textContent = usdG(body.buybackAllocationOnUnclaimedFeesUsdGAtomic || "0") + " USDG";
+    $("treasury-buyback-budget-available").textContent = usdG(body.accruedBuybackBudgetAvailableUsdGAtomic || "0") + " USDG";
+    $("treasury-buyback-budget-committed").textContent = usdG(body.accruedBuybackBudgetCommittedUsdGAtomic || "0") + " USDG";
+    $("treasury-buyback-budget-spent").textContent = usdG(body.accruedBuybackBudgetSpentUsdGAtomic || "0") + " USDG";
     $("treasury-buyback-available").textContent = usdG(body.treasury?.buyback_available_usdg || "0") + " USDG";
     $("treasury-operations-retained").textContent = usdG(body.treasury?.operations_retained_usdg || "0") + " USDG";
     const unmatchedCount = Number(body.unmatchedOutgoingTransferCount || 0);
