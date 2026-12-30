@@ -404,7 +404,7 @@ test("read-only return quote preview calculates terms without writing or reservi
     if (sql.includes("FROM abc_private.participant_cycles c")) return { rows: [quoteCycleRow()] };
     if (sql.includes("FROM abc_private.queue_entries")) return { rows: [{ status: "ANALYSIS" }] };
     if (sql.startsWith("SELECT buyback_available_usdg::text")) {
-      return { rows: [{ buyback_available_usdg: "0", buyback_committed_usdg: "0", operations_retained_usdg: "0", accrued_fee_total: "1250000", buyback_accrued_committed_usdg: "0", buyback_accrued_spent_usdg: "0" }] };
+      return { rows: [{ buyback_available_usdg: "0", buyback_committed_usdg: "0", operations_retained_usdg: "0", accrued_fee_total: "65000000", buyback_accrued_committed_usdg: "0", buyback_accrued_spent_usdg: "0" }] };
     }
     if (sql.includes("SELECT count(*)::text FROM abc_private.participant_cycles")) {
       return { rows: [{ ahead: "2", completed: "24" }] };
