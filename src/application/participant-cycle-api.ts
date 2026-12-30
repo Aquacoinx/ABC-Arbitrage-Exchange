@@ -322,7 +322,7 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
     }
 
     if (action === "purchase") {
-      if (deps.quoteEnabled !== true) return json(503,{error:"CYCLE_QUOTES_DISABLED"});
+      if (deps.purchaseEnabled !== true) return json(503,{error:"PARTICIPANT_PURCHASE_DISABLED"});
       if (typeof input.purchaseTxHash !== "string" || !TX.test(input.purchaseTxHash)) {
         return json(400, { error: "VALID_PURCHASE_TRANSACTION_HASH_REQUIRED" });
       }

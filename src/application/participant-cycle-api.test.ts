@@ -76,7 +76,7 @@ test("records only a finalized Pons purchase by the authenticated wallet", async
   });
   const handler = createParticipantCycleHandler({
     pool, verifyAccessToken: async () => ({ id: traderId }), verifier: v,
-    provider: null, configuration: null, quoteEnabled: true,
+    provider: null, configuration: null, quoteEnabled: false, purchaseEnabled: true,
   });
   const response = await handler(makeRequest({ action: "purchase", purchaseTxHash: purchaseHash }));
   const body = await response.json() as Record<string, unknown>;
@@ -85,6 +85,32 @@ test("records only a finalized Pons purchase by the authenticated wallet", async
   assert.equal(body.status, "PURCHASE_VERIFIED");
   assert.equal(maximum, 100_000_000n);
   assert.equal(inserted, true);
+});
+
+test("purchase-hash verification is independently gated from quote issuance", async () => {
+  let verifierCalled = false;
+  let databaseConnected = false;
+  const pool: SqlPool = {
+    connect: async () => {
+      databaseConnected = true;
+      throw new Error("database must not be touched while purchase verification is disabled");
+    },
+  };
+  const v = verifier({
+    verifyParticipantPurchase: async () => {
+      verifierCalled = true;
+      throw new Error("purchase verifier must not run while disabled");
+    },
+  });
+  const handler = createParticipantCycleHandler({
+    pool, verifyAccessToken: async () => ({ id: traderId }), verifier: v,
+    provider: null, configuration: null, quoteEnabled: true, purchaseEnabled: false,
+  });
+  const response = await handler(makeRequest({ action: "purchase", purchaseTxHash: purchaseHash }));
+  assert.equal(response.status, 503);
+  assert.equal((await response.json() as Record<string, unknown>).error, "PARTICIPANT_PURCHASE_DISABLED");
+  assert.equal(verifierCalled, false);
+  assert.equal(databaseConnected, false);
 });
 
 test("does not issue a return quote before the one-hour hold is complete", async () => {
