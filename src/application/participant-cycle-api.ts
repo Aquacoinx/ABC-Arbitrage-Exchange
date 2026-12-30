@@ -704,7 +704,7 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
         return json(409, { error: "CYCLE_NOT_READY_FOR_RETURN_QUOTE_PREVIEW" });
       }
       const queueClient = await deps.pool.connect();
-      let queueStatus;
+      let queueStatus: { rows: Array<{ status: string }> };
       try {
         queueStatus = await queueClient.query<{ status: string }>(
           `SELECT status FROM abc_private.queue_entries
