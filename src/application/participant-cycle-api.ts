@@ -9,6 +9,7 @@ import { encodeAbcPurchaseCalldata, encodeAbcReturnTransferCalldata } from "./po
 import { encodeAbcMarketSwapCalldata } from "./pons-v4-market-swap-calldata.js";
 import { ABC_PONS_V4_MARKET as market } from "./abc-pons-v4-market.js";
 import { MAX_CYCLE_PURCHASE_USDG_ATOMIC } from "../domain/participant-cycle.js";
+import { ARBITRAGE_ALLOCATION_BPS } from "../domain/fees.js";
 
 const MAX_ROLLING_24H_PURCHASE_USDG_ATOMIC = 100_000_000n;
 
@@ -454,7 +455,6 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
         const accruedBudget = BigInt(reserves.accrued_fee_total) * ARBITRAGE_ALLOCATION_BPS / 10_000n;
         const availableReserve = accruedBudget - BigInt(reserves.buyback_accrued_committed_usdg) - BigInt(reserves.buyback_accrued_spent_usdg);
         if (availableReserve < 0n) return json(503, { error: "ACCRUED_BUYBACK_BUDGET_REQUIRES_RECONCILIATION" });
-        const treasuryEvidenceConsistent = true;
         const band = WAIT_BANDS.find((item) => item.id === input.waitBand)!;
         const terms = calculateDynamicQuoteTerms({
           principalUsdGAtomic: verified.purchaseCostUsdGAtomic,
