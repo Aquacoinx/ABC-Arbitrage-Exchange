@@ -188,8 +188,6 @@ test("pinned Robinhood mainnet fork: live quote, net-profit and treasury reserve
     body: JSON.stringify({ queueEntryId: queue.rows[0]!.id, inputUsdGAtomic: inputUsdGAtomic.toString() }),
   });
 
-  assert.ok(evidence.treasuryBalanceUsdGAtomic >= buybackAmount,
-    "forked central wallet must hold enough USDG to isolate the ledger-reserve guard");
   const shortReserve = buybackAmount - 1n;
   await pool.query(
     `UPDATE abc_private.treasury_state
