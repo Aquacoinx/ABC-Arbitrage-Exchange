@@ -49,7 +49,7 @@ if (!evidence.poolIdentityVerified ||
 
 const deadlineSeconds = BigInt(Math.floor(now / 1_000) + 600);
 const transaction = encodeAbcPurchaseCalldata({
-  amountInUsdGAtomic,
+  amountInUsdGAtomic: amountUsdGAtomic,
   minimumAbcOutputAtomic: evidence.minimumAbcOutputAtomic,
   deadlineSeconds,
 });
