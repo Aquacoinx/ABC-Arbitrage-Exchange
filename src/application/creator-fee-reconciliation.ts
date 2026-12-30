@@ -1,5 +1,5 @@
 import { randomUUID, timingSafeEqual } from "node:crypto";
-import { cumulativeAllocationDelta } from "../domain/fees.js";
+import { ARBITRAGE_ALLOCATION_BPS, cumulativeAllocationDelta } from "../domain/fees.js";
 import { ABC_PONS_V4_MARKET as market } from "./abc-pons-v4-market.js";
 import type { SqlPool } from "./quote-issuer.js";
 import type { RpcTransport } from "./pons-v4-readonly-provider.js";
@@ -601,6 +601,9 @@ export function createCreatorFeeReconciliationHandler(dependencies: {
           return json(401, { error: "CENTRAL_TREASURY_AUTH_REQUIRED" });
         }
         const result = await runAudited("CREATOR_FEE_STATUS", async () => {
+          // Refresh finalized Pons fee events on each authorized Treasury status read.
+          // This keeps accrued 80/20 allocations current without waiting for the daily cron or a claim.
+          const feeScan = await scanFinalizedCreatorFeeEvents(dependencies.pool, dependencies.rpc!);
           const finalizedBlock = await readFinalizedBlockNumber(dependencies.rpc!);
           let claimableBlockTag: "FINALIZED" | "LATEST_FALLBACK" = "FINALIZED";
           let claimable: bigint;
@@ -637,6 +640,9 @@ export function createCreatorFeeReconciliationHandler(dependencies: {
             ]);
             const accruedAmount = BigInt(accrued.rows[0]?.amount ?? "0");
             const claimedAmount = BigInt(claimed.rows[0]?.amount ?? "0");
+            const accruedBuybackAllocation = accruedAmount * ARBITRAGE_ALLOCATION_BPS / 10_000n;
+            const claimedBuybackAllocation = claimedAmount * ARBITRAGE_ALLOCATION_BPS / 10_000n;
+            const accruedOperationsAllocation = accruedAmount - accruedBuybackAllocation;
             const treasuryRow = treasury.rows[0] ?? null;
             const chainId = BigInt(String(await dependencies.rpc!("eth_chainId", [])));
             if (chainId !== BigInt(market.chainId)) throw new Error("Treasury balance RPC is connected to the wrong EVM chain");
@@ -692,10 +698,16 @@ export function createCreatorFeeReconciliationHandler(dependencies: {
               status: "TREASURY_STATUS",
               finalizedBlockNumber: finalizedBlock.toString(),
               feeEscrowClaimableBlockTag: claimableBlockTag,
+              feeScanScannedToBlock: feeScan.scannedToBlock,
+              feeScanInsertedReceipts: feeScan.insertedReceipts,
               feeEscrowClaimableUsdGAtomic: claimable.toString(),
               creatorFeeAccruedUsdGAtomic: accruedAmount.toString(),
               creatorFeeClaimedUsdGAtomic: claimedAmount.toString(),
               creatorFeeUnclaimedUsdGAtomic: (accruedAmount - claimedAmount).toString(),
+              buybackAllocationOnAccruedFeesUsdGAtomic: accruedBuybackAllocation.toString(),
+              buybackAllocationOnClaimedFeesUsdGAtomic: claimedBuybackAllocation.toString(),
+              buybackAllocationOnUnclaimedFeesUsdGAtomic: (accruedBuybackAllocation - claimedBuybackAllocation).toString(),
+              operationsAllocationOnAccruedFeesUsdGAtomic: accruedOperationsAllocation.toString(),
               treasury: treasuryRow,
               treasuryOnchainUsdGBalanceAtomic: onchainBalance.toString(),
               treasuryLiquidReservesUsdGAtomic: treasuryRow ? accountedLiquid.toString() : null,
@@ -708,10 +720,14 @@ export function createCreatorFeeReconciliationHandler(dependencies: {
             };
           } finally { client.release(); }
         }, (value) => ({ finalizedBlockNumber: value.finalizedBlockNumber,
+          feeScanScannedToBlock: value.feeScanScannedToBlock,
+          feeScanInsertedReceipts: value.feeScanInsertedReceipts,
           feeEscrowClaimableBlockTag: value.feeEscrowClaimableBlockTag,
           feeEscrowClaimableUsdGAtomic: value.feeEscrowClaimableUsdGAtomic,
           creatorFeeAccruedUsdGAtomic: value.creatorFeeAccruedUsdGAtomic,
           creatorFeeClaimedUsdGAtomic: value.creatorFeeClaimedUsdGAtomic,
+          buybackAllocationOnAccruedFeesUsdGAtomic: value.buybackAllocationOnAccruedFeesUsdGAtomic,
+          buybackAllocationOnUnclaimedFeesUsdGAtomic: value.buybackAllocationOnUnclaimedFeesUsdGAtomic,
           treasuryBalanceCoversLedger: value.treasuryBalanceCoversLedger,
           treasuryBalanceShortfallUsdGAtomic: value.treasuryBalanceShortfallUsdGAtomic }));
         return json(200, result);
