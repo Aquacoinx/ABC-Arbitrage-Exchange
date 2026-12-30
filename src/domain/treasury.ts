@@ -1,4 +1,4 @@
-import { ARBITRAGE_ALLOCATION_BPS } from "./fees.js";
+import { ARBITRAGE_ALLOCATION_BPS, cumulativeAllocationDelta } from "./fees.js";
 
 export interface TreasuryReserves { buyback: bigint; tradingFloat: bigint; safety: bigint; operations: bigint; committed: bigint; }
 export interface Treasury {
@@ -20,7 +20,7 @@ export function availableBuybackUsdG(t: Treasury): bigint {
 /** Credits only actual verified project-wallet receipts; 80% is always allocated to arbitrage. */
 export function recordVerifiedReceipt(t: Treasury, amountUsdG: bigint): Treasury {
   if (amountUsdG <= 0n) throw new Error("Creator fee must be positive");
-  const buyback = amountUsdG * ARBITRAGE_ALLOCATION_BPS / 10_000n;
+  const buyback = cumulativeAllocationDelta(t.totalCreatorFeesReceived, amountUsdG);
   const retained = amountUsdG - buyback;
   return { ...t, arbitrageAllocationBps: ARBITRAGE_ALLOCATION_BPS,
     totalCreatorFeesReceived: t.totalCreatorFeesReceived + amountUsdG,
