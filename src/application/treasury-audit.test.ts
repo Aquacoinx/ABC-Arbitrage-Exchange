@@ -3,7 +3,7 @@ import test from "node:test";
 import type { SqlPool } from "./quote-issuer.js";
 import { readTreasuryReconciliation } from "./treasury-audit.js";
 
-function auditPool(): SqlPool {
+function auditPool(overrides: Record<string, string> = {}): SqlPool {
   const row = {
     creator_fees_received_usdg: "10000000",
     buyback_available_usdg: "8000000",
@@ -26,6 +26,7 @@ function auditPool(): SqlPool {
     settlement_record_mismatches: "0",
     referral_reward_ledger_mismatches: "0",
     referral_withdrawal_ledger_mismatches: "0",
+    ...overrides,
   };
   return {
     connect: async () => ({
@@ -52,4 +53,21 @@ test("offline unit audits retain their existing ledger-only checks", async () =>
   const result = await readTreasuryReconciliation(auditPool());
   assert.equal("onchainBalanceCoversAccountedTreasury" in result.checks, false);
   assert.equal(result.reconciled, true);
+});
+
+test("treasury audit calculates buyback allocation from total accrued creator fees while separating unclaimed amounts", async () => {
+  const result = await readTreasuryReconciliation(auditPool({
+    creator_fees_received_usdg: "26255820",
+    buyback_available_usdg: "21004656",
+    operations_retained_usdg: "5251164",
+    ledger_creator_fees: "26255820",
+    ledger_buyback_available: "21004656",
+    ledger_operations_retained: "5251164",
+    accrued_fee_total: "30606135",
+    claimed_fee_total: "26255820",
+  }));
+  assert.equal(result.buybackAllocationOnAccruedCreatorFeesUsdG, 24_484_908n);
+  assert.equal(result.buybackAllocationOnClaimedCreatorFeesUsdG, 21_004_656n);
+  assert.equal(result.unclaimedBuybackAllocationUsdG, 3_480_252n);
+  assert.equal(result.operationsAllocationOnAccruedCreatorFeesUsdG, 6_121_227n);
 });
