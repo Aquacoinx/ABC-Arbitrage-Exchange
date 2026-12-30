@@ -71,6 +71,8 @@ export interface TreasuryReconciliation {
     settlementRecordsMatch: boolean;
     referralRewardsMatchLedger: boolean;
     referralWithdrawalsMatchOperationsLedger: boolean;
+    buybackAllocationMatchesClaimedCreatorFees: boolean;
+    operationsAllocationMatchesClaimedCreatorFees: boolean;
     onchainBalanceCoversAccountedTreasury?: boolean;
   };
   reconciled: boolean;
@@ -212,6 +214,11 @@ export async function readTreasuryReconciliation(
       settlementRecordsMatch: settlementRecordMismatches === 0,
       referralRewardsMatchLedger: referralRewardLedgerMismatches === 0,
       referralWithdrawalsMatchOperationsLedger: referralWithdrawalLedgerMismatches === 0,
+      buybackAllocationMatchesClaimedCreatorFees: buybackAllocationOnClaimedCreatorFeesUsdG ===
+        buybackAvailableUsdG + buybackCommittedUsdG + buybackSpentUsdG,
+      operationsAllocationMatchesClaimedCreatorFees:
+        creatorFeeClaimedUsdG - buybackAllocationOnClaimedCreatorFeesUsdG ===
+        operationsRetainedUsdG + operationsPayoutsReservedUsdG + operationsPayoutsPaidUsdG,
       ...(onchainTreasuryUsdGBalance === undefined ? {} : {
         onchainBalanceCoversAccountedTreasury: onchainTreasuryUsdGBalance >=
           buybackAvailableUsdG + buybackCommittedUsdG + operationsRetainedUsdG + operationsPayoutsReservedUsdG,
