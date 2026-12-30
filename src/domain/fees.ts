@@ -35,6 +35,16 @@ export function calculatePonsFeeBreakdown(trade: EligibleTradeFee): PonsFeeBreak
     projectRevenueUsdG, arbitrageAllocationUsdG, retainedProjectUsdG: projectRevenueUsdG - arbitrageAllocationUsdG };
 }
 
+/** Allocate the incremental amount needed to keep cumulative receipts at the exact configured percentage. */
+export function cumulativeAllocationDelta(previousTotal: bigint, newReceipt: bigint, allocationBps = ARBITRAGE_ALLOCATION_BPS): bigint {
+  if (previousTotal < 0n || newReceipt <= 0n || allocationBps < 0n || allocationBps > BPS_DENOMINATOR) {
+    throw new Error("Invalid cumulative fee allocation");
+  }
+  const previousAllocation = previousTotal * allocationBps / BPS_DENOMINATOR;
+  const nextAllocation = (previousTotal + newReceipt) * allocationBps / BPS_DENOMINATOR;
+  return nextAllocation - previousAllocation;
+}
+
 /** Project-owned revenue is 2.7%; this function never counts Pons's share as project income. */
 export function calculateCreatorFeeUsdG(trade: EligibleTradeFee): bigint {
   return calculatePonsFeeBreakdown(trade).projectRevenueUsdG;
