@@ -144,7 +144,7 @@ for (const log of hookFeeLogs) {
   const creatorTax = parseWord(log.data, 2);
   totalHookFee += hookFee;
   totalCreatorTax += creatorTax;
-  totalCreatorAccrued += creatorTax + hookFee * 7000n / 10000n;
+  totalCreatorAccrued += creatorTax + hookFee - hookFee * 3000n / 10000n;
   totalProtocolAccrued += hookFee * 3000n / 10000n;
 }
 
