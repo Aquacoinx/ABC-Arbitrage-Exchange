@@ -374,9 +374,7 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
         );
         const availableReserve = BigInt(reserves.buyback_available_usdg);
         const accounted = availableReserve + BigInt(reserves.buyback_committed_usdg) + BigInt(reserves.operations_retained_usdg);
-        if (evidence.treasuryBalanceUsdGAtomic < accounted) {
-          return json(409, { error: "RETURN_QUOTE_UNAVAILABLE", reason: "ONCHAIN_TREASURY_BALANCE_BELOW_ACCOUNTED_LEDGER" });
-        }
+        const treasuryEvidenceConsistent = evidence.treasuryBalanceUsdGAtomic >= accounted;
         const band = WAIT_BANDS.find((item) => item.id === input.waitBand)!;
         const terms = calculateDynamicQuoteTerms({
           principalUsdGAtomic: verified.purchaseCostUsdGAtomic,
@@ -393,10 +391,14 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
             (!terms.available && terms.reason !== "INSUFFICIENT_TREASURY_RESERVE")) {
           return json(409, { error: "RETURN_QUOTE_UNAVAILABLE", reason: terms.reason });
         }
+        const previewAvailable = terms.available && treasuryEvidenceConsistent;
+        const previewAvailabilityReason = !treasuryEvidenceConsistent
+          ? "TREASURY_EVIDENCE_REQUIRES_RECONCILIATION"
+          : terms.reason;
         return json(200, {
           status: "PREVIEW_ONLY", previewOnly: true, readOnly: true,
-          available: terms.available,
-          availabilityReason: terms.reason,
+          available: previewAvailable,
+          availabilityReason: previewAvailabilityReason,
           purchaseTxHash: verified.purchaseTxHash,
           purchaseCostUsdGAtomic: verified.purchaseCostUsdGAtomic.toString(),
           abcQuantityAtomic: verified.abcAcquiredAtomic.toString(),
@@ -721,9 +723,7 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
         const band = WAIT_BANDS.find((item) => item.id === input.waitBand)!;
         const availableReserve = BigInt(reserves.buyback_available_usdg);
         const accounted = availableReserve + BigInt(reserves.buyback_committed_usdg) + BigInt(reserves.operations_retained_usdg);
-        if (evidence.treasuryBalanceUsdGAtomic < accounted) {
-          return json(409, { error: "RETURN_QUOTE_UNAVAILABLE", reason: "ONCHAIN_TREASURY_BALANCE_BELOW_ACCOUNTED_LEDGER" });
-        }
+        const treasuryEvidenceConsistent = evidence.treasuryBalanceUsdGAtomic >= accounted;
         const terms = calculateDynamicQuoteTerms({
           principalUsdGAtomic: BigInt(cycle.purchase_cost_usdg_atomic),
           executionCostsUsdGAtomic: evidence.executionCostsUsdGAtomic,
@@ -739,12 +739,16 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
             (!terms.available && terms.reason !== "INSUFFICIENT_TREASURY_RESERVE")) {
           return json(409, { error: "RETURN_QUOTE_UNAVAILABLE", reason: terms.reason });
         }
+        const previewAvailable = terms.available && treasuryEvidenceConsistent;
+        const previewAvailabilityReason = !treasuryEvidenceConsistent
+          ? "TREASURY_EVIDENCE_REQUIRES_RECONCILIATION"
+          : terms.reason;
         return json(200, {
           cycleId: cycle.id,
           status: "PREVIEW_ONLY",
           previewOnly: true,
-          available: terms.available,
-          availabilityReason: terms.reason,
+          available: previewAvailable,
+          availabilityReason: previewAvailabilityReason,
           waitBand: band.label,
           estimatedSettlementWaitMs: terms.estimatedSettlementWaitMs,
           returnBps: terms.returnBps.toString(),
