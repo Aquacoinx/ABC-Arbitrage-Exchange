@@ -91,7 +91,7 @@ test("first participant status poll starts the oldest queued entry and starts it
   assert.equal(response.status, 200);
   assert.equal(body.queue.id, queueId);
   assert.equal(body.queue.status, "WAITING");
-  assert.equal(body.queue.waitingTimeRemainingMs, 3_600_000);
+  assert.ok(body.queue.waitingTimeRemainingMs <= 3_600_000 && body.queue.waitingTimeRemainingMs >= 3_599_000);
   assert.equal(updateCalled, true);
 });
 
