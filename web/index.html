@@ -699,6 +699,15 @@ async function authenticate(key) {
 }
 const ABC_CENTRAL_WALLET = "0x7d2fdbd9d99287c866f97fa161469ce828f52dfa";
 const ABC_ROBINHOOD_CHAIN_ID = 4663;
+function parseEvmChainId(value) {
+  if (typeof value === "number") return Number.isSafeInteger(value) ? value : Number.NaN;
+  if (typeof value === "bigint") return Number(value);
+  if (typeof value !== "string") return Number.NaN;
+  const normalized = value.trim();
+  if (/^0x[0-9a-f]+$/i.test(normalized)) return Number.parseInt(normalized, 16);
+  if (/^\\d+$/.test(normalized)) return Number(normalized);
+  return Number.NaN;
+}
 async function verifyEvmTreasuryWallet() {
   const output = $("evm-treasury-wallet-status");
   const button = $("verify-evm-treasury-wallet");
@@ -720,7 +729,7 @@ async function verifyEvmTreasuryWallet() {
         connected.toLowerCase() !== ABC_CENTRAL_WALLET.toLowerCase()) {
       throw new Error("Connected EVM account does not match the configured central treasury wallet.");
     }
-    const numericChainId = typeof chainId === "string" ? Number.parseInt(chainId, 16) : Number(chainId);
+    const numericChainId = parseEvmChainId(chainId);
     if (numericChainId !== ABC_ROBINHOOD_CHAIN_ID) {
       throw new Error("Wallet is connected to chain " + String(numericChainId) + "; switch to Robinhood Chain (4663) and retry.");
     }
@@ -1523,7 +1532,7 @@ async function executePrivateMarketSwap(side) {
       activeProvider.request({ method: "eth_chainId" })
     ]);
     const wallet = Array.isArray(accounts) ? String(accounts[0] || "") : "";
-    const numericChain = typeof chainId === "string" ? Number.parseInt(chainId, 16) : Number(chainId);
+    const numericChain = parseEvmChainId(chainId);
     if (!wallet || wallet.toLowerCase() !== activeAddress.toLowerCase()) throw new Error("The connected wallet changed. Sign in again.");
     if (numericChain !== ABC_ROBINHOOD_CHAIN_ID) throw new Error("Switch your wallet to Robinhood Chain (4663).");
 
@@ -1631,7 +1640,7 @@ async function returnAbcToProject() {
       activeProvider.request({ method: "eth_chainId" })
     ]);
     const wallet = Array.isArray(accounts) ? String(accounts[0] || "") : "";
-    const numericChain = typeof chainId === "string" ? Number.parseInt(chainId, 16) : Number(chainId);
+    const numericChain = parseEvmChainId(chainId);
     if (wallet.toLowerCase() !== activeAddress.toLowerCase()) throw new Error("The connected wallet changed. Sign in again.");
     if (numericChain !== ABC_ROBINHOOD_CHAIN_ID) throw new Error("Switch your wallet to Robinhood Chain (4663).");
 
