@@ -1,4 +1,5 @@
 import { randomUUID, timingSafeEqual } from "node:crypto";
+import { cumulativeAllocationDelta } from "../domain/fees.js";
 import { ABC_PONS_V4_MARKET as market } from "./abc-pons-v4-market.js";
 import type { SqlPool } from "./quote-issuer.js";
 import type { RpcTransport } from "./pons-v4-readonly-provider.js";
