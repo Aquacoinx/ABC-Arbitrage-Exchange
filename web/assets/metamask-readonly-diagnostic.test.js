@@ -75,3 +75,19 @@ test("does not prompt for account access when MetaMask is absent", async () => {
   assert.equal(result.providerFound, false);
   assert.equal(result.broadcastAttempted, false);
 });
+
+test("does not inspect an unrelated account when the configured Treasury is absent", async () => {
+  const { provider, calls } = mockProvider({
+    async request(args) {
+      calls.push(args.method);
+      if (args.method === "eth_chainId") return "0x1237";
+      if (args.method === "eth_accounts") return ["0x0000000000000000000000000000000000000001"];
+      if (args.method === "net_version") return "4663";
+      throw new Error("unexpected call");
+    },
+  });
+  const result = await runMetaMaskReadOnlyDiagnostic({ provider, expectedAccount: ACCOUNT });
+  assert.equal(result.expectedAccountMatches, false);
+  assert.equal(result.accountCodeStatus, "NOT_CHECKED");
+  assert.equal(calls.includes("eth_getCode"), false);
+});
