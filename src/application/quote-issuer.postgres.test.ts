@@ -364,7 +364,7 @@ test("expiry worker releases expired USDG reservations once and reopens the queu
   });
 });
 
-test("read-only treasury audit reconciles verified fee receipts, ledger and balances", async () => {
+test("read-only treasury audit reconciles verified fee receipts and accounting ledger without wallet-balance checks", async () => {
   await pool.query(`TRUNCATE abc_private.settlements, abc_private.settlement_intents,
     abc_private.referral_withdrawals, abc_private.referral_ledger, abc_private.referral_rewards,
     abc_private.treasury_ledger, abc_private.creator_fee_claim_receipts,
@@ -469,10 +469,12 @@ test("read-only treasury audit reconciles verified fee receipts, ledger and bala
   assert.equal(authorized.status, 200);
   const maintenanceBody = await authorized.json() as {
     status: string;
-    reconciliation: { checks: { onchainBalanceCoversAccountedTreasury: boolean } };
+    reconciliation: { checks: { availableMatchesLedger: boolean; onchainBalanceCoversAccountedTreasury?: boolean } };
   };
   assert.equal(maintenanceBody.status, "RECONCILED");
-  assert.equal(maintenanceBody.reconciliation.checks.onchainBalanceCoversAccountedTreasury, true);
+  assert.equal(maintenanceBody.reconciliation.checks.availableMatchesLedger, true);
+  assert.equal("onchainBalanceCoversAccountedTreasury" in maintenanceBody.reconciliation.checks, false,
+    "maintenance does not read or gate on the execution Treasury wallet balance");
 
   await pool.query(
     "UPDATE abc_private.treasury_state SET buyback_available_usdg = buyback_available_usdg + 1 WHERE singleton = true",
