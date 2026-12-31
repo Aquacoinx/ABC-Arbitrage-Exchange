@@ -114,14 +114,18 @@ export function createVaultPayoutReceiptVerifier(
 
       if (returnReceipt.transactionHash?.toLowerCase() !== input.participantReturn.transactionHash.toLowerCase() ||
           returnReceipt.status !== "0x1" || !returnReceipt.transactionIndex ||
-          BigInt(returnReceipt.blockNumber) !== input.participantReturn.blockNumber ||
-          returnBlock.number !== "0x" + input.participantReturn.blockNumber.toString(16) ||
-          returnBlock.hash?.toLowerCase() !== returnReceipt.blockHash.toLowerCase() ||
-          returnReceipt.from?.toLowerCase() !== input.participantReturn.participantWallet.toLowerCase() ||
+          BigInt(returnReceipt.blockNumber) !== input.participantReturn.blockNumber) {
+        throw new Error("Participant ABC return receipt does not match the queued cycle");
+      }
+      if (returnBlock.number !== "0x" + input.participantReturn.blockNumber.toString(16) ||
+          returnBlock.hash?.toLowerCase() !== returnReceipt.blockHash.toLowerCase()) {
+        throw new Error("Participant ABC return block is not canonical");
+      }
+      if (returnReceipt.from?.toLowerCase() !== input.participantReturn.participantWallet.toLowerCase() ||
           returnTx.hash?.toLowerCase() !== input.participantReturn.transactionHash.toLowerCase() ||
           returnTx.from?.toLowerCase() !== input.participantReturn.participantWallet.toLowerCase() ||
           returnTx.to?.toLowerCase() !== market.tokenAddress.toLowerCase()) {
-        throw new Error("Participant ABC return transaction does not match the queued cycle");
+        throw new Error("Participant ABC return transaction sender or token does not match the queued cycle");
       }
       const returnData = "0xa9059cbb" +
         market.centralWallet.slice(2).toLowerCase().padStart(64, "0") +
