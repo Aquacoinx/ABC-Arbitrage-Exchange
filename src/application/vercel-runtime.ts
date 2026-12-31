@@ -69,6 +69,31 @@ async function runAutomatedParticipantPayouts(pool: Pool, rpc: ReturnType<typeof
       !/^0x[0-9a-f]{40}$/i.test(policySignerAddress) || !executorKeyId || !policyKeyId) {
     throw new Error("Automated payout KMS, executor and vault configuration is incomplete");
   }
+  const vaultCode = await rpc("eth_getCode", [vaultAddress, "latest"]);
+  if (typeof vaultCode !== "string" || !/^0x[0-9a-f]+$/i.test(vaultCode) || vaultCode === "0x") {
+    throw new Error("Configured recipient treasury vault has no deployed contract code");
+  }
+  const readVaultWord = async (signature: string): Promise<bigint> => {
+    const data = toFunctionSelector(signature);
+    const result = await rpc("eth_call", [{ to: vaultAddress, data }, "latest"]);
+    if (typeof result !== "string" || !/^0x[0-9a-f]{64}$/i.test(result)) {
+      throw new Error("Vault configuration getter returned invalid data: " + signature);
+    }
+    return BigInt(result);
+  };
+  const [ownerWord, executorWord, policySignerWord, tokenWord, maxPayout, pausedWord] = await Promise.all([
+    readVaultWord("owner()"), readVaultWord("payoutExecutor()"),
+    readVaultWord("payoutSigner()"), readVaultWord("usdg()"),
+    readVaultWord("maxPayoutAmount()"), readVaultWord("paused()"),
+  ]);
+  const wordAddress = (word: bigint) => "0x" + word.toString(16).padStart(64, "0").slice(-40);
+  if (wordAddress(ownerWord).toLowerCase() !== ABC_PONS_V4_MARKET.executionTreasuryWallet.toLowerCase() ||
+      wordAddress(executorWord).toLowerCase() !== executorAddress.toLowerCase() ||
+      wordAddress(policySignerWord).toLowerCase() !== policySignerAddress.toLowerCase() ||
+      wordAddress(tokenWord).toLowerCase() !== ABC_PONS_V4_MARKET.quoteAssetAddress.toLowerCase() ||
+      maxPayout < 105_000_000n || pausedWord !== 0n) {
+    throw new Error("Deployed recipient treasury vault configuration does not match the approved ABC policy");
+  }
   const kms = new KMSClient({ region });
   await Promise.all([
     verifyAwsKmsSecp256k1Key({ client: kms, keyId: executorKeyId, expectedAddress: executorAddress as `0x${string}` }),
