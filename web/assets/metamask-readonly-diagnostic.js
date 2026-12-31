@@ -62,11 +62,14 @@ export async function runMetaMaskReadOnlyDiagnostic(input = {}) {
   let accountCode = null;
   let accountCodeStatus = "NOT_CHECKED";
   let delegationTarget = null;
-  if (chainId === CHAIN_ID && selectedAccount) {
+  const accountToInspect = ADDRESS.test(expectedAccount)
+    ? (expectedAccountMatches ? expectedAccount : null)
+    : selectedAccount;
+  if (chainId === CHAIN_ID && accountToInspect) {
     try {
       const code = await provider.request({
         method: "eth_getCode",
-        params: [selectedAccount, "latest"],
+        params: [accountToInspect, "latest"],
       });
       if (typeof code !== "string" || !/^0x(?:[0-9a-f]{2})*$/i.test(code)) {
         accountCodeStatus = "INVALID_RESPONSE";
