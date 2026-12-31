@@ -122,20 +122,25 @@ test("replayed execution key returns existing result without signing again", asy
 });
 
 
-test("broadcast transport failure keeps reservation open for chain reconciliation", async () => {
-  let failed = 0, broadcasts = 0;
+test("broadcast transport failure preserves the deterministic hash for reconciliation", async () => {
+  let failed = 0, submitted = "";
+  const raw = "0x" + "12".repeat(100);
+  const expectedHash = keccak256(raw as `0x${string}`);
   const executor = createControlledExecutor({
     getPolicy: async () => policy({ executionEnabled: true, signingEnabled: true, broadcastingEnabled: true, quoteIssuanceEnabled: true }),
-    signer: { signTransaction: async () => "0x" + "12".repeat(100) },
-    broadcaster: { broadcastRawTransaction: async () => { broadcasts++; throw new Error("RPC connection lost after submission"); } },
-    journal: { ...journal(), markFailed: async () => { failed++; } },
+    signer: { signTransaction: async () => raw },
+    broadcaster: { broadcastRawTransaction: async () => { throw new Error("RPC timeout after request"); } },
+    journal: {
+      ...journal(),
+      markSubmitted: async (_key, hash) => { submitted = hash; },
+      markFailed: async () => { failed++; },
+    },
     now: () => 1_000_000,
   });
-  await assert.rejects(executor.execute({ ...request, idempotencyKey: "abc-broadcast-ambiguous-01" }), /RPC connection lost/);
-  assert.equal(broadcasts, 1);
+  await assert.rejects(executor.execute({ ...request, idempotencyKey: "abc-broadcast-timeout-01" }), /RPC timeout/);
+  assert.equal(submitted, expectedHash);
   assert.equal(failed, 0);
 });
-
 test("journal failure before broadcast prevents an ambiguous transaction submission", async () => {
   let failed = 0, broadcasts = 0;
   const executor = createControlledExecutor({
