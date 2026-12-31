@@ -1,4 +1,5 @@
 import {
+  keccak256,
   serializeTransaction,
   type Address,
   type Hex,
@@ -42,7 +43,7 @@ export function createTransactionSigner(input: { digestSigner: DigestSigner }) {
         gas: transaction.gasLimit, to: transaction.to as Address,
         value: transaction.valueWei, data: transaction.data as Hex,
       } satisfies TransactionSerializableEIP1559;
-      const digest = (await import("viem")).keccak256(serializeTransaction(unsigned));
+      const digest = keccak256(serializeTransaction(unsigned));
       const signature = await input.digestSigner.signDigest(digest);
       return serializeTransaction(unsigned, signatureParts(signature));
     },
