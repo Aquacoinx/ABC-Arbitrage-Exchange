@@ -1,4 +1,4 @@
-import { decodeFunctionData, keccak256, toHex } from "viem";
+import { decodeFunctionData, keccak256, toHex, type Hex } from "viem";
 import { ABC_RECIPIENT_TREASURY_VAULT_ABI } from "./treasury-vault-call.js";
 import type { SqlPool } from "./quote-issuer.js";
 import type { ExecutionJournal } from "./execution-controller.js";
@@ -43,7 +43,7 @@ export function createPostgresExecutionJournal(pool: SqlPool): ExecutionJournal 
                 (currentCycle.status === "PAYOUT_QUEUED" || currentCycle.status === "CANCEL_PENDING")) {
               const decoded = decodeFunctionData({
                 abi: ABC_RECIPIENT_TREASURY_VAULT_ABI,
-                data: request.data as any,
+                data: request.data as Hex,
               });
               if (decoded.functionName === "executePayout") {
                 const [recipient, amount, payoutId, nonce, expiry, signature] = decoded.args;
