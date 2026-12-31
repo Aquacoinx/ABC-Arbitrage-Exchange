@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createEvmWalletExecutionAdapter } from "./metamask-wallet-execution.js";
+import { createEvmWalletExecutionAdapter, getInjectedMetaMaskProvider } from "./metamask-wallet-execution.js";
 import { createExecutionReceiptVerifier } from "./execution-receipt-verifier.js";
 import type { ExecutionPolicy, ExecutionJournal, ExecutionRequest } from "./execution-controller.js";
 import type { RpcTransport } from "./pons-v4-readonly-provider.js";
@@ -171,4 +171,14 @@ test("MetaMask EIP-1193 provider can authorize treasury execution", async () => 
  const result = await adapter.submit({ ...request, idempotencyKey: "abc-generic-evm-wallet-0001" });
  assert.equal(result.status, "SUBMITTED");
  assert.deepEqual(calls, ["eth_chainId", "eth_accounts", "eth_sendTransaction"]);
+});
+
+
+test("injected browser provider must identify itself as MetaMask", () => {
+ const provider = { isMetaMask: true, async request() { return null; } };
+ assert.equal(getInjectedMetaMaskProvider(provider), provider);
+ assert.throws(
+  () => getInjectedMetaMaskProvider({ async request() { return null; } }),
+  /MetaMask Mobile or MetaMask extension provider is not available/
+ );
 });
