@@ -129,7 +129,7 @@ function transferLogs(receipt: TxReceipt, token: string): RpcLog[] {
     log.topics.length >= 3
   );
 }
-function gasCostWei(receipt: TxReceipt, transaction: unknown): bigint {
+export function gasCostWei(receipt: TxReceipt, transaction: unknown): bigint {
   const tx = transaction && typeof transaction === "object" ? transaction as { gasPrice?: string } : {};
   const effective = receipt.effectiveGasPrice ?? tx.gasPrice;
   if (!effective) throw new Error("Transaction gas price is unavailable");
@@ -137,7 +137,7 @@ function gasCostWei(receipt: TxReceipt, transaction: unknown): bigint {
   if (cost <= 0n) throw new Error("Transaction gas cost is invalid");
   return cost;
 }
-async function readGasCostUsdGAtomic(
+export async function readGasCostUsdGAtomic(
   rpc: RpcTransport,
   gasCost: bigint,
   blockNumber: bigint,
