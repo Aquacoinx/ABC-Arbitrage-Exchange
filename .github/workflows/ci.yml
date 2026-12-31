@@ -72,6 +72,11 @@ jobs:
           test "$CURRENT_BLOCK" -ge "$FORK_BLOCK"
           echo "ABC_FORK_RPC_URL=http://127.0.0.1:8545" >> "$GITHUB_ENV"
           echo "Robinhood Chain fork pinned to base block $FORK_BLOCK (local read-only simulation blocks follow)"
+      - name: Exercise deployed Robinhood Chain DelegationManager on a local mainnet fork
+        run: forge test --root . --match-path 'contracts/test/ABCRecipientAuthorizationEnforcer.t.sol' -vv
+        env:
+          ABC_TEST_LIVE_DELEGATION_MANAGER: "true"
+          ABC_ROBINHOOD_RPC_URL: http://127.0.0.1:8545
       - name: Verify MetaMask Delegation Framework v1.3.0 Robinhood Chain deployments
         run: bash scripts/abc-verify-metamask-deployments.sh
         env:
