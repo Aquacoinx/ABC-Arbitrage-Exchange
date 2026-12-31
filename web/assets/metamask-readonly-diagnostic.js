@@ -1,6 +1,5 @@
 const ADDRESS = /^0x[0-9a-f]{40}$/i;
 const CHAIN_ID = 4663;
-const CHAIN_ID_HEX = "0x1237";
 const DELEGATION_PREFIX = "0xef0100";
 
 export function getMetaMaskInjectedProvider(root = globalThis) {
@@ -9,6 +8,22 @@ export function getMetaMaskInjectedProvider(root = globalThis) {
     return injected.providers.find((provider) => provider?.isMetaMask === true) ?? null;
   }
   return injected?.isMetaMask === true ? injected : null;
+}
+
+/**
+ * Explicitly asks MetaMask to share accounts with this diagnostic origin.
+ * This is a wallet-permission prompt only: no signing or transaction methods.
+ */
+export async function connectMetaMaskReadOnly(input = {}) {
+  const provider = input.provider ?? getMetaMaskInjectedProvider(input.root);
+  if (!provider || typeof provider.request !== "function") {
+    return { connected: false, accounts: [], error: "MetaMask injected provider was not found." };
+  }
+  const accounts = await provider.request({ method: "eth_requestAccounts" });
+  if (!Array.isArray(accounts) || accounts.some((account) => typeof account !== "string" || !ADDRESS.test(account))) {
+    throw new Error("MetaMask returned an invalid eth_requestAccounts response");
+  }
+  return { connected: accounts.length > 0, accounts, provider };
 }
 
 function normalizeChainId(value) {
