@@ -18,7 +18,7 @@ export function createBrowserEvmWalletExecutionAdapter(input: {
     ...(input.request ? { request: input.request } : {}),
   });
   return createEvmWalletExecutionAdapter({
-    provider: input.provider ?? getInjectedEvmWalletProvider(input.provider),
+    provider: input.provider ?? getInjectedMetaMaskProvider(input.provider),
     getPolicy: input.getPolicy,
     journal,
     treasuryAddress: input.treasuryAddress,
