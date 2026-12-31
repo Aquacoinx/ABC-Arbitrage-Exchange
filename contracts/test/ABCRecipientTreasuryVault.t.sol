@@ -8,6 +8,8 @@ interface VmVault {
     function sign(uint256 privateKey, bytes32 digest) external returns (uint8 v, bytes32 r, bytes32 s);
     function warp(uint256 timestamp) external;
     function chainId(uint256 newChainId) external;
+    function prank(address sender) external;
+    function deal(address account, uint256 newBalance) external;
 }
 
 contract VaultMockUSDG {
@@ -147,21 +149,10 @@ contract ABCRecipientTreasuryVaultTest {
         bytes memory tokenTransfer = abi.encodeCall(token.transfer, (RECIPIENT, 100));
         (bool arbitraryCall,) = address(vault).call(tokenTransfer);
         require(!arbitraryCall, "vault exposed token-call fallback");
+        vm.deal(address(this), 1);
         (bool nativeCall,) = address(vault).call{ value: 1 }("");
         require(!nativeCall, "vault accepted native currency");
         require(token.balanceOf(address(vault)) == 1_000_000_000, "vault balance changed");
-    }
-
-    function _ownerPause() private {
-        // The owner is a fixed test address; prank through a low-level helper is unnecessary:
-        // use the cheat-code caller overload implemented by Foundry's prank.
-        vmOwnerPause();
-    }
-
-    function vmOwnerPause() private {
-        (bool ok,) = address(vault).call(abi.encodeCall(vault.pause, ()));
-        // setUp's owner is not this test contract; the unauthorized call must fail.
-        require(!ok, "unexpected owner identity");
     }
 
     function _execute(address recipient, uint256 amount, bytes32 payoutId, uint256 nonce, uint256 expiry) private {
