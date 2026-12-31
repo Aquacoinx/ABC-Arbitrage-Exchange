@@ -42,7 +42,7 @@ export function createPostgresExecutionJournal(pool: SqlPool): ExecutionJournal 
            VALUES ($1, $2, $3::jsonb, 'RESERVED')
            ON CONFLICT (idempotency_key) DO NOTHING
            RETURNING idempotency_key`,
-          [key, requestHash, JSON.stringify({ chainId: request.chainId, to: request.to, data: request.data, valueWei: request.valueWei.toString(), gasLimit: request.gasLimit.toString(), maxFeePerGasWei: request.maxFeePerGasWei.toString(), nonce: request.nonce.toString(), amountUsdGAtomic: request.amountUsdGAtomic.toString(), expiresAtMs: request.expiresAtMs, idempotencyKey: request.idempotencyKey })],
+          [key, requestHash, JSON.stringify({ chainId: request.chainId, to: request.to, data: request.data, valueWei: request.valueWei.toString(), gasLimit: request.gasLimit.toString(), maxFeePerGasWei: request.maxFeePerGasWei.toString(), maxPriorityFeePerGasWei: request.maxPriorityFeePerGasWei.toString(), nonce: request.nonce.toString(), amountUsdGAtomic: request.amountUsdGAtomic.toString(), expiresAtMs: request.expiresAtMs, idempotencyKey: request.idempotencyKey })],
         );
         if (inserted.rows.length === 1) {
           await client.query("COMMIT");
