@@ -8,6 +8,7 @@ interface Vm {
     function sign(uint256 privateKey, bytes32 digest) external returns (uint8 v, bytes32 r, bytes32 s);
     function warp(uint256 timestamp) external;
     function chainId(uint256 newChainId) external;
+    function prank(address sender) external;
 }
 
 contract ABCRecipientAuthorizationEnforcerTest {
@@ -60,8 +61,9 @@ contract ABCRecipientAuthorizationEnforcerTest {
         (bool wrongRecipient,) = address(this).call(abi.encodeCall(this.callHook,
             (abi.encode(4, 2_000_000_100, payoutId, signature), address(0xBAD), 1_000_000)));
         require(!wrongRecipient, "wrong recipient accepted");
+        bytes memory amountBoundSignature = _sign(5, 2_000_000_100, payoutId, RECIPIENT, 1_000_000);
         (bool wrongAmount,) = address(this).call(abi.encodeCall(this.callHook,
-            (abi.encode(5, 2_000_000_100, payoutId, signature), RECIPIENT, 2_000_000)));
+            (abi.encode(5, 2_000_000_100, payoutId, amountBoundSignature), RECIPIENT, 2_000_000)));
         require(!wrongAmount, "wrong amount accepted");
     }
 
@@ -104,6 +106,7 @@ contract ABCRecipientAuthorizationEnforcerTest {
     }
 
     function _invoke(bytes memory args, bytes memory execution) private {
+        vm.prank(MANAGER);
         enforcer.beforeHook(
             abi.encode(MANAGER, TREASURY, USDG, policySigner, uint256(2_000_000)),
             args,
