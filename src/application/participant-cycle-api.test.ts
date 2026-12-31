@@ -295,7 +295,7 @@ test("cancellation releases only the quoted premium and keeps principal plus cos
   assert.equal(cycleUpdated, true);
 });
 
-test("cancellation is blocked while an OKX payout reservation is active", async () => {
+test("cancellation is blocked while an payout reservation is active", async () => {
   let treasuryUpdated = false;
   const pool = poolWith((sql) => {
     if (sql.includes("FROM abc_private.participant_cycles c")) return { rows: [queuedCycleRow()] };
