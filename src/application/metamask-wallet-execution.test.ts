@@ -9,13 +9,13 @@ const treasury = "0x7d2fdbd9d99287c866f97fa161469ce828f52dfa";
 const target = "0x1111111111111111111111111111111111111111";
 const request: ExecutionRequest = {
  chainId:4663,to:target,data:"0x12345678aabb",valueWei:0n,gasLimit:250000n,
- maxFeePerGasWei:1000000000n,nonce:7n,amountUsdGAtomic:1000000n,
+ maxFeePerGasWei:1000000000n, maxPriorityFeePerGasWei: 100000000n,nonce:7n,amountUsdGAtomic:1000000n,
  expiresAtMs:2000000,idempotencyKey:"abc-evm-execution-key-0001"
 };
 const policy:ExecutionPolicy = {
  environment:"production",chainId:4663,executionEnabled:true,signingEnabled:true,
  broadcastingEnabled:true,quoteIssuanceEnabled:true,emergencyPaused:false,
- maxGasLimit:300000n,maxFeePerGasWei:2000000000n,maxUsdGPerTransactionAtomic:2000000n,
+ maxGasLimit:300000n,maxFeePerGasWei:2000000000n, maxPriorityFeePerGasWei: 500000000n,maxUsdGPerTransactionAtomic:2000000n,
  allowedTargets:[target],allowedFunctionSelectors:["0x12345678"]
 };
 function journal(): ExecutionJournal {
