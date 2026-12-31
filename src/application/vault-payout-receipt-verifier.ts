@@ -1,4 +1,4 @@
-import { decodeFunctionData, keccak256, toHex, type Address, type Hex } from "viem";
+import { decodeFunctionData, keccak256, toHex, type Hex } from "viem";
 import type { RpcTransport } from "./pons-v4-readonly-provider.js";
 import type { ExecutionRequest } from "./execution-controller.js";
 import { ABC_RECIPIENT_TREASURY_VAULT_ABI } from "./treasury-vault-call.js";
