@@ -13,10 +13,6 @@
     {
       "path": "/api/cron/referral-accrual",
       "schedule": "5 0 * * *"
-    },
-    {
-      "path": "/api/cron/treasury-maintenance",
-      "schedule": "10 0 * * *"
     }
   ]
 }
