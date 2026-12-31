@@ -43,15 +43,22 @@ contract ABCEIP7702AuthorizationEncodingTest {
         pure
         returns (bytes32)
     {
-        require(chainId == RH_CHAIN_ID, "test only supports RH Chain");
         // EIP-7702 signing preimage: 0x05 || rlp([chain_id, address, nonce]).
         // For chainId 4663 (0x1237), a 20-byte address and nonce zero:
         // 0x05 || 0xd9 || 0x82 0x12 0x37 || 0x94 || address || 0x80.
         bytes memory encoded;
+        bytes memory chainPrefix;
+        if (chainId == RH_CHAIN_ID) {
+            chainPrefix = hex"05d982123794";
+        } else if (chainId == 1) {
+            chainPrefix = hex"05d794";
+        } else {
+            revert("test chain encoding out of scope");
+        }
         if (nonce == 0) {
-            encoded = abi.encodePacked(hex"05d982123794", implementation, hex"80");
+            encoded = abi.encodePacked(chainPrefix, implementation, hex"80");
         } else if (nonce < 0x80) {
-            encoded = abi.encodePacked(hex"05d982123794", implementation, bytes1(uint8(nonce)));
+            encoded = abi.encodePacked(chainPrefix, implementation, bytes1(uint8(nonce)));
         } else {
             revert("test nonce encoding out of scope");
         }
