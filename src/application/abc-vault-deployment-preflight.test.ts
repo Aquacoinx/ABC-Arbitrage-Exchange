@@ -64,7 +64,7 @@ test("rejects incorrect owner, chain, token and signer address", async () => {
   await assert.rejects(runAbcVaultDeploymentPreflight(client, { ...config(policy.address, executor.address),
     usdgTokenAddress: "0x0000000000000000000000000000000000000001" as Address }), /USDG token/);
   await assert.rejects(runAbcVaultDeploymentPreflight(client, { ...config(policy.address, executor.address),
-    policyAddress: "0x0000000000000000000000000000000000000001" as Address }), /distinct addresses/);
+    policyAddress: executor.address }), /distinct addresses/);
 });
 
 test("rejects disabled or wrongly configured KMS keys", async () => {
