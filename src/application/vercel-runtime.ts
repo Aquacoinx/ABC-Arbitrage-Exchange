@@ -68,8 +68,11 @@ async function runAutomatedParticipantPayouts(pool: Pool, rpc: ReturnType<typeof
   const policyKeyId = process.env.ABC_PAYOUT_POLICY_KMS_KEY_ID || "";
   if (!region || !/^0x[0-9a-f]{40}$/i.test(executorAddress) ||
       !/^0x[0-9a-f]{40}$/i.test(vaultAddress) ||
-      !/^0x[0-9a-f]{40}$/i.test(policySignerAddress) || !executorKeyId || !policyKeyId) {
-    throw new Error("Automated payout KMS, executor and vault configuration is incomplete");
+      !/^0x[0-9a-f]{40}$/i.test(policySignerAddress) || !executorKeyId || !policyKeyId ||
+      executorKeyId === policyKeyId || executorAddress.toLowerCase() === policySignerAddress.toLowerCase() ||
+      executorAddress.toLowerCase() === ABC_PONS_V4_MARKET.executionTreasuryWallet.toLowerCase() ||
+      policySignerAddress.toLowerCase() === ABC_PONS_V4_MARKET.executionTreasuryWallet.toLowerCase()) {
+    throw new Error("Automated payout requires distinct executor, policy signer and MetaMask owner identities and KMS keys");
   }
   const vaultCode = await rpc("eth_getCode", [vaultAddress, "latest"]);
   if (typeof vaultCode !== "string" || !/^0x[0-9a-f]+$/i.test(vaultCode) || vaultCode === "0x") {
