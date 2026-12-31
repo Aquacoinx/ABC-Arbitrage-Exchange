@@ -1,5 +1,5 @@
 import { KMSClient } from "@aws-sdk/client-kms";
-import { runAbcVaultDeploymentPreflight } from "../src/application/abc-vault-deployment-preflight.js";
+import { ABC_VAULT_PREFLIGHT, runAbcVaultDeploymentPreflight } from "../src/application/abc-vault-deployment-preflight.js";
 import type { Address } from "viem";
 
 const required = (name: string): string => {
@@ -10,7 +10,7 @@ const required = (name: string): string => {
 
 async function main() {
   const region = process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION || "";
-  const client = new KMSClient({ region: required("AWS_REGION") || region });
+  if (!region) throw new Error("AWS_REGION or AWS_DEFAULT_REGION is required");\n  const client = new KMSClient({ region });
   try {
     const result = await runAbcVaultDeploymentPreflight(client, {
       region,
