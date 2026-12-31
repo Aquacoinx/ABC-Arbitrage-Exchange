@@ -630,6 +630,21 @@ export async function finalizeParticipantCyclePayout(
     if (current.status !== "PAYOUT_QUEUED" && current.status !== "CANCEL_PENDING") {
       throw new Error("PARTICIPANT_CYCLE_NOT_READY_FOR_PAYOUT");
     }
+    const configuredVault = process.env.ABC_PAYOUT_VAULT_ADDRESS ?? "";
+    if (/^0x[0-9a-f]{40}$/i.test(configuredVault)) {
+      const competingVaultPayout = await client.query(
+        `SELECT id FROM abc_private.execution_journal
+          WHERE idempotency_key LIKE $1
+            AND status IN ('RESERVED','SUBMITTED')
+            AND lower(request_payload->>'to') = lower($2)
+            AND (transaction_hash IS NULL OR lower(transaction_hash) <> lower($3))
+          FOR UPDATE`,
+        [`abc-payout:${cycle.id}:%`, configuredVault, payout.payoutTxHash],
+      );
+      if (competingVaultPayout.rows.length > 0) {
+        throw new Error("PARTICIPANT_CYCLE_HAS_ACTIVE_VAULT_PAYOUT");
+      }
+    }
     if (current.return_tx_hash.toLowerCase() !== cycle.return_tx_hash.toLowerCase() ||
         BigInt(current.return_block_number) !== BigInt(cycle.return_block_number) ||
         BigInt(current.total_payout_usdg_atomic) !== payout.payoutAmountUsdGAtomic ||
