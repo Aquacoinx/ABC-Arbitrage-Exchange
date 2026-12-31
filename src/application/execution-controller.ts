@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { keccak256, type Hex } from "viem";
 
 export interface ExecutionPolicy {
   environment: "production" | "test";
@@ -163,13 +164,18 @@ export function createControlledExecutor(dependencies: {
         await dependencies.journal.markFailed(request.idempotencyKey, reason);
         throw error;
       }
+      // Persist the locally-derived Ethereum transaction hash before the RPC
+      // broadcast. If the RPC times out after accepting the raw transaction,
+      // reconciliation can still query this exact hash without risking a retry.
+      const expectedTransactionHash = keccak256(raw as Hex);
+      await dependencies.journal.markSubmitted(request.idempotencyKey, expectedTransactionHash);
       const transactionHash = await dependencies.broadcaster.broadcastRawTransaction(raw);
-      if (!/^0x[0-9a-f]{64}$/i.test(transactionHash)) {
-        // A malformed broadcaster response does not prove the transaction
-        // was not broadcast. Preserve the reservation for reconciliation.
-        throw new Error("Broadcaster returned an invalid transaction hash");
+      if (!/^0x[0-9a-f]{64}$/i.test(transactionHash) ||
+          transactionHash.toLowerCase() !== expectedTransactionHash.toLowerCase()) {
+        // The journal already contains the deterministic hash; leave it submitted
+        // so the receipt worker can resolve an ambiguous provider response.
+        throw new Error("Broadcaster response does not match the signed transaction hash");
       }
-      await dependencies.journal.markSubmitted(request.idempotencyKey, transactionHash);
       return { status: "SUBMITTED", transactionHash };
     },
   };
