@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { keccak256, toHex } from "viem";
+import { encodeVaultPayoutCall } from "./treasury-vault-call.js";
 import { createPostgresExecutionJournal } from "./postgres-execution-journal.js";
 import type { SqlPool, SqlClient, SqlResult } from "./quote-issuer.js";
 import type { ExecutionRequest } from "./execution-controller.js";
@@ -13,6 +15,7 @@ function fakePool(existing?: { request_hash: string; status: string }) {
         async query<Row>(sql: string, values: readonly unknown[] = []): Promise<SqlResult<Row>> {
           if (sql === "BEGIN" || sql === "COMMIT" || sql === "ROLLBACK" ||
               sql.includes("pg_advisory_xact_lock")) return { rows: [], rowCount: 0 };
+          if (sql.includes("FROM abc_private.participant_cycles")) return { rows: [{ wallet_address:"0x1111111111111111111111111111111111111111",status:"PAYOUT_QUEUED",total_payout_usdg_atomic:"1000000",reserved_usdg_atomic:"1100000",return_tx_hash:"0x"+"e".repeat(64),return_block_number:"15",abc_returned_atomic:"2000000000000000000" } as Row], rowCount:1 };
           if (sql.includes("idempotency_key LIKE $2")) {
             const quoteKey = String(values[0]);
             const currentKey = String(values[2]);
@@ -96,8 +99,21 @@ test("Postgres journal allows only one active payout attempt per quote and permi
   const quoteId = "00000000-0000-4000-8000-000000000301";
   const firstKey = "abc-payout:" + quoteId + ":00000000-0000-4000-8000-000000000302";
   const secondKey = "abc-payout:" + quoteId + ":00000000-0000-4000-8000-000000000303";
-  const firstRequest = { ...request, idempotencyKey: firstKey };
-  const secondRequest = { ...request, idempotencyKey: secondKey };
+  const vault = "0x3333333333333333333333333333333333333333";
+  process.env.ABC_PAYOUT_VAULT_ADDRESS = vault;
+  const payoutId = keccak256(toHex("ABC:participant-cycle-payout:" + quoteId));
+  const payoutRequest = (idempotencyKey: string): ExecutionRequest => ({
+    ...request, to:vault,
+    data:encodeVaultPayoutCall({
+      recipient:"0x1111111111111111111111111111111111111111",
+      amountUsdGAtomic:1_000_000n,payoutId,nonce:BigInt(payoutId),
+      expiry:BigInt(Math.floor(Date.now()/1000)+300),
+      policySignature:("0x"+"1".repeat(130)) as never,
+    }),
+    expiresAtMs:Date.now()+240_000,idempotencyKey,
+  });
+  const firstRequest = payoutRequest(firstKey);
+  const secondRequest = payoutRequest(secondKey);
   assert.equal(await journal.reserve(firstKey, hash, firstRequest), "RESERVED");
   assert.equal(await journal.reserve(secondKey, hash, secondRequest), "CONFLICT");
   await journal.markFailed(firstKey, "Explicit OKX user rejection (4001)");
@@ -110,7 +126,20 @@ test("Postgres journal blocks a second payout attempt after the first has been s
   const quoteId = "00000000-0000-4000-8000-000000000401";
   const firstKey = "abc-payout:" + quoteId + ":00000000-0000-4000-8000-000000000402";
   const secondKey = "abc-payout:" + quoteId + ":00000000-0000-4000-8000-000000000403";
-  assert.equal(await journal.reserve(firstKey, hash, { ...request, idempotencyKey: firstKey }), "RESERVED");
+  const vault = "0x3333333333333333333333333333333333333333";
+  process.env.ABC_PAYOUT_VAULT_ADDRESS = vault;
+  const payoutId = keccak256(toHex("ABC:participant-cycle-payout:" + quoteId));
+  const payoutRequest = (idempotencyKey: string): ExecutionRequest => ({
+    ...request, to:vault,
+    data:encodeVaultPayoutCall({
+      recipient:"0x1111111111111111111111111111111111111111",
+      amountUsdGAtomic:1_000_000n,payoutId,nonce:BigInt(payoutId),
+      expiry:BigInt(Math.floor(Date.now()/1000)+300),
+      policySignature:("0x"+"1".repeat(130)) as never,
+    }),
+    expiresAtMs:Date.now()+240_000,idempotencyKey,
+  });
+  assert.equal(await journal.reserve(firstKey, hash, payoutRequest(firstKey)), "RESERVED");
   await journal.markSubmitted(firstKey, tx);
-  assert.equal(await journal.reserve(secondKey, hash, { ...request, idempotencyKey: secondKey }), "CONFLICT");
+  assert.equal(await journal.reserve(secondKey, hash, payoutRequest(secondKey)), "CONFLICT");
 });
