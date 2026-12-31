@@ -39,6 +39,9 @@ export async function processDueParticipantCyclePayouts(input:{
    `SELECT id,lower(wallet_address) AS wallet_address,total_payout_usdg_atomic::text,status
       FROM abc_private.participant_cycles
      WHERE status IN ('PAYOUT_QUEUED','CANCEL_PENDING')
+       AND reserved_usdg_atomic IS NOT NULL
+       AND reserved_usdg_atomic >= total_payout_usdg_atomic
+       AND total_payout_usdg_atomic > 0
        AND (status='CANCEL_PENDING' OR estimated_payout_at<=clock_timestamp())
      ORDER BY CASE WHEN status='CANCEL_PENDING' THEN 0 ELSE 1 END,
               payout_queue_entered_at,id
