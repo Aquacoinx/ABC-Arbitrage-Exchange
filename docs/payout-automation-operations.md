@@ -14,6 +14,10 @@ The corresponding public addresses are configured separately:
 
 At runtime, the service derives each address from its private key and rejects any mismatch. The two derived addresses must differ from one another and from the Treasury owner wallet. The vault's on-chain `payoutExecutor()` and `payoutSigner()` values must match these configured addresses before execution can proceed.
 
+## Creating the two signer wallets
+
+From a trusted local checkout, run `npm install` once, then `npm run abc:generate-payout-signers`. This uses the operating system's cryptographic randomness through viem, makes no network calls, and prints two independent private keys plus their public addresses. Run it only in a private local terminal. Do not run it in GitHub Actions, Vercel, a shared shell, or this chat. Copy the four values directly into the matching Vercel Production environment variables, then clear the terminal scrollback. Do not commit or send the output. The script does not save keys to disk.
+
 ## Secret handling
 
 Set both private-key variables only as encrypted **Vercel Production environment secrets**. Do not put them in GitHub Actions secrets, repository files, local source files, browser code, logs, issue comments, or ChatGPT messages. Never share a seed phrase or private key in chat.
