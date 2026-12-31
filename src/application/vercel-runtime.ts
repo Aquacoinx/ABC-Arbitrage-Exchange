@@ -1,4 +1,6 @@
 import { Pool } from "pg";
+import { KMSClient } from "@aws-sdk/client-kms";
+import { toFunctionSelector } from "viem";
 import { SUPABASE_ROOT_CA_PEM } from "./supabase-root-ca.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createParticipantStatusHandler, createSupabaseAccessTokenVerifier } from "./participant-api.js";
@@ -15,6 +17,11 @@ import { createCreatorFeeReconciliationHandler } from "./creator-fee-reconciliat
 import { createParticipantReferralHandler } from "./referral-api.js";
 import { createReferralAccrualRetryHandler } from "./referral-retry-api.js";
 import { createTreasuryMaintenanceHandler } from "./treasury-maintenance-api.js";
+import { createAwsKmsEip712Signer, verifyAwsKmsSecp256k1Key } from "./aws-kms-eip712-signer.js";
+import { createAwsKmsTransactionSigner } from "./aws-kms-transaction-signer.js";
+import { createAwsKmsVaultPolicySigner } from "./aws-kms-vault-policy-signer.js";
+import { createPostgresControlledExecutor } from "./execution-runtime.js";
+import { processDueParticipantCyclePayouts, reconcileSubmittedVaultPayouts } from "./participant-cycle-payout-worker.js";
 import {
   createParticipantRegistrationHandler,
   createSupabaseParticipantIdentityVerifier,
@@ -35,6 +42,90 @@ let treasuryMaintenance: ReturnType<typeof createTreasuryMaintenanceHandler> | u
 let adminCycleControls: ReturnType<typeof createAdminCycleControlsHandler> | undefined;
 let activeDatabaseHost = "NOT_INITIALIZED";
 let activeConnectionVariable = "NONE";
+
+function requiredAtomicEnvironment(name: string): bigint {
+  const value = process.env[name] ?? "";
+  if (!/^[1-9][0-9]*$/.test(value)) throw new Error(name + " must be configured as a positive integer");
+  return BigInt(value);
+}
+
+/** Lazy, explicitly gated AWS KMS automation. No key or cloud resource is provisioned here. */
+async function runAutomatedParticipantPayouts(pool: Pool, rpc: ReturnType<typeof createRobinhoodRpcTransport>) {
+  const enabled = process.env.ABC_AUTOMATED_PAYOUTS_ENABLED === "true" &&
+    process.env.ABC_EXECUTION_ENABLED === "true" &&
+    process.env.ABC_SIGNING_ENABLED === "true" &&
+    process.env.ABC_BROADCASTING_ENABLED === "true" &&
+    process.env.ABC_QUOTE_POLICY_ENABLED === "true" &&
+    process.env.ABC_EMERGENCY_PAUSED === "false";
+  if (!enabled) return { status: "DISABLED" };
+  const region = process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION;
+  const executorAddress = process.env.ABC_PAYOUT_EXECUTOR_ADDRESS || "";
+  const vaultAddress = process.env.ABC_PAYOUT_VAULT_ADDRESS || "";
+  const policySignerAddress = process.env.ABC_PAYOUT_POLICY_SIGNER_ADDRESS || "";
+  const executorKeyId = process.env.ABC_PAYOUT_EXECUTOR_KMS_KEY_ID || "";
+  const policyKeyId = process.env.ABC_PAYOUT_POLICY_KMS_KEY_ID || "";
+  if (!region || !/^0x[0-9a-f]{40}$/i.test(executorAddress) ||
+      !/^0x[0-9a-f]{40}$/i.test(vaultAddress) ||
+      !/^0x[0-9a-f]{40}$/i.test(policySignerAddress) || !executorKeyId || !policyKeyId) {
+    throw new Error("Automated payout KMS, executor and vault configuration is incomplete");
+  }
+  const kms = new KMSClient({ region });
+  await Promise.all([
+    verifyAwsKmsSecp256k1Key({ client: kms, keyId: executorKeyId, expectedAddress: executorAddress as `0x${string}` }),
+    verifyAwsKmsSecp256k1Key({ client: kms, keyId: policyKeyId, expectedAddress: policySignerAddress as `0x${string}` }),
+  ]);
+  const executorDigestSigner = createAwsKmsEip712Signer({
+    client: kms, keyId: executorKeyId, expectedAddress: executorAddress as `0x${string}`,
+  });
+  const policyDigestSigner = createAwsKmsEip712Signer({
+    client: kms, keyId: policyKeyId, expectedAddress: policySignerAddress as `0x${string}`,
+  });
+  const signer = createAwsKmsTransactionSigner({ digestSigner: executorDigestSigner });
+  const policySigner = createAwsKmsVaultPolicySigner({
+    digestSigner: policyDigestSigner,
+    usdgTokenAddress: ABC_PONS_V4_MARKET.quoteAssetAddress as `0x${string}`,
+  });
+  const maxGasLimit = requiredAtomicEnvironment("ABC_PAYOUT_MAX_GAS_LIMIT");
+  const maxFeePerGasWei = requiredAtomicEnvironment("ABC_PAYOUT_MAX_FEE_PER_GAS_WEI");
+  const maxPriorityFeePerGasWei = requiredAtomicEnvironment("ABC_PAYOUT_MAX_PRIORITY_FEE_PER_GAS_WEI");
+  const getPolicy = async () => ({
+    environment: process.env.VERCEL_ENV === "production" ? "production" as const : "test" as const,
+    chainId: 4663,
+    executionEnabled: process.env.ABC_EXECUTION_ENABLED === "true",
+    signingEnabled: process.env.ABC_SIGNING_ENABLED === "true",
+    broadcastingEnabled: process.env.ABC_BROADCASTING_ENABLED === "true",
+    quoteIssuanceEnabled: process.env.ABC_QUOTE_POLICY_ENABLED === "true",
+    emergencyPaused: process.env.ABC_EMERGENCY_PAUSED !== "false",
+    maxGasLimit,
+    maxFeePerGasWei,
+    maxPriorityFeePerGasWei,
+    maxUsdGPerTransactionAtomic: 105_000_000n,
+    allowedTargets: [vaultAddress],
+    allowedFunctionSelectors: [toFunctionSelector("executePayout(address,uint256,bytes32,uint256,uint256,bytes)")],
+  });
+  const executor = createPostgresControlledExecutor({
+    pool,
+    getPolicy,
+    signer,
+    broadcaster: {
+      async broadcastRawTransaction(rawTransaction: string) {
+        const result = await rpc("eth_sendRawTransaction", [rawTransaction]);
+        if (typeof result !== "string" || !/^0x[0-9a-f]{64}$/i.test(result)) {
+          throw new Error("Robinhood RPC returned an invalid transaction hash");
+        }
+        return result;
+      },
+    },
+  });
+  const reconciliation = await reconcileSubmittedVaultPayouts({
+    pool, rpc, executorAddress, vaultAddress, limit: 25,
+  });
+  const execution = await processDueParticipantCyclePayouts({
+    pool, rpc, executor, policySigner, executorAddress, vaultAddress, limit: 10,
+  });
+  return { status: "AUTOMATED", reconciliation, execution };
+}
+
 
 
 export function productionGateEnabled(
@@ -194,6 +285,9 @@ function getHandlers() {
   );
   if (!treasuryMaintenance) treasuryMaintenance = createTreasuryMaintenanceHandler(
     pool, process.env.CRON_SECRET ?? null, rpcTransport,
+    process.env.ABC_AUTOMATED_PAYOUTS_ENABLED === "true" && rpcTransport
+      ? () => runAutomatedParticipantPayouts(pool!, rpcTransport)
+      : undefined,
   );
   if (!adminCycleControls) adminCycleControls = createAdminCycleControlsHandler({
     pool,
