@@ -43,8 +43,9 @@ export function createTreasuryMaintenanceHandler(
     try {
       const expiry = await releaseExpiredQuoteReservations(pool, 100);
       const cycleExpiry = await releaseExpiredParticipantCycleQuotes(pool, 100);
-      if (!rpc) throw new Error("Read-only Robinhood RPC is not configured");
-      const receiptReconciliation = await reconcileSubmittedExecutions(pool, rpc, 50);
+      const receiptReconciliation = rpc
+        ? await reconcileSubmittedExecutions(pool, rpc, 50)
+        : { status: "CONFIGURATION_INCOMPLETE", reason: "READ_ONLY_RPC_NOT_CONFIGURED" };
       const automatedPayoutReconciliation = automatedPayouts
         ? await automatedPayouts()
         : { status: "CONFIGURATION_INCOMPLETE", reason: "PAYOUT_WORKER_NOT_CONFIGURED" };
