@@ -19,7 +19,7 @@ const row = {
   request_payload: {
     chainId: 4663, to: usdg,
     data: "0xa9059cbb" + recipient.slice(2).padStart(64, "0") + amount.toString(16).padStart(64, "0"),
-    valueWei: "0", gasLimit: "100000", maxFeePerGasWei: "1000000000",
+    valueWei: "0", gasLimit: "100000", maxFeePerGasWei: "1000000000", maxPriorityFeePerGasWei: "100000000",
     nonce: "1", amountUsdGAtomic: "1000000",
     expiresAtMs: 1900000000000, idempotencyKey: "execution-key-0001",
   },
@@ -60,7 +60,7 @@ function fakeRpc(finalizedNumber = "0x20", includeTransfer = true): RpcTransport
     if (method === "eth_getTransactionByHash") return {
       hash: txHash, from: treasury, to: usdg,
       input: row.request_payload.data, value: "0x0", nonce: "0x1",
-      chainId: "0x1237", gas: "0x186a0", maxFeePerGas: "0x3b9aca00",
+      chainId: "0x1237", gas: "0x186a0", maxFeePerGas: "0x3b9aca00", maxPriorityFeePerGas: "0x5f5e100",
     };
     if (method === "eth_getBlockByNumber") {
       const tag = params[0];
