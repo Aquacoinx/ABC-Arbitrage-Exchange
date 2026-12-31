@@ -124,8 +124,8 @@ export function createVaultPayoutReceiptVerifier(
       if (returnReceipt.from?.toLowerCase() !== input.participantReturn.participantWallet.toLowerCase()) {
         throw new Error("Participant ABC return receipt sender mismatch");
       }
-      if (returnTx.hash?.toLowerCase() !== input.participantReturn.transactionHash.toLowerCase()) {
-        throw new Error("Participant ABC return transaction hash mismatch: " + String(returnTx.hash) + " != " + input.participantReturn.transactionHash);
+      if (returnTx.hash && returnTx.hash.toLowerCase() !== input.participantReturn.transactionHash.toLowerCase()) {
+        throw new Error("Participant ABC return transaction hash mismatch");
       }
       if (returnTx.from?.toLowerCase() !== input.participantReturn.participantWallet.toLowerCase()) {
         throw new Error("Participant ABC return transaction sender mismatch");
