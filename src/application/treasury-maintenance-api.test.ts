@@ -40,3 +40,11 @@ test("scheduler bearer authentication accepts only the exact configured secret v
   assert.equal(isAuthorizedMaintenanceRequest(request, "different-secret-value"), false);
   assert.equal(isAuthorizedMaintenanceRequest(request, null), false);
 });
+
+test("payout health fails when submitted payout evidence is rejected", () => {
+  assert.equal(payoutWorkerFailed({
+    status: "AUTOMATED",
+    reconciliation: { scanned: 1, finalized: 0, pending: 0, rejected: 1, referralsPending: 0 },
+    execution: { scanned: 0, submitted: 0, alreadySubmitted: 0, skipped: 0, failed: 0 },
+  }), true);
+});
