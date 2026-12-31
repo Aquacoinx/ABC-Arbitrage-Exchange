@@ -58,6 +58,8 @@ async function runAutomatedParticipantPayouts(pool: Pool, rpc: ReturnType<typeof
     process.env.ABC_QUOTE_POLICY_ENABLED === "true" &&
     process.env.ABC_EMERGENCY_PAUSED === "false";
   if (!enabled) return { status: "DISABLED" };
+  const rpcChainId = await rpc("eth_chainId", []);
+  if (BigInt(String(rpcChainId)) !== 4663n) throw new Error("Automated payout RPC is not connected to Robinhood Chain 4663");
   const region = process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION;
   const executorAddress = process.env.ABC_PAYOUT_EXECUTOR_ADDRESS || "";
   const vaultAddress = process.env.ABC_PAYOUT_VAULT_ADDRESS || "";
