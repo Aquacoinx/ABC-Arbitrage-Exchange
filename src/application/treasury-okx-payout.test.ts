@@ -1,13 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 // @ts-expect-error Browser JavaScript module is exercised directly by the Node test suite.
-import { createTreasuryOkxPayoutAdapter } from "../../web/assets/treasury-okx-payout.js";
+import { createTreasuryEvmPayoutAdapter } from "../../web/assets/treasury-evm-payout.js";
 
 const treasury = "0xdd9bf2400f154f5fe67ea0c553652beb53b478b1";
 
-test("legacy Treasury EOA payout route fails closed before wallet or journal access", async () => {
+test("Treasury EOA payout route fails closed before wallet or journal access", async () => {
   const calls: string[] = [];
-  const adapter = createTreasuryOkxPayoutAdapter({
+  const adapter = createTreasuryEvmPayoutAdapter({
     treasuryAddress: treasury,
     provider: { async request({ method }: { method: string }) { calls.push("wallet:" + method); return null; } },
     getAccessToken: async () => "unused",
@@ -28,13 +28,13 @@ test("legacy Treasury EOA payout route fails closed before wallet or journal acc
   assert.deepEqual(calls, []);
 });
 
-test("legacy payout adapter rejects invalid Treasury or non-USDG configuration", () => {
+test("Treasury EOA payout adapter rejects invalid Treasury or non-USDG configuration", () => {
   assert.throws(
-    () => createTreasuryOkxPayoutAdapter({ treasuryAddress: "not-an-address" }),
+    () => createTreasuryEvmPayoutAdapter({ treasuryAddress: "not-an-address" }),
     /Invalid ABC treasury/
   );
   assert.throws(
-    () => createTreasuryOkxPayoutAdapter({
+    () => createTreasuryEvmPayoutAdapter({
       treasuryAddress: treasury,
       quoteAssetAddress: "0x1111111111111111111111111111111111111111",
     }),
