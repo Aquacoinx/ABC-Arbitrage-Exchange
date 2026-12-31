@@ -53,7 +53,7 @@ export async function processDueParticipantCyclePayouts(input:{
  let submitted=0,alreadySubmitted=0,skipped=0,failed=0;
  for(const cycle of rows){
   try{
-   if(!UUID.test(cycle.id)||!ADDRESS.test(cycle.wallet_address)||!/^0x[0-9a-f]{64}$/i.test(cycle.return_tx_hash)||!/^\\d+$/.test(cycle.return_block_number)||!/^\\d+$/.test(cycle.abc_returned_atomic)||BigInt(cycle.abc_returned_atomic)<=0n||BigInt(cycle.total_payout_usdg_atomic)<=0n){skipped++;continue;}
+   if(!UUID.test(cycle.id)||!ADDRESS.test(cycle.wallet_address)||!/^0x[0-9a-f]{64}$/i.test(cycle.return_tx_hash)||!/^\d+$/.test(cycle.return_block_number)||!/^\d+$/.test(cycle.abc_returned_atomic)||BigInt(cycle.abc_returned_atomic)<=0n||BigInt(cycle.total_payout_usdg_atomic)<=0n){skipped++;continue;}
    const now=(input.now??Date.now)();
    if(!Number.isSafeInteger(now)||now<0) throw new Error("Worker clock is invalid");
    const payoutId=keccak256(toHex("ABC:participant-cycle-payout:"+cycle.id));
