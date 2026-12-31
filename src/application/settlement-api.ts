@@ -733,6 +733,7 @@ export function createTreasurySettlementOperatorHandler(dependencies: TreasuryOp
                     true AS is_cycle,c.status AS cycle_status
                FROM abc_private.participant_cycles c
               WHERE c.status IN ('PAYOUT_QUEUED','CANCEL_PENDING')
+                AND COALESCE(c.estimated_payout_at,c.payout_queue_entered_at) <= clock_timestamp()
            ) pending_rows
            ORDER BY issued_at ASC
            LIMIT 100`,
