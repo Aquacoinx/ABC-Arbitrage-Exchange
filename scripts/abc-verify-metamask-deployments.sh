@@ -2,7 +2,7 @@
 set -euo pipefail
 RPC="${ABC_VERIFY_RPC_URL:-https://rpc.mainnet.chain.robinhood.com}"
 EXPECTED_CHAIN_ID=4663
-MANAGER="0xdb9B1e94B5b69Df7e401DDbedE43491141047dB"
+MANAGER="0xdb9B1e94B5b69Df7e401DDbedE43491141047dB3"
 # Addresses published by MetaMask for Delegation Framework v1.3.0.
 ADDRESSES=(
   "0x69Aa2f9fe1572F1B640E1bbc512f5c3a734fc77c"
