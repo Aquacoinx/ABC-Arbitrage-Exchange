@@ -50,7 +50,9 @@ jobs:
       - name: Verify finalized creator-fee claim attribution (read-only)
         run: node scripts/abc-verify-claim-history.mjs
       - run: npm run check
-      - name: Test ABC MetaMask delegated payout caveat (local Foundry only)
+      - name: Install exact MetaMask Delegation Framework v1.3.0 source
+        run: bash scripts/abc-install-metamask-framework.sh
+      - name: Test ABC caveat through real MetaMask DelegationManager v1.3.0
         run: forge test --root . --match-path 'contracts/test/*.t.sol' -vv
       - name: Install PostgreSQL client
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
@@ -70,6 +72,10 @@ jobs:
           test "$CURRENT_BLOCK" -ge "$FORK_BLOCK"
           echo "ABC_FORK_RPC_URL=http://127.0.0.1:8545" >> "$GITHUB_ENV"
           echo "Robinhood Chain fork pinned to base block $FORK_BLOCK (local read-only simulation blocks follow)"
+      - name: Verify MetaMask Delegation Framework v1.3.0 Robinhood Chain deployments
+        run: bash scripts/abc-verify-metamask-deployments.sh
+        env:
+          ABC_VERIFY_RPC_URL: http://127.0.0.1:8545
       - name: Test database schema and concurrency
         run: bash database/tests/run-postgres-tests.sh
       - name: Read-only ABC/USDG live market verification
