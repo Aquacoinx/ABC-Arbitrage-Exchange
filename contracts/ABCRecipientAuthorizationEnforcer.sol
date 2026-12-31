@@ -12,7 +12,7 @@ interface IABCUSDG {
 /// @dev Compiled against the pinned MetaMask Delegation Framework v1.3.0.
 ///      This contract is not deployed and is not approved for production use.
 contract ABCRecipientAuthorizationEnforcer is CaveatEnforcer {
-    address private constant USDG_TOKEN = 0x5fc5360d0400a0fd4f2af552add042d716f1d168;
+    address private constant USDG_TOKEN = 0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168;
     bytes4 private constant ERC20_TRANSFER = 0xa9059cbb;
     uint256 private constant SECP256K1_HALF_N =
         0x7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0;
