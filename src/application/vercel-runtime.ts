@@ -70,6 +70,10 @@ async function runAutomatedParticipantPayouts(pool: Pool, rpc: ReturnType<typeof
   if (!enabled) return { status: "DISABLED", reconciliation };
   const region = process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION;
   const policySignerAddress = process.env.ABC_PAYOUT_POLICY_SIGNER_ADDRESS || "";
+  const approvedTreasuryOwner = "0xDD9bf2400F154f5fE67eA0C553652BeB53b478b1";
+  if (ABC_PONS_V4_MARKET.executionTreasuryWallet.toLowerCase() !== approvedTreasuryOwner.toLowerCase()) {
+    throw new Error("Treasury owner address differs from the approved ABC owner wallet");
+  }
   const executorKeyId = process.env.ABC_PAYOUT_EXECUTOR_KMS_KEY_ID || "";
   const policyKeyId = process.env.ABC_PAYOUT_POLICY_KMS_KEY_ID || "";
   if (!region || !/^0x[0-9a-f]{40}$/i.test(executorAddress) ||
