@@ -9,7 +9,7 @@ import { createVaultPayoutReceiptVerifier } from "./vault-payout-receipt-verifie
 import { getOperatorCycle, finalizeParticipantCyclePayout } from "./settlement-api.js";
 import { accrueParticipantCycleReferralReward } from "./referral-accounting.js";
 
-interface DueCycle { id:string; wallet_address:string; total_payout_usdg_atomic:string; status:string; }
+interface DueCycle { id:string; wallet_address:string; total_payout_usdg_atomic:string; status:string; return_tx_hash:string; return_block_number:string; abc_returned_atomic:string; }
 interface Executor { execute(request:ExecutionRequest):Promise<{status:"SUBMITTED";transactionHash:string}|{status:"ALREADY_SUBMITTED"}>; }
 interface PolicySigner { signPayout(payout:VaultPayoutCall & {vaultAddress:`0x${string}`}):Promise<`0x${string}`>; }
 
@@ -36,12 +36,14 @@ export async function processDueParticipantCyclePayouts(input:{
  let rows:DueCycle[];
  try{
   const result=await client.query<DueCycle>(
-   `SELECT id,lower(wallet_address) AS wallet_address,total_payout_usdg_atomic::text,status
+   `SELECT id,lower(wallet_address) AS wallet_address,total_payout_usdg_atomic::text,status,
+            return_tx_hash,return_block_number::text,abc_returned_atomic::text
       FROM abc_private.participant_cycles
      WHERE status IN ('PAYOUT_QUEUED','CANCEL_PENDING')
        AND reserved_usdg_atomic IS NOT NULL
        AND reserved_usdg_atomic >= total_payout_usdg_atomic
        AND total_payout_usdg_atomic > 0
+       AND return_tx_hash IS NOT NULL AND return_block_number IS NOT NULL AND abc_returned_atomic > 0
        AND (status='CANCEL_PENDING' OR estimated_payout_at<=clock_timestamp())
      ORDER BY CASE WHEN status='CANCEL_PENDING' THEN 0 ELSE 1 END,
               payout_queue_entered_at,id
@@ -51,7 +53,7 @@ export async function processDueParticipantCyclePayouts(input:{
  let submitted=0,alreadySubmitted=0,skipped=0,failed=0;
  for(const cycle of rows){
   try{
-   if(!UUID.test(cycle.id)||!ADDRESS.test(cycle.wallet_address)||BigInt(cycle.total_payout_usdg_atomic)<=0n){skipped++;continue;}
+   if(!UUID.test(cycle.id)||!ADDRESS.test(cycle.wallet_address)||!/^0x[0-9a-f]{64}$/i.test(cycle.return_tx_hash)||!/^\\d+$/.test(cycle.return_block_number)||!/^\\d+$/.test(cycle.abc_returned_atomic)||BigInt(cycle.abc_returned_atomic)<=0n||BigInt(cycle.total_payout_usdg_atomic)<=0n){skipped++;continue;}
    const now=(input.now??Date.now)();
    if(!Number.isSafeInteger(now)||now<0) throw new Error("Worker clock is invalid");
    const payoutId=keccak256(toHex("ABC:participant-cycle-payout:"+cycle.id));
