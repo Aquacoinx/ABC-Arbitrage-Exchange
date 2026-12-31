@@ -120,7 +120,7 @@ export function createVaultPayoutReceiptVerifier(
       }
       if (returnReceipt.from?.toLowerCase() !== input.participantReturn.participantWallet.toLowerCase() ||
           returnReceipt.to?.toLowerCase() !== market.tokenAddress.toLowerCase()) {
-        throw new Error("Participant ABC return receipt sender or token mismatch");
+        throw new Error("Participant ABC return receipt sender or token mismatch: from=" + String(returnReceipt.from) + " expected=" + input.participantReturn.participantWallet + " to=" + String(returnReceipt.to) + " token=" + market.tokenAddress);
       }
       const returnTransfers = returnReceipt.logs.filter((log) =>
         log.address?.toLowerCase() === market.tokenAddress.toLowerCase() &&
