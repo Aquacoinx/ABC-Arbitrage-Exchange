@@ -157,6 +157,7 @@ test("payout preparation does not read Treasury USDG balance and journals the au
   const { adapter, journalCalls, events } = setup({
     provider: {
       async request({ method, params }: { method: string; params?: unknown[] }) {
+        events.push("wallet:" + method);
         if (method === "eth_accounts") return [treasury];
         if (method === "eth_chainId") return "0x1237";
         if (method === "eth_getTransactionCount") return "0x7";
