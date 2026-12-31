@@ -46,6 +46,7 @@ contract ABCRecipientTreasuryVaultTest {
     uint256 private constant MAX_PAYOUT = 100_000_000;
     address private constant RECIPIENT = address(0xABC);
     address private constant OTHER_RECIPIENT = address(0xBAD);
+    address private constant USDG_TOKEN = 0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168;
 
     VaultMockUSDG private token;
     ABCRecipientTreasuryVault private vault;
@@ -58,8 +59,10 @@ contract ABCRecipientTreasuryVaultTest {
         owner = address(0x0B0B);
         signer = vm.addr(SIGNER_KEY);
         token = new VaultMockUSDG();
+        vm.etch(USDG_TOKEN, address(token).code);
+        token = VaultMockUSDG(USDG_TOKEN);
         vault = new ABCRecipientTreasuryVault(
-            address(token), owner, address(this), signer, MAX_PAYOUT
+            USDG_TOKEN, owner, address(this), signer, MAX_PAYOUT
         );
         token.mint(address(vault), 1_000_000_000);
     }
