@@ -66,7 +66,6 @@ async function runAutomatedParticipantPayouts(pool: Pool, rpc: ReturnType<typeof
     process.env.ABC_EXECUTION_ENABLED === "true" &&
     process.env.ABC_SIGNING_ENABLED === "true" &&
     process.env.ABC_BROADCASTING_ENABLED === "true" &&
-    process.env.ABC_QUOTE_POLICY_ENABLED === "true" &&
     process.env.ABC_EMERGENCY_PAUSED === "false";
   if (!enabled) return { status: "DISABLED", reconciliation };
   const region = process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION;
