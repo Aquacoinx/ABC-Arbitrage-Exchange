@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createBrowserOkxWalletExecutionAdapter } from "./browser-okx-execution.js";
+import { createBrowserEvmWalletExecutionAdapter } from "./browser-metamask-execution.js";
 import type { ExecutionPolicy, ExecutionRequest } from "./execution-controller.js";
 
 const treasury = "0x7d2fdbd9d99287c866f97fa161469ce828f52dfa";
@@ -15,10 +15,10 @@ const policy: ExecutionPolicy = {
 const request: ExecutionRequest = {
   chainId: 4663, to: target, data: "0x12345678aabb", valueWei: 0n, gasLimit: 250000n,
   maxFeePerGasWei: 1000000000n, nonce: 7n, amountUsdGAtomic: 1000000n,
-  expiresAtMs: 2000000, idempotencyKey: "abc-okx-execution-key-0001",
+  expiresAtMs: 2000000, idempotencyKey: "abc-evm-execution-key-0001",
 };
 
-test("browser OKX composition journals through the protected API before wallet broadcast", async () => {
+test("MetaMask browser composition journals through the protected API before wallet broadcast", async () => {
   const actions: string[] = [];
   const adapter = createBrowserOkxWalletExecutionAdapter({
     provider: { async request({ method }) {
