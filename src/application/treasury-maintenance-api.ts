@@ -13,7 +13,7 @@ async function readOnchainTreasuryUsdGBalance(rpc: RpcTransport): Promise<bigint
     throw new Error("Treasury balance RPC is connected to the wrong EVM chain");
   }
   const data = "0x70a08231" +
-    ABC_PONS_V4_MARKET.centralWallet.slice(2).toLowerCase().padStart(64, "0");
+    ABC_PONS_V4_MARKET.executionTreasuryWallet.slice(2).toLowerCase().padStart(64, "0");
   const raw = await rpc("eth_call", [{
     to: ABC_PONS_V4_MARKET.quoteAssetAddress,
     data,
