@@ -7,13 +7,13 @@ import type { ExecutionPolicy } from "./execution-controller.js";
 const request = {
   chainId: 4663, to: "0x1111111111111111111111111111111111111111",
   data: "0x12345678aabb", valueWei: 0n, gasLimit: 300_000n,
-  maxFeePerGasWei: 1_000_000_000n, nonce: 0n, amountUsdGAtomic: 1_000_000n,
+  maxFeePerGasWei: 1_000_000_000n, maxPriorityFeePerGasWei: 100_000_000n, nonce: 0n, amountUsdGAtomic: 1_000_000n,
   expiresAtMs: 2_000_000, idempotencyKey: "abc-execution-runtime-0001",
 };
 const policy: ExecutionPolicy = {
   environment: "production", chainId: 4663, executionEnabled: false,
   signingEnabled: false, broadcastingEnabled: false, quoteIssuanceEnabled: false,
-  emergencyPaused: false, maxGasLimit: 500_000n, maxFeePerGasWei: 2_000_000_000n,
+  emergencyPaused: false, maxGasLimit: 500_000n, maxFeePerGasWei: 2_000_000_000n, maxPriorityFeePerGasWei: 500_000_000n,
   maxUsdGPerTransactionAtomic: 10_000_000n,
   allowedTargets: [request.to], allowedFunctionSelectors: ["0x12345678"],
 };
