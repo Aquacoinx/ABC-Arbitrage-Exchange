@@ -113,6 +113,10 @@ async function runAutomatedParticipantPayouts(pool: Pool, rpc: ReturnType<typeof
   const maxGasLimit = requiredAtomicEnvironment("ABC_PAYOUT_MAX_GAS_LIMIT");
   const maxFeePerGasWei = requiredAtomicEnvironment("ABC_PAYOUT_MAX_FEE_PER_GAS_WEI");
   const maxPriorityFeePerGasWei = requiredAtomicEnvironment("ABC_PAYOUT_MAX_PRIORITY_FEE_PER_GAS_WEI");
+  if (maxGasLimit > 250_000n || maxFeePerGasWei > 100_000_000_000n ||
+      maxPriorityFeePerGasWei > 10_000_000_000n || maxPriorityFeePerGasWei > maxFeePerGasWei) {
+    throw new Error("Automated payout fee and gas caps exceed the server-side treasury policy");
+  }
   const getPolicy = async () => ({
     environment: process.env.VERCEL_ENV === "production" ? "production" as const : "test" as const,
     chainId: 4663,
