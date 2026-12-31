@@ -49,7 +49,7 @@ export function createAwsKmsTransactionSigner(input: {
         throw new Error("Transaction calldata is invalid");
       }
       if (transaction.valueWei !== 0n || transaction.gasLimit <= 0n ||
-          transaction.nonce < 0n || transaction.maxFeePerGasWei <= 0n ||
+          transaction.nonce < 0n || transaction.nonce > BigInt(Number.MAX_SAFE_INTEGER) || transaction.maxFeePerGasWei <= 0n ||
           transaction.maxPriorityFeePerGasWei < 0n ||
           transaction.maxPriorityFeePerGasWei > transaction.maxFeePerGasWei) {
         throw new Error("EIP-1559 transaction terms are invalid");
@@ -58,7 +58,7 @@ export function createAwsKmsTransactionSigner(input: {
       const unsigned = {
         type: "eip1559",
         chainId: transaction.chainId,
-        nonce: transaction.nonce,
+        nonce: Number(transaction.nonce),
         maxFeePerGas: transaction.maxFeePerGasWei,
         maxPriorityFeePerGas: transaction.maxPriorityFeePerGasWei,
         gas: transaction.gasLimit,
