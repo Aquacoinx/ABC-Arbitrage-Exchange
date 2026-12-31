@@ -1,4 +1,6 @@
-import { SignCommand, type KMSClient } from "@aws-sdk/client-kms";
+import { GetPublicKeyCommand, SignCommand, type KMSClient } from "@aws-sdk/client-kms";
+import { createPublicKey } from "node:crypto";
+import { publicKeyToAddress } from "viem/accounts";
 import { recoverAddress, type Address, type Hex } from "viem";
 
 const SECP256K1_ORDER = BigInt("0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141");
@@ -88,4 +90,33 @@ export function createAwsKmsEip712Signer(input: {
       throw new Error("AWS KMS signature does not recover the configured Treasury policy signer");
     },
   };
+}
+
+
+/** Validates the AWS KMS key's secp256k1 signing configuration and derived Ethereum address. */
+export async function verifyAwsKmsSecp256k1Key(input: {
+  client: Pick<KMSClient, "send">;
+  keyId: string;
+  expectedAddress: Address;
+}): Promise<Address> {
+  if (!input.keyId.trim()) throw new Error("AWS KMS key ID is required");
+  const result = await input.client.send(new GetPublicKeyCommand({ KeyId: input.keyId }));
+  if (result.KeySpec !== "ECC_SECG_P256K1" || result.KeyUsage !== "SIGN_VERIFY" ||
+      !result.SigningAlgorithms?.includes("ECDSA_SHA_256") ||
+      !(result.PublicKey instanceof Uint8Array)) {
+    throw new Error("AWS KMS key must be an ECC_SECG_P256K1 SIGN_VERIFY key supporting ECDSA_SHA_256");
+  }
+  const key = createPublicKey({ key: Buffer.from(result.PublicKey), format: "der", type: "spki" });
+  const jwk = key.export({ format: "jwk" });
+  if (jwk.kty !== "EC" || jwk.crv !== "secp256k1" || !jwk.x || !jwk.y) {
+    throw new Error("AWS KMS public key is not a secp256k1 EC key");
+  }
+  const decode = (value: string) => Buffer.from(value.replace(/-/g, "+").replace(/_/g, "/"), "base64");
+  const x = decode(jwk.x), y = decode(jwk.y);
+  if (x.length !== 32 || y.length !== 32) throw new Error("AWS KMS public key coordinates are invalid");
+  const derived = publicKeyToAddress(("0x04" + Buffer.concat([x, y]).toString("hex")) as Hex);
+  if (derived.toLowerCase() !== input.expectedAddress.toLowerCase()) {
+    throw new Error("AWS KMS key address does not match the configured executor or policy signer");
+  }
+  return derived;
 }
