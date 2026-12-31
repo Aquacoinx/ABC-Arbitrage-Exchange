@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 // @ts-expect-error Browser JavaScript module is exercised directly by the Node test suite.
 import { createTreasuryOkxPayoutAdapter } from "../../web/assets/treasury-okx-payout.js";
 
-const treasury = "0x7d2fdbd9d99287c866f97fa161469ce828f52dfa";
+const treasury = "0xdd9bf2400f154f5fe67ea0c553652beb53b478b1";
 const participant = "0x00000000000000000000000000000000000000ab";
 const quoteId = "00000000-0000-4000-8000-000000000301";
 const transactionHash = "0x" + "a".repeat(64);
