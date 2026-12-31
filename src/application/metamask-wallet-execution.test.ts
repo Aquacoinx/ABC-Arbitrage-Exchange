@@ -156,7 +156,7 @@ test("receipt verifier rejects transaction evidence that differs from the reserv
  }
 });
 
-test("generic EIP-1193 EVM provider can authorize treasury execution without an OKX identity", async () => {
+test("MetaMask EIP-1193 provider can authorize treasury execution", async () => {
  const calls: string[] = [];
  const adapter = createEvmWalletExecutionAdapter({
   provider: { async request({ method }) {
