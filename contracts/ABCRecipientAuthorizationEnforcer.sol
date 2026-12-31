@@ -20,13 +20,13 @@ contract ABCRecipientAuthorizationEnforcer is CaveatEnforcer {
     bytes32 private constant DOMAIN_TYPEHASH =
         keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)");
     bytes32 private constant AUTHORIZATION_TYPEHASH = keccak256(
-        "PayoutAuthorization(bytes32 delegationHash,uint256 chainId,address delegator,address token,address recipient,uint256 amount,bytes32 payoutId,uint256 nonce,uint256 expiry)"
+        "PayoutAuthorization(uint256 chainId,address delegator,address token,address recipient,uint256 amount,bytes32 payoutId,uint256 nonce,uint256 expiry)"
     );
     bytes32 private constant NAME_HASH = keccak256("ABCRecipientAuthorizationEnforcer");
     bytes32 private constant VERSION_HASH = keccak256("1");
 
-    mapping(bytes32 delegationHash => mapping(uint256 nonce => bool used)) public usedNonce;
-    mapping(bytes32 delegationHash => mapping(bytes32 payoutId => bool used)) public usedPayoutId;
+    mapping(address treasury => mapping(uint256 nonce => bool used)) public usedNonce;
+    mapping(address treasury => mapping(bytes32 payoutId => bool used)) public usedPayoutId;
     mapping(bytes32 payoutKey => uint256 recipientBalanceBefore) private _recipientBalanceBefore;
     mapping(bytes32 payoutKey => uint256 expectedAmount) private _expectedAmount;
     mapping(bytes32 payoutKey => address recipient) private _expectedRecipient;
@@ -105,7 +105,7 @@ contract ABCRecipientAuthorizationEnforcer is CaveatEnforcer {
         (uint256 nonce, uint256 expiry, bytes32 payoutId, bytes memory signature) =
             abi.decode(_args, (uint256, uint256, bytes32, bytes));
         if (expiry <= block.timestamp) revert AuthorizationExpired();
-        if (usedNonce[_delegationHash][nonce] || usedPayoutId[_delegationHash][payoutId]) {
+        if (usedNonce[treasury][nonce] || usedPayoutId[treasury][payoutId]) {
             revert AuthorizationReplay();
         }
 
@@ -113,7 +113,7 @@ contract ABCRecipientAuthorizationEnforcer is CaveatEnforcer {
             DOMAIN_TYPEHASH, NAME_HASH, VERSION_HASH, block.chainid, address(this)
         ));
         bytes32 structHash = keccak256(abi.encode(
-            AUTHORIZATION_TYPEHASH, _delegationHash, block.chainid, treasury, token,
+            AUTHORIZATION_TYPEHASH, block.chainid, treasury, token,
             recipient, amount, payoutId, nonce, expiry
         ));
         bytes32 digest = keccak256(abi.encodePacked("\x19\x01", domainSeparator, structHash));
@@ -121,13 +121,13 @@ contract ABCRecipientAuthorizationEnforcer is CaveatEnforcer {
             revert InvalidPolicySignature();
         }
 
-        bytes32 payoutKey = keccak256(abi.encode(_delegationHash, payoutId));
+        bytes32 payoutKey = keccak256(abi.encode(treasury, payoutId));
         _recipientBalanceBefore[payoutKey] = IABCUSDG(token).balanceOf(recipient);
         _expectedAmount[payoutKey] = amount;
         _expectedRecipient[payoutKey] = recipient;
         _expectedToken[payoutKey] = token;
-        usedNonce[_delegationHash][nonce] = true;
-        usedPayoutId[_delegationHash][payoutId] = true;
+        usedNonce[treasury][nonce] = true;
+        usedPayoutId[treasury][payoutId] = true;
 
         emit PayoutAuthorizationConsumed(_delegationHash, payoutId, nonce, recipient, amount);
     }
@@ -137,8 +137,8 @@ contract ABCRecipientAuthorizationEnforcer is CaveatEnforcer {
         bytes calldata _args,
         ModeCode _mode,
         bytes calldata,
-        bytes32 _delegationHash,
-        address,
+        bytes32,
+        address _delegator,
         address
     )
         public
@@ -147,7 +147,7 @@ contract ABCRecipientAuthorizationEnforcer is CaveatEnforcer {
         onlyDefaultExecutionMode(_mode)
     {
         (, , bytes32 payoutId,) = abi.decode(_args, (uint256, uint256, bytes32, bytes));
-        bytes32 payoutKey = keccak256(abi.encode(_delegationHash, payoutId));
+        bytes32 payoutKey = keccak256(abi.encode(_delegator, payoutId));
         address recipient = _expectedRecipient[payoutKey];
         uint256 expectedAmount = _expectedAmount[payoutKey];
         address token = _expectedToken[payoutKey];
