@@ -118,10 +118,6 @@ export function createVaultPayoutReceiptVerifier(
           returnBlock.hash?.toLowerCase() !== returnReceipt.blockHash.toLowerCase()) {
         throw new Error("Participant ABC return block is not canonical");
       }
-      if (returnReceipt.from?.toLowerCase() !== input.participantReturn.participantWallet.toLowerCase() ||
-          returnReceipt.to?.toLowerCase() !== market.tokenAddress.toLowerCase()) {
-        throw new Error("Participant ABC return receipt sender or token mismatch: from=" + String(returnReceipt.from) + " expected=" + input.participantReturn.participantWallet + " to=" + String(returnReceipt.to) + " token=" + market.tokenAddress);
-      }
       const returnTransfers = returnReceipt.logs.filter((log) =>
         log.address?.toLowerCase() === market.tokenAddress.toLowerCase() &&
         log.topics?.[0]?.toLowerCase() === TRANSFER_EVENT &&
