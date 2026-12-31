@@ -20,7 +20,7 @@ jobs:
         shell: bash
         env:
           # The GitHub secret name may differ; its value must equal Vercel's CRON_SECRET.
-          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          CRON_SECRET: ${{ secrets.ABC_CRON_SECRET }}
         run: |
           set -euo pipefail
           if [[ -z "${CRON_SECRET}" ]]; then
