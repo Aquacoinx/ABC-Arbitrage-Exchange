@@ -121,11 +121,17 @@ export function createVaultPayoutReceiptVerifier(
           returnBlock.hash?.toLowerCase() !== returnReceipt.blockHash.toLowerCase()) {
         throw new Error("Participant ABC return block is not canonical");
       }
-      if (returnReceipt.from?.toLowerCase() !== input.participantReturn.participantWallet.toLowerCase() ||
-          returnTx.hash?.toLowerCase() !== input.participantReturn.transactionHash.toLowerCase() ||
-          returnTx.from?.toLowerCase() !== input.participantReturn.participantWallet.toLowerCase() ||
-          returnTx.to?.toLowerCase() !== market.tokenAddress.toLowerCase()) {
-        throw new Error("Participant ABC return transaction sender or token does not match the queued cycle");
+      if (returnReceipt.from?.toLowerCase() !== input.participantReturn.participantWallet.toLowerCase()) {
+        throw new Error("Participant ABC return receipt sender mismatch");
+      }
+      if (returnTx.hash?.toLowerCase() !== input.participantReturn.transactionHash.toLowerCase()) {
+        throw new Error("Participant ABC return transaction hash mismatch");
+      }
+      if (returnTx.from?.toLowerCase() !== input.participantReturn.participantWallet.toLowerCase()) {
+        throw new Error("Participant ABC return transaction sender mismatch");
+      }
+      if (returnTx.to?.toLowerCase() !== market.tokenAddress.toLowerCase()) {
+        throw new Error("Participant ABC return transaction token mismatch");
       }
       const returnData = "0xa9059cbb" +
         market.centralWallet.slice(2).toLowerCase().padStart(64, "0") +
