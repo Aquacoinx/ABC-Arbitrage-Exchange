@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { connectMetaMaskReadOnly, runMetaMaskReadOnlyDiagnostic, getMetaMaskInjectedProvider } from "./metamask-readonly-diagnostic.js";
+import { connectMetaMaskReadOnly, runMetaMaskReadOnlyDiagnostic, getMetaMaskInjectedProvider, testMetaMask7702Signing } from "./metamask-readonly-diagnostic.js";
 
 const ACCOUNT = "0xdd9bf2400f154f5fe67ea0c553652beb53b478b1";
 
@@ -111,4 +111,75 @@ test("does not inspect an unrelated account when the configured Treasury is abse
   assert.equal(result.expectedAccountMatches, false);
   assert.equal(result.accountCodeStatus, "NOT_CHECKED");
   assert.equal(calls.includes("eth_getCode"), false);
+});
+
+const DELEGATE = "0x63c0c19a282a1b52b07dd5a65b58948a07dae32b";
+
+test("EIP-7702 signing test requests one exact existing-delegate authorization and discards signature", async () => {
+  const calls = [];
+  const provider = {
+    isMetaMask: true,
+    async request(args) {
+      calls.push(args);
+      if (args.method === "eth_chainId") return "0x1237";
+      if (args.method === "eth_accounts") return [ACCOUNT];
+      if (args.method === "eth_getCode") return "0xef0100" + DELEGATE.slice(2);
+      if (args.method === "eth_getTransactionCount") return "0x2a";
+      if (args.method === "eth_signAuthorization") return "0x" + "ab".repeat(65);
+      throw new Error("Unexpected RPC method " + args.method);
+    },
+  };
+  const result = await testMetaMask7702Signing({ provider, expectedAccount: ACCOUNT, expectedTarget: DELEGATE });
+  assert.equal(result.signingCapability, "SUPPORTED_SIGNATURE_RETURNED");
+  assert.equal(result.nonce, 42);
+  assert.equal(result.signatureExposed, false);
+  assert.equal(result.authorizationBroadcast, false);
+  assert.equal(result.transactionBroadcast, false);
+  assert.equal(calls.at(-1).method, "eth_signAuthorization");
+  assert.deepEqual(calls.at(-1).params, [ACCOUNT, { chainId: 4663, address: DELEGATE, nonce: 42 }]);
+  assert.deepEqual(calls.map((call) => call.method), [
+    "eth_chainId", "eth_accounts", "eth_getCode", "eth_getTransactionCount", "eth_signAuthorization"
+  ]);
+});
+
+test("EIP-7702 signing test fails closed if delegation target differs", async () => {
+  const calls = [];
+  const provider = {
+    async request(args) {
+      calls.push(args.method);
+      if (args.method === "eth_chainId") return "0x1237";
+      if (args.method === "eth_accounts") return [ACCOUNT];
+      if (args.method === "eth_getCode") return "0xef0100" + "0000000000000000000000000000000000000001";
+      throw new Error("Unexpected RPC method");
+    },
+  };
+  await assert.rejects(
+    testMetaMask7702Signing({ provider, expectedAccount: ACCOUNT, expectedTarget: DELEGATE }),
+    /delegation does not match/
+  );
+  assert.equal(calls.includes("eth_signAuthorization"), false);
+});
+
+test("EIP-7702 signing test makes no fallback request when wallet does not support it", async () => {
+  const calls = [];
+  const provider = {
+    async request(args) {
+      calls.push(args.method);
+      if (args.method === "eth_chainId") return "0x1237";
+      if (args.method === "eth_accounts") return [ACCOUNT];
+      if (args.method === "eth_getCode") return "0xef0100" + DELEGATE.slice(2);
+      if (args.method === "eth_getTransactionCount") return "0x0";
+      if (args.method === "eth_signAuthorization") {
+        throw Object.assign(new Error("Method not supported"), { code: 4200 });
+      }
+      throw new Error("Unexpected or unsafe RPC method");
+    },
+  };
+  await assert.rejects(
+    testMetaMask7702Signing({ provider, expectedAccount: ACCOUNT, expectedTarget: DELEGATE }),
+    /Method not supported/
+  );
+  assert.deepEqual(calls, [
+    "eth_chainId", "eth_accounts", "eth_getCode", "eth_getTransactionCount", "eth_signAuthorization"
+  ]);
 });
