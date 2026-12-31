@@ -35,7 +35,8 @@ export function createPostgresExecutionJournal(pool: SqlPool): ExecutionJournal 
           );
           const currentCycle = cycle.rows[0];
           const vaultAddress = process.env.ABC_PAYOUT_VAULT_ADDRESS ?? "";
-          let validVaultCall = false;
+          // Quote-linked legacy settlements have no participant_cycles row and retain their existing policy.
+          let validVaultCall = !currentCycle;
           try {
             if (currentCycle && /^0x[0-9a-f]{40}$/i.test(vaultAddress) &&
                 request.to.toLowerCase() === vaultAddress.toLowerCase() &&
