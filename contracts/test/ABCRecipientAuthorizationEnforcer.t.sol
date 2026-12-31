@@ -11,6 +11,9 @@ interface VmABC {
     function warp(uint256 timestamp) external;
     function chainId(uint256 newChainId) external;
     function etch(address target, bytes calldata code) external;
+    function envOr(string calldata name, bool defaultValue) external returns (bool);
+    function envString(string calldata name) external returns (string memory);
+    function createSelectFork(string calldata urlOrAlias) external returns (uint256);
 }
 
 contract MockUSDG {
@@ -100,6 +103,7 @@ contract ABCRecipientAuthorizationEnforcerTest {
     address private constant OTHER_RECIPIENT = address(0xBAD);
     address private constant ANY_DELEGATE = address(0xa11);
     address private constant USDG_TOKEN = 0x5fc5360d0400a0fd4f2af552add042d716f1d168;
+    address private constant DEPLOYED_MANAGER = 0xdb9B1e94B5b69Df7e401DDbedE43491141047dB3;
 
     DelegationManager private manager;
     ABCRecipientAuthorizationEnforcer private enforcer;
@@ -110,11 +114,21 @@ contract ABCRecipientAuthorizationEnforcerTest {
     address private policySigner;
 
     function setUp() public {
-        vm.chainId(4663);
+        if (vm.envOr("ABC_TEST_LIVE_DELEGATION_MANAGER", false)) {
+            vm.createSelectFork(vm.envString("ABC_ROBINHOOD_RPC_URL"));
+            require(block.chainid == 4663, "wrong Robinhood Chain fork");
+            manager = DelegationManager(DEPLOYED_MANAGER);
+            require(
+                keccak256(bytes(manager.VERSION())) == keccak256(bytes("1.3.0")),
+                "unexpected deployed DelegationManager version"
+            );
+        } else {
+            vm.chainId(4663);
+            manager = new DelegationManager(address(this));
+        }
         vm.warp(NOW);
         owner = vm.addr(OWNER_KEY);
         policySigner = vm.addr(POLICY_KEY);
-        manager = new DelegationManager(address(this));
         enforcer = new ABCRecipientAuthorizationEnforcer();
         vm.etch(USDG_TOKEN, address(new MockUSDG()).code);
         usdg = MockUSDG(USDG_TOKEN);
