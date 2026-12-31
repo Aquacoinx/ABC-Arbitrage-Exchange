@@ -123,75 +123,21 @@ export default async function handler(request: IncomingMessage, response: Server
       }
       let recipient = "";
       if (cyclePayout) {
-        const vaultAddress = process.env.ABC_PAYOUT_VAULT_ADDRESS || "";
-        if (!/^0x[0-9a-f]{40}$/i.test(vaultAddress) || request.to.toLowerCase() !== vaultAddress.toLowerCase()) {
-          return send(response, 423, { error: "ABC_RECIPIENT_TREASURY_VAULT_NOT_CONFIGURED" });
-        }
-        try {
-          const decoded = decodeFunctionData({
-            abi: ABC_RECIPIENT_TREASURY_VAULT_ABI,
-            data: request.data as `0x${string}`,
-          });
-          if (decoded.functionName !== "executePayout") throw new Error("wrong method");
-          const [vaultRecipient, vaultAmount, payoutId, vaultNonce, expiry, signature] = decoded.args;
-          const expectedPayoutId = keccak256(toHex("ABC:participant-cycle-payout:" + payoutKey[1]));
-          if (payoutId.toLowerCase() !== expectedPayoutId.toLowerCase() ||
-              vaultNonce !== BigInt(expectedPayoutId) || vaultAmount !== amount ||
-              expiry <= BigInt(Math.floor(Date.now() / 1000)) ||
-              expiry > BigInt(Math.floor(Date.now() / 1000) + 300) ||
-              signature.length !== 132) throw new Error("payout authorization mismatch");
-          recipient = vaultRecipient.toLowerCase();
-        } catch {
-          return send(response, 400, { error: "INVALID_VAULT_PAYOUT_CALL" });
-        }
-      } else {
-        if (request.to.toLowerCase() !== ABC_PONS_V4_MARKET.quoteAssetAddress.toLowerCase() ||
-            !/^0xa9059cbb[0-9a-f]{128}$/i.test(request.data)) {
-          return send(response, 400, { error: "INVALID_LEGACY_USDG_TRANSFER" });
-        }
-        const recipientWord = request.data.slice(10, 74);
-        const amountWord = request.data.slice(74, 138);
-        if (recipientWord.slice(0, 24) !== "0".repeat(24)) {
-          return send(response, 400, { error: "INVALID_USDG_TRANSFER_RECIPIENT" });
-        }
-        recipient = ("0x" + recipientWord.slice(24)).toLowerCase();
-        if (BigInt("0x" + amountWord) !== amount) {
-          return send(response, 400, { error: "INVALID_USDG_TRANSFER_AMOUNT" });
-        }
+        // The Postgres journal now locks and revalidates the cycle row itself.
+        // Avoid holding a second connection's row lock while it reserves.
+        const result = await journal.reserve(key, hash, {
+          chainId: 4663, to: request.to, data: request.data,
+          valueWei: BigInt(request.valueWei as string),
+          gasLimit: BigInt(request.gasLimit as string),
+          maxFeePerGasWei: BigInt(request.maxFeePerGasWei as string),
+          maxPriorityFeePerGasWei: BigInt(request.maxPriorityFeePerGasWei as string),
+          nonce: BigInt(request.nonce as string),
+          amountUsdGAtomic: BigInt(request.amountUsdGAtomic as string),
+          expiresAtMs: request.expiresAtMs, idempotencyKey: key,
+        });
+        return send(response, 200, { status: result });
       }
-      if (!pending || pending.participant_wallet !== recipient ||
-          pending.payout_amount !== amount.toString()) {
-        return send(response, 409, { error: "PAYOUT_DOES_NOT_MATCH_PENDING_SETTLEMENT" });
-      }
-      const canonical = [
-        request.chainId, request.to.toLowerCase(), request.data.toLowerCase(),
-        request.valueWei, request.gasLimit, request.maxFeePerGasWei, request.maxPriorityFeePerGasWei,
-        request.nonce, request.amountUsdGAtomic, request.expiresAtMs,
-      ].join(":");
-      const expectedHash = createHash("sha256").update(canonical).digest("hex");
-      if (!/^[0-9a-f]{64}$/.test(hash) || expectedHash !== hash) {
-        return send(response, 400, { error: "EXECUTION_REQUEST_HASH_MISMATCH" });
-      }
-      if (cyclePayout) {
-        const client = await getPool().connect();
-        let open = false;
-        try {
-          await client.query("BEGIN ISOLATION LEVEL READ COMMITTED"); open = true;
-          const lockedCycle = await client.query<{ wallet_address: string; total_payout_usdg_atomic: string }>(
-            `SELECT lower(wallet_address) AS wallet_address,total_payout_usdg_atomic::text
-               FROM abc_private.participant_cycles
-              WHERE id=$1 AND status IN ('PAYOUT_QUEUED','CANCEL_PENDING')
-                AND reserved_usdg_atomic IS NOT NULL
-              FOR UPDATE`,
-            [payoutKey[1]],
-          );
-          const current = lockedCycle.rows[0];
-          if (!current || current.wallet_address !== recipient.toLowerCase() ||
-              current.total_payout_usdg_atomic !== amount.toString()) {
-            await client.query("ROLLBACK"); open = false;
-            return send(response, 409, { error: "PAYOUT_DOES_NOT_MATCH_PENDING_CYCLE" });
-          }
-          const result = await journal.reserve(key, hash, {
+      const result = await journal.reserve(key, hash, {
             chainId: 4663, to: request.to, data: request.data,
             valueWei: BigInt(request.valueWei as string),
             gasLimit: BigInt(request.gasLimit as string),
