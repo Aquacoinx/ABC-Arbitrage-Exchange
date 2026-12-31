@@ -51,7 +51,7 @@ function rpcWith(transferRecipient=recipient):RpcTransport{
    ?{number:"0x20",hash:"0x"+"d".repeat(64),timestamp:"0x65000010"}
    :params[0]==="0xf"?{number:"0xf",hash:returnBlockHash,timestamp:"0x64ffffff"}
    :{number:"0x10",hash:blockHash,timestamp:"0x65000000"};
-  if(method==="eth_call")return "0x";
+  if(method==="eth_call") {\n   const call=params[0] as {to:string;data:string};\n   if(call.data==="0x313ce567")return "0x8";\n   const updated=BigInt("0x65000000");\n   const answer=call.to.toLowerCase()=== "0x78f3556b67e17df817d51ef5a990cdaF09e8d3a9".toLowerCase()?2000n*10n**8n:10n**8n;\n   return "0x"+[1n,answer,updated,updated,1n].map(v=>v.toString(16).padStart(64,"0")).join("");\n  }
   throw new Error("Unexpected RPC "+method);
  };
 }
