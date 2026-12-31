@@ -81,9 +81,6 @@ function validate(policy: ExecutionPolicy, request: ExecutionRequest, nowMs: num
   if (!policy.executionEnabled || !policy.signingEnabled || !policy.broadcastingEnabled) {
     throw new Error("ABC live execution, signing and broadcasting must all be explicitly enabled");
   }
-  if (policy.quoteIssuanceEnabled !== true) {
-    throw new Error("Live execution requires quote issuance to be explicitly enabled");
-  }
   if (!Number.isSafeInteger(policy.chainId) || policy.chainId !== 4663 ||
       request.chainId !== policy.chainId) {
     throw new Error("Execution is restricted to Robinhood Chain 4663");
