@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { keccak256, toHex } from "viem";
 import type { SqlPool } from "./quote-issuer.js";
 import type { RpcTransport } from "./pons-v4-readonly-provider.js";
@@ -78,7 +79,7 @@ export async function processDueParticipantCyclePayouts(input:{
     maxFeePerGasWei:maxFee,maxPriorityFeePerGasWei:priority,
     nonce:rpcBigInt(nonceRaw,"pending nonce"),
     amountUsdGAtomic:unsigned.amountUsdGAtomic,
-    expiresAtMs:now+240_000,idempotencyKey:"abc-payout:"+cycle.id,
+    expiresAtMs:now+240_000,idempotencyKey:"abc-payout:"+cycle.id+":"+randomUUID(),
    };
    const result=await input.executor.execute(request);
    if(result.status==="SUBMITTED") submitted++; else alreadySubmitted++;
@@ -111,7 +112,7 @@ export async function reconcileSubmittedVaultPayouts(input:{
  let finalized=0,pending=0,rejected=0,referralsPending=0;
  for(const row of rows){
   try{
-   const match=/^abc-payout:([0-9a-f-]{36})$/i.exec(row.idempotency_key);
+   const match=/^abc-payout:([0-9a-f-]{36})(?::[0-9a-f-]{36})?$/i.exec(row.idempotency_key);
    const p=row.request_payload;
    if(!match||!p||p.idempotencyKey!==row.idempotency_key||p.chainId!==4663||
       typeof p.to!=="string"||p.to.toLowerCase()!==input.vaultAddress.toLowerCase()||
