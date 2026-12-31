@@ -2,6 +2,7 @@ import { assertExecutionPolicy, type ExecutionPolicy, type ExecutionRequest, typ
 
 export interface Eip1193WalletProvider {
   request(args: { method: string; params?: unknown[] }): Promise<unknown>;
+  isMetaMask?: boolean;
 }
 export interface EvmWalletSubmission {
   status: "SUBMITTED" | "ALREADY_SUBMITTED";
@@ -13,8 +14,8 @@ const TX_HASH = /^0x[0-9a-f]{64}$/i;
 
 export function getInjectedMetaMaskProvider(provider?: Eip1193WalletProvider): Eip1193WalletProvider {
   const injected = provider ?? (typeof window !== "undefined" ? window.ethereum : undefined);
-  if (!injected || typeof injected.request !== "function") {
-    throw new Error("No injected EIP-1193 EVM wallet provider is available in this browser");
+  if (!injected || typeof injected.request !== "function" || injected.isMetaMask !== true) {
+    throw new Error("MetaMask Mobile or MetaMask extension provider is not available in this browser");
   }
   return injected;
 }
