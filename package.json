@@ -9,7 +9,8 @@
     "test": "tsx --test src/domain/*.test.ts $(find src/application -maxdepth 1 -name '*.test.ts' ! -name '*.postgres.test.ts' -print)",
     "test:postgres": "tsx --test --test-concurrency=1 src/application/*.postgres.test.ts",
     "start": "tsx src/server.ts",
-    "test:wallet": "node --test web/assets/*.test.js"
+    "test:wallet": "node --test web/assets/*.test.js",
+    "abc:vault-preflight": "tsx scripts/abc-vault-preflight.ts"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
