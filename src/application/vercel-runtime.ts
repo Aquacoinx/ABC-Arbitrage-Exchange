@@ -329,9 +329,42 @@ function getHandlers() {
   );
   if (!treasuryMaintenance) treasuryMaintenance = createTreasuryMaintenanceHandler(
     pool, process.env.CRON_SECRET ?? null, rpcTransport,
-    rpcTransport && process.env.ABC_PAYOUT_VAULT_ADDRESS && process.env.ABC_PAYOUT_EXECUTOR_ADDRESS
-      ? () => runAutomatedParticipantPayouts(pool!, rpcTransport)
-      : undefined,
+    async () => {
+      const missing: string[] = [];
+      if (!rpcTransport) missing.push("ABC_ROBINHOOD_RPC_URL");
+      if (!process.env.ABC_PAYOUT_VAULT_ADDRESS) missing.push("ABC_PAYOUT_VAULT_ADDRESS");
+      if (!process.env.ABC_PAYOUT_EXECUTOR_ADDRESS) missing.push("ABC_PAYOUT_EXECUTOR_ADDRESS");
+      const executionEnabled = process.env.ABC_AUTOMATED_PAYOUTS_ENABLED === "true" &&
+        process.env.ABC_EXECUTION_ENABLED === "true" &&
+        process.env.ABC_SIGNING_ENABLED === "true" &&
+        process.env.ABC_BROADCASTING_ENABLED === "true" &&
+        process.env.ABC_EMERGENCY_PAUSED === "false";
+      const signerConfiguration = {
+        executor: process.env.ABC_PAYOUT_EXECUTOR_KMS_KEY_ID ? "CONFIGURED" : "NOT_CONFIGURED",
+        policy: process.env.ABC_PAYOUT_POLICY_KMS_KEY_ID ? "CONFIGURED" : "NOT_CONFIGURED",
+        region: process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION ? "CONFIGURED" : "NOT_CONFIGURED",
+      };
+      if (executionEnabled) {
+        if (signerConfiguration.executor === "NOT_CONFIGURED") missing.push("ABC_PAYOUT_EXECUTOR_KMS_KEY_ID");
+        if (signerConfiguration.policy === "NOT_CONFIGURED") missing.push("ABC_PAYOUT_POLICY_KMS_KEY_ID");
+        if (signerConfiguration.region === "NOT_CONFIGURED") missing.push("AWS_REGION");
+        if (!process.env.ABC_PAYOUT_POLICY_SIGNER_ADDRESS) missing.push("ABC_PAYOUT_POLICY_SIGNER_ADDRESS");
+      }
+      if (missing.length) return {
+        status: "CONFIGURATION_INCOMPLETE",
+        missing,
+        signerConfiguration,
+        executionEnabled,
+      };
+      if (!rpcTransport) return {
+        status: "CONFIGURATION_INCOMPLETE",
+        missing: ["ABC_ROBINHOOD_RPC_URL"],
+        signerConfiguration,
+        executionEnabled,
+      };
+      const result = await runAutomatedParticipantPayouts(pool!, rpcTransport);
+      return { ...result, signerConfiguration };
+    },
   );
   if (!adminCycleControls) adminCycleControls = createAdminCycleControlsHandler({
     pool,
