@@ -1,10 +1,12 @@
 import { Pool } from "pg";
+import { decodeFunctionData, keccak256, toHex } from "viem";
 import { createHash } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { SUPABASE_ROOT_CA_PEM } from "../../src/application/supabase-root-ca.js";
 import { createSupabaseParticipantIdentityVerifier } from "../../src/application/participant-registration-api.js";
 import { createPostgresExecutionJournal } from "../../src/application/postgres-execution-journal.js";
 import { ABC_PONS_V4_MARKET } from "../../src/application/abc-pons-v4-market.js";
+import { ABC_RECIPIENT_TREASURY_VAULT_ABI } from "../../src/application/treasury-vault-call.js";
 
 let pool: Pool | undefined;
 function getPool(): Pool {
@@ -74,8 +76,8 @@ export default async function handler(request: IncomingMessage, response: Server
         ? value.request as Record<string, unknown> : null;
       const payoutKey = /^abc-payout:([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})(?::[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})?$/i.exec(key);
       if (!request || !payoutKey || request.idempotencyKey !== key || request.chainId !== 4663 ||
-          typeof request.to !== "string" || request.to.toLowerCase() !== ABC_PONS_V4_MARKET.quoteAssetAddress.toLowerCase() ||
-          typeof request.data !== "string" || !/^0xa9059cbb[0-9a-f]{128}$/i.test(request.data) ||
+          typeof request.to !== "string" || !/^0x[0-9a-f]{40}$/i.test(request.to) ||
+          typeof request.data !== "string" || !/^0x(?:[0-9a-f]{2})+$/i.test(request.data) ||
           !["valueWei","gasLimit","maxFeePerGasWei","maxPriorityFeePerGasWei","nonce","amountUsdGAtomic"].every((field) =>
             typeof request[field] === "string" && /^(0|[1-9][0-9]*)$/.test(request[field] as string)) ||
           typeof request.expiresAtMs !== "number" || !Number.isSafeInteger(request.expiresAtMs)) {
@@ -86,17 +88,11 @@ export default async function handler(request: IncomingMessage, response: Server
       const gasLimit = BigInt(request.gasLimit as string);
       const maxFee = BigInt(request.maxFeePerGasWei as string);
       const maxPriorityFee = BigInt(request.maxPriorityFeePerGasWei as string);
-      const recipientWord = request.data.slice(10, 74);
-      const amountWord = request.data.slice(74, 138);
-      const recipient = "0x" + recipientWord.slice(24);
-      const calldataAmount = BigInt("0x" + amountWord);
-      if (recipientWord.slice(0, 24) !== "0".repeat(24) ||
-          valueWei !== 0n || gasLimit < 21_000n || gasLimit > 200_000n ||
+      if (valueWei !== 0n || gasLimit < 21_000n || gasLimit > 250_000n ||
           maxFee <= 0n || maxFee > 100_000_000_000n ||
           maxPriorityFee < 0n || maxPriorityFee > maxFee || maxPriorityFee > 10_000_000_000n ||
           BigInt(request.nonce as string) < 0n || amount <= 0n || amount > 105_000_000n ||
-          calldataAmount !== amount || request.expiresAtMs <= Date.now() ||
-          request.expiresAtMs > Date.now() + 60_000) {
+          request.expiresAtMs <= Date.now() || request.expiresAtMs > Date.now() + 300_000) {
         return send(response, 400, { error: "EXECUTION_TERMS_OUTSIDE_TREASURY_POLICY" });
       }
       const settlement = await getPool().query(
@@ -125,7 +121,45 @@ export default async function handler(request: IncomingMessage, response: Server
         pending = cycle.rows[0] as { participant_wallet?: string; payout_amount?: string } | undefined;
         cyclePayout = Boolean(pending);
       }
-      if (!pending || pending.participant_wallet !== recipient.toLowerCase() ||
+      let recipient = "";
+      if (cyclePayout) {
+        const vaultAddress = process.env.ABC_PAYOUT_VAULT_ADDRESS || "";
+        if (!/^0x[0-9a-f]{40}$/i.test(vaultAddress) || request.to.toLowerCase() !== vaultAddress.toLowerCase()) {
+          return send(response, 423, { error: "ABC_RECIPIENT_TREASURY_VAULT_NOT_CONFIGURED" });
+        }
+        try {
+          const decoded = decodeFunctionData({
+            abi: ABC_RECIPIENT_TREASURY_VAULT_ABI,
+            data: request.data as `0x${string}`,
+          });
+          if (decoded.functionName !== "executePayout") throw new Error("wrong method");
+          const [vaultRecipient, vaultAmount, payoutId, vaultNonce, expiry, signature] = decoded.args;
+          const expectedPayoutId = keccak256(toHex("ABC:participant-cycle-payout:" + payoutKey[1]));
+          if (payoutId.toLowerCase() !== expectedPayoutId.toLowerCase() ||
+              vaultNonce !== BigInt(expectedPayoutId) || vaultAmount !== amount ||
+              expiry <= BigInt(Math.floor(Date.now() / 1000)) ||
+              expiry > BigInt(Math.floor(Date.now() / 1000) + 300) ||
+              signature.length !== 132) throw new Error("payout authorization mismatch");
+          recipient = vaultRecipient.toLowerCase();
+        } catch {
+          return send(response, 400, { error: "INVALID_VAULT_PAYOUT_CALL" });
+        }
+      } else {
+        if (request.to.toLowerCase() !== ABC_PONS_V4_MARKET.quoteAssetAddress.toLowerCase() ||
+            !/^0xa9059cbb[0-9a-f]{128}$/i.test(request.data)) {
+          return send(response, 400, { error: "INVALID_LEGACY_USDG_TRANSFER" });
+        }
+        const recipientWord = request.data.slice(10, 74);
+        const amountWord = request.data.slice(74, 138);
+        if (recipientWord.slice(0, 24) !== "0".repeat(24)) {
+          return send(response, 400, { error: "INVALID_USDG_TRANSFER_RECIPIENT" });
+        }
+        recipient = ("0x" + recipientWord.slice(24)).toLowerCase();
+        if (BigInt("0x" + amountWord) !== amount) {
+          return send(response, 400, { error: "INVALID_USDG_TRANSFER_AMOUNT" });
+        }
+      }
+      if (!pending || pending.participant_wallet !== recipient ||
           pending.payout_amount !== amount.toString()) {
         return send(response, 409, { error: "PAYOUT_DOES_NOT_MATCH_PENDING_SETTLEMENT" });
       }
