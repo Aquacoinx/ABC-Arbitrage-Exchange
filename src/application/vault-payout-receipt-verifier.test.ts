@@ -41,11 +41,11 @@ function rpcWith(transferRecipient=recipient):RpcTransport{
     {address:usdg,topics:[transferTopic,topicAddress(vault),topicAddress(transferRecipient)],data:"0x"+amount.toString(16).padStart(64,"0"),logIndex:"0x2"}
    ]
   };
-  if(method==="eth_getTransactionByHash"&&params[0]===returnHash)return {
-   hash:returnHash,from:recipient,to:abc,input:"0xa9059cbb"+central.slice(2).padStart(64,"0")+abcAmount.toString(16).padStart(64,"0"),value:"0x0",nonce:"0x1"
+  if(method==="eth_getTransactionByHash"&&params[0]===hash)return {
+   hash,from:executor,to:vault,input:data,value:"0x0",nonce:"0x9",chainId:"0x1237",gas:"0x30d40",maxFeePerGas:"0x3b9aca00",maxPriorityFeePerGas:"0x5f5e100"
   };
   if(method==="eth_getTransactionByHash")return {
-   hash,from:executor,to:vault,input:data,value:"0x0",nonce:"0x9",chainId:"0x1237",gas:"0x30d40",maxFeePerGas:"0x3b9aca00",maxPriorityFeePerGas:"0x5f5e100"
+   hash:returnHash,from:recipient,to:abc,input:"0xa9059cbb"+central.slice(2).padStart(64,"0")+abcAmount.toString(16).padStart(64,"0"),value:"0x0",nonce:"0x1"
   };
   if(method==="eth_getBlockByNumber")return params[0]==="finalized"
    ?{number:"0x20",hash:"0x"+"d".repeat(64),timestamp:"0x65000010"}
