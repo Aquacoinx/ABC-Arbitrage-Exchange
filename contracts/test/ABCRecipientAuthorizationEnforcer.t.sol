@@ -143,7 +143,7 @@ contract ABCRecipientAuthorizationEnforcerTest {
         uint256 beforeBalance = usdg.balanceOf(RECIPIENT);
         _redeem(delegation, _transfer(address(usdg), RECIPIENT, 1_250_000));
         require(usdg.balanceOf(RECIPIENT) == beforeBalance + 1_250_000, "recipient not paid");
-        require(enforcer.usedNonce(manager.getDelegationHash(delegation), 1), "nonce not consumed");
+        require(enforcer.usedNonce(address(treasury), 1), "nonce not consumed");
     }
 
     function testRejectsWrongRecipientAndWrongAmount() public {
@@ -243,9 +243,8 @@ contract ABCRecipientAuthorizationEnforcerTest {
             signature: ""
         });
 
-        bytes32 delegationHash = manager.getDelegationHash(delegation);
         bytes memory policySignature = _signPolicy(
-            delegationHash, nonce, expiry, payoutId, recipient, amount
+            nonce, expiry, payoutId, recipient, amount
         );
         delegation.caveats[0].args = abi.encode(nonce, expiry, payoutId, policySignature);
         _resignDelegation(delegation);
@@ -259,7 +258,6 @@ contract ABCRecipientAuthorizationEnforcerTest {
     }
 
     function _signPolicy(
-        bytes32 delegationHash,
         uint256 nonce,
         uint256 expiry,
         bytes32 payoutId,
@@ -274,8 +272,8 @@ contract ABCRecipientAuthorizationEnforcerTest {
             address(enforcer)
         ));
         bytes32 structHash = keccak256(abi.encode(
-            keccak256("PayoutAuthorization(bytes32 delegationHash,uint256 chainId,address delegator,address token,address recipient,uint256 amount,bytes32 payoutId,uint256 nonce,uint256 expiry)"),
-            delegationHash, uint256(4663), address(treasury), address(usdg), recipient, amount, payoutId, nonce, expiry
+            keccak256("PayoutAuthorization(uint256 chainId,address delegator,address token,address recipient,uint256 amount,bytes32 payoutId,uint256 nonce,uint256 expiry)"),
+            uint256(4663), address(treasury), address(usdg), recipient, amount, payoutId, nonce, expiry
         ));
         bytes32 digest = keccak256(abi.encodePacked("\x19\x01", domain, structHash));
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(POLICY_KEY, digest);
