@@ -18,7 +18,10 @@ function authorized(request: Request, secret: string | null): boolean {
 }
 
 /** Scheduled, secret-protected maintenance. It only releases safely expired quotes and reads accounting. */
-export function createTreasuryMaintenanceHandler(pool: SqlPool, secret: string | null, rpc: RpcTransport | null) {
+export function createTreasuryMaintenanceHandler(
+  pool: SqlPool, secret: string | null, rpc: RpcTransport | null,
+  automatedPayouts?: () => Promise<Record<string, unknown>>,
+) {
   return async (request: Request): Promise<Response> => {
     if (request.method !== "GET" && request.method !== "POST") {
       return new Response(JSON.stringify({ error: "METHOD_NOT_ALLOWED" }), {
@@ -35,12 +38,14 @@ export function createTreasuryMaintenanceHandler(pool: SqlPool, secret: string |
       const cycleExpiry = await releaseExpiredParticipantCycleQuotes(pool, 100);
       if (!rpc) throw new Error("Read-only Robinhood RPC is not configured");
       const receiptReconciliation = await reconcileSubmittedExecutions(pool, rpc, 50);
+      const automatedPayoutReconciliation = automatedPayouts ? await automatedPayouts() : null;
       const reconciliation = await readTreasuryReconciliation(pool);
       const body = JSON.stringify({
         status: reconciliation.reconciled ? "RECONCILED" : "RECONCILIATION_MISMATCH",
         expiry,
         cycleExpiry,
         receiptReconciliation,
+        automatedPayoutReconciliation,
         reconciliation,
       }, (_key, value) => typeof value === "bigint" ? value.toString() : value);
       return new Response(body, {
