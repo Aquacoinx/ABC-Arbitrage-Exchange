@@ -126,9 +126,17 @@ export async function reconcileSubmittedVaultPayouts(input:{
     maxPriorityFeePerGasWei:BigInt(p.maxPriorityFeePerGasWei as string),nonce:BigInt(p.nonce as string),
     amountUsdGAtomic:BigInt(p.amountUsdGAtomic as string),expiresAtMs:p.expiresAtMs,idempotencyKey:row.idempotency_key,
    };
-   const payout=await verifier.verify({transactionHash:row.transaction_hash,request});
    const cycle=await getOperatorCycle(input.pool,match[1]!);
    if(!cycle) throw new Error("Queued participant cycle not found for verified payout");
+   const payout=await verifier.verify({
+    transactionHash:row.transaction_hash,request,
+    participantReturn:{
+     transactionHash:cycle.return_tx_hash,
+     blockNumber:BigInt(cycle.return_block_number),
+     participantWallet:cycle.wallet_address,
+     amountAbcAtomic:BigInt(cycle.abc_returned_atomic),
+    },
+   });
    const result=await finalizeParticipantCyclePayout(input.pool,cycle,payout);
    const save=await input.pool.connect();
    try{
