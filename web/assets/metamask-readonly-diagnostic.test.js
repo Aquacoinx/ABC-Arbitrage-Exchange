@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { runMetaMaskReadOnlyDiagnostic, getMetaMaskInjectedProvider } from "./metamask-readonly-diagnostic.js";
+import { connectMetaMaskReadOnly, runMetaMaskReadOnlyDiagnostic, getMetaMaskInjectedProvider } from "./metamask-readonly-diagnostic.js";
 
 const ACCOUNT = "0xdd9bf2400f154f5fe67ea0c553652beb53b478b1";
 
@@ -12,6 +12,7 @@ function mockProvider(overrides = {}) {
       calls.push(args.method);
       if (args.method === "eth_chainId") return "0x1237";
       if (args.method === "eth_accounts") return [ACCOUNT];
+      if (args.method === "eth_requestAccounts") return [ACCOUNT];
       if (args.method === "net_version") return "4663";
       if (args.method === "eth_getCode") return "0x";
       throw Object.assign(new Error("Unexpected or unsafe RPC method: " + args.method), { code: -32601 });
@@ -25,6 +26,23 @@ test("selects the MetaMask provider from an EIP-6963-style provider list", () =>
   const other = { isMetaMask: false, request() {} };
   const metamask = { isMetaMask: true, request() {} };
   assert.equal(getMetaMaskInjectedProvider({ ethereum: { providers: [other, metamask] } }), metamask);
+});
+
+test("explicit connect asks only for account sharing and returns the provider", async () => {
+  const { provider, calls } = mockProvider();
+  const result = await connectMetaMaskReadOnly({ provider });
+  assert.equal(result.connected, true);
+  assert.deepEqual(result.accounts, [ACCOUNT]);
+  assert.equal(result.provider, provider);
+  assert.deepEqual(calls, ["eth_requestAccounts"]);
+});
+
+test("connect handles an empty account response without treating it as connected", async () => {
+  const { provider, calls } = mockProvider({ async request(args) { calls.push(args.method); return []; } });
+  const result = await connectMetaMaskReadOnly({ provider });
+  assert.equal(result.connected, false);
+  assert.deepEqual(result.accounts, []);
+  assert.deepEqual(calls, ["eth_requestAccounts"]);
 });
 
 test("diagnostic reads chain, already-authorized accounts and code only", async () => {
@@ -45,7 +63,10 @@ test("detects an existing EIP-7702 delegation designator without signing", async
   const { provider } = mockProvider({
     async request(args) {
       if (args.method === "eth_getCode") return "0xef0100" + target.slice(2);
-      return mockProvider().provider.request(args);
+      if (args.method === "eth_chainId") return "0x1237";
+      if (args.method === "eth_accounts") return [ACCOUNT];
+      if (args.method === "net_version") return "4663";
+      throw new Error("unexpected call");
     },
   });
   const result = await runMetaMaskReadOnlyDiagnostic({ provider, expectedAccount: ACCOUNT });
