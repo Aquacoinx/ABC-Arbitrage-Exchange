@@ -1,3 +1,5 @@
+import { decodeFunctionData, keccak256, toHex } from "viem";
+import { ABC_RECIPIENT_TREASURY_VAULT_ABI } from "./treasury-vault-call.js";
 import type { SqlPool } from "./quote-issuer.js";
 import type { ExecutionJournal } from "./execution-controller.js";
 
@@ -22,6 +24,52 @@ export function createPostgresExecutionJournal(pool: SqlPool): ExecutionJournal 
           // rejected (FAILED) attempt may be replaced; RESERVED or SUBMITTED
           // attempts block another transfer for the same participant quote.
           await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [quoteKey]);
+          // Lock the cycle itself so cancellation and payout reservation cannot race.
+          const cycle = await client.query<{
+            wallet_address: string; status: string; total_payout_usdg_atomic: string;
+            reserved_usdg_atomic: string | null; return_tx_hash: string | null;
+            return_block_number: string | null; abc_returned_atomic: string | null;
+          }>(
+            "SELECT lower(wallet_address) AS wallet_address,status,total_payout_usdg_atomic::text,reserved_usdg_atomic::text,return_tx_hash,return_block_number::text,abc_returned_atomic::text FROM abc_private.participant_cycles WHERE id=$1 FOR UPDATE",
+            [payoutKey[1]],
+          );
+          const currentCycle = cycle.rows[0];
+          const vaultAddress = process.env.ABC_PAYOUT_VAULT_ADDRESS ?? "";
+          let validVaultCall = false;
+          try {
+            if (currentCycle && /^0x[0-9a-f]{40}$/i.test(vaultAddress) &&
+                request.to.toLowerCase() === vaultAddress.toLowerCase() &&
+                request.chainId === 4663 && request.valueWei === 0n &&
+                (currentCycle.status === "PAYOUT_QUEUED" || currentCycle.status === "CANCEL_PENDING")) {
+              const decoded = decodeFunctionData({
+                abi: ABC_RECIPIENT_TREASURY_VAULT_ABI,
+                data: request.data as any,
+              });
+              if (decoded.functionName === "executePayout") {
+                const [recipient, amount, payoutId, nonce, expiry, signature] = decoded.args;
+                const expectedPayoutId = keccak256(toHex("ABC:participant-cycle-payout:" + payoutKey[1]));
+                validVaultCall = recipient.toLowerCase() === currentCycle.wallet_address &&
+                  amount === request.amountUsdGAtomic &&
+                  amount === BigInt(currentCycle.total_payout_usdg_atomic) &&
+                  currentCycle.reserved_usdg_atomic !== null &&
+                  BigInt(currentCycle.reserved_usdg_atomic) >= amount &&
+                  currentCycle.return_tx_hash !== null && currentCycle.return_block_number !== null &&
+                  currentCycle.abc_returned_atomic !== null && BigInt(currentCycle.abc_returned_atomic) > 0n &&
+                  payoutId.toLowerCase() === expectedPayoutId.toLowerCase() &&
+                  nonce === BigInt(expectedPayoutId) &&
+                  expiry > BigInt(Math.floor(Date.now() / 1000)) &&
+                  expiry <= BigInt(Math.floor(Date.now() / 1000) + 300) &&
+                  signature.length === 132 && request.expiresAtMs > Date.now() &&
+                  request.expiresAtMs <= Date.now() + 300_000;
+              }
+            }
+          } catch {
+            validVaultCall = false;
+          }
+          if (!validVaultCall) {
+            await client.query("ROLLBACK");
+            return "CONFLICT";
+          }
           const activePayout = await client.query<{ idempotency_key: string }>(
             `SELECT idempotency_key
                FROM abc_private.execution_journal
