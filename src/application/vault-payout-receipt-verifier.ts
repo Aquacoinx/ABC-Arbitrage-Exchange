@@ -86,14 +86,13 @@ export function createVaultPayoutReceiptVerifier(
           input.participantReturn.blockNumber <= 0n) {
         throw new Error("Participant ABC return evidence is invalid");
       }
-      const [chainRaw, receiptRaw, txRaw, finalizedRaw, returnReceiptRaw, returnTxRaw, returnBlockRaw] =
+      const [chainRaw, receiptRaw, txRaw, finalizedRaw, returnReceiptRaw, returnBlockRaw] =
         await Promise.all([
           rpc("eth_chainId", []),
           rpc("eth_getTransactionReceipt", [hash]),
           rpc("eth_getTransactionByHash", [hash]),
           rpc("eth_getBlockByNumber", ["finalized", false]),
           rpc("eth_getTransactionReceipt", [input.participantReturn.transactionHash]),
-          rpc("eth_getTransactionByHash", [input.participantReturn.transactionHash]),
           rpc("eth_getBlockByNumber", ["0x" + input.participantReturn.blockNumber.toString(16), false]),
         ]);
       if (BigInt(String(chainRaw)) !== 4663n) throw new Error("Payout RPC is not Robinhood Chain");
@@ -101,7 +100,6 @@ export function createVaultPayoutReceiptVerifier(
           !txRaw || typeof txRaw !== "object" ||
           !finalizedRaw || typeof finalizedRaw !== "object" ||
           !returnReceiptRaw || typeof returnReceiptRaw !== "object" ||
-          !returnTxRaw || typeof returnTxRaw !== "object" ||
           !returnBlockRaw || typeof returnBlockRaw !== "object") {
         throw new Error("Payout, participant return or finalized block evidence is unavailable");
       }
@@ -109,7 +107,6 @@ export function createVaultPayoutReceiptVerifier(
       const tx = txRaw as Transaction;
       const finalized = finalizedRaw as Block;
       const returnReceipt = returnReceiptRaw as Receipt;
-      const returnTx = returnTxRaw as Transaction;
       const returnBlock = returnBlockRaw as Block;
 
       if (returnReceipt.transactionHash?.toLowerCase() !== input.participantReturn.transactionHash.toLowerCase() ||
@@ -121,23 +118,9 @@ export function createVaultPayoutReceiptVerifier(
           returnBlock.hash?.toLowerCase() !== returnReceipt.blockHash.toLowerCase()) {
         throw new Error("Participant ABC return block is not canonical");
       }
-      if (returnReceipt.from?.toLowerCase() !== input.participantReturn.participantWallet.toLowerCase()) {
-        throw new Error("Participant ABC return receipt sender mismatch");
-      }
-      if (returnTx.hash && returnTx.hash.toLowerCase() !== input.participantReturn.transactionHash.toLowerCase()) {
-        throw new Error("Participant ABC return transaction hash mismatch");
-      }
-      if (returnTx.from?.toLowerCase() !== input.participantReturn.participantWallet.toLowerCase()) {
-        throw new Error("Participant ABC return transaction sender mismatch");
-      }
-      if (returnTx.to?.toLowerCase() !== market.tokenAddress.toLowerCase()) {
-        throw new Error("Participant ABC return transaction token mismatch");
-      }
-      const returnData = "0xa9059cbb" +
-        market.centralWallet.slice(2).toLowerCase().padStart(64, "0") +
-        input.participantReturn.amountAbcAtomic.toString(16).padStart(64, "0");
-      if (returnTx.input?.toLowerCase() !== returnData) {
-        throw new Error("Participant ABC return calldata does not match exact cycle quantity");
+      if (returnReceipt.from?.toLowerCase() !== input.participantReturn.participantWallet.toLowerCase() ||
+          returnReceipt.to?.toLowerCase() !== market.tokenAddress.toLowerCase()) {
+        throw new Error("Participant ABC return receipt sender or token mismatch");
       }
       const returnTransfers = returnReceipt.logs.filter((log) =>
         log.address?.toLowerCase() === market.tokenAddress.toLowerCase() &&
