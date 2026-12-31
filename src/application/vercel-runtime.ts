@@ -362,8 +362,16 @@ function getHandlers() {
         signerConfiguration,
         executionEnabled,
       };
-      const result = await runAutomatedParticipantPayouts(pool!, rpcTransport);
-      return { ...result, signerConfiguration };
+      try {
+        const result = await runAutomatedParticipantPayouts(pool!, rpcTransport);
+        return { ...result, signerConfiguration };
+      } catch (error) {
+        return {
+          status: "FAILED",
+          reason: error instanceof Error ? error.message : "PAYOUT_AUTOMATION_FAILED",
+          signerConfiguration,
+        };
+      }
     },
   );
   if (!adminCycleControls) adminCycleControls = createAdminCycleControlsHandler({
