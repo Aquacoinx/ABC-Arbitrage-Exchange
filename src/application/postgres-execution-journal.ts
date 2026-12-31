@@ -72,6 +72,20 @@ export function createPostgresExecutionJournal(pool: SqlPool): ExecutionJournal 
             await client.query("ROLLBACK");
             return "CONFLICT";
           }
+          // A RESERVED row is created before signing. Broadcasting cannot begin
+          // until markSubmitted persists the deterministic transaction hash, so
+          // an abandoned reservation older than ten minutes is safe to release.
+          // SUBMITTED rows are never expired here: receipt reconciliation owns them.
+          await client.query(
+            `UPDATE abc_private.execution_journal
+                SET status = 'FAILED',
+                    failure_reason = 'Abandoned pre-broadcast reservation expired; safe to retry',
+                    updated_at = clock_timestamp()
+              WHERE (idempotency_key = $1 OR idempotency_key LIKE $2)
+                AND status = 'RESERVED'
+                AND updated_at < clock_timestamp() - INTERVAL '10 minutes'`,
+            [quoteKey, quoteKey + ":%"],
+          );
           const activePayout = await client.query<{ idempotency_key: string }>(
             `SELECT idempotency_key
                FROM abc_private.execution_journal
