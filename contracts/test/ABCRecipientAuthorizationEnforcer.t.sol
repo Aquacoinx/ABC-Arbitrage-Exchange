@@ -10,6 +10,7 @@ interface VmABC {
     function sign(uint256 privateKey, bytes32 digest) external returns (uint8 v, bytes32 r, bytes32 s);
     function warp(uint256 timestamp) external;
     function chainId(uint256 newChainId) external;
+    function etch(address target, bytes calldata code) external;
 }
 
 contract MockUSDG {
@@ -98,6 +99,7 @@ contract ABCRecipientAuthorizationEnforcerTest {
     address private constant RECIPIENT = address(0xABC);
     address private constant OTHER_RECIPIENT = address(0xBAD);
     address private constant ANY_DELEGATE = address(0xa11);
+    address private constant USDG_TOKEN = 0x5fc5360d0400a0fd4f2af552add042d716f1d168;
 
     DelegationManager private manager;
     ABCRecipientAuthorizationEnforcer private enforcer;
@@ -114,7 +116,8 @@ contract ABCRecipientAuthorizationEnforcerTest {
         policySigner = vm.addr(POLICY_KEY);
         manager = new DelegationManager(address(this));
         enforcer = new ABCRecipientAuthorizationEnforcer();
-        usdg = new MockUSDG();
+        vm.etch(USDG_TOKEN, address(new MockUSDG()).code);
+        usdg = MockUSDG(USDG_TOKEN);
         otherToken = new MockUSDG();
         treasury = new MockDeleGator(address(manager), owner);
         usdg.mint(address(treasury), 100_000_000);
