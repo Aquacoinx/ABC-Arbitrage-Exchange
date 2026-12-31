@@ -22,7 +22,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#09111d;border:1px so
 <main>
  <div class="eyebrow">ABC · wallet diagnostics</div>
  <h1>MetaMask mobile compatibility</h1>
- <p>Connect only shares your selected wallet address with this diagnostic page. It does not request a signature, delegation authorization, token approval, or transaction.</p>
+ <p>Connecting shares your selected wallet address. A separate optional test makes one EIP-7702 authorization-signing request only after you explicitly click its button. No token approval or transaction is requested.</p>
  <div class="notice">Open inside MetaMask Mobile. Select the Treasury wallet before connecting. MetaMask will show an account-access prompt; approve only if the displayed site is this diagnostic page.</div>
  <div class="actions">
   <button id="connect" type="button">Connect wallet (read-only)</button>
@@ -42,6 +42,7 @@ const status = document.getElementById("status");
 const output = document.getElementById("result");
 const expectedAccount = "0xdd9bf2400f154f5fe67ea0c553652beb53b478b1";
 let connectedProvider = null;
+let signingTestAttempted = false;
 
 connectButton.addEventListener("click", async () => {
   connectButton.disabled = true;
@@ -94,9 +95,10 @@ runButton.addEventListener("click", async () => {
   }
 });
 signTestButton.addEventListener("click", async () => {
-  if (!connectedProvider || signTestButton.disabled) return;
+  if (!connectedProvider || signTestButton.disabled || signingTestAttempted) return;
   const confirmed = window.confirm("One EIP-7702 authorization-signing request only.\n\nAccount: Treasury wallet\nChain: Robinhood Chain 4663\nDelegate: 0x63c0c19a282a1b52b07dd5a65b58948a07dae32b (same target already installed)\n\nThe returned signature will be discarded. Nothing will be submitted or broadcast. Continue to MetaMask?");
   if (!confirmed) { status.textContent = "Signing test cancelled before contacting MetaMask."; return; }
+  signingTestAttempted = true;
   signTestButton.disabled = true;
   status.textContent = "Requesting one EIP-7702 authorization signature from MetaMask…";
   try {
@@ -108,7 +110,7 @@ signTestButton.addEventListener("click", async () => {
     const message = error instanceof Error ? error.message : String(error);
     output.textContent = JSON.stringify({ signingCapability: code === 4200 || code === -32601 || code === -32602 ? "UNSUPPORTED_BY_WALLET" : code === 4001 ? "USER_REJECTED" : "NOT_CONFIRMED", errorCode: Number.isInteger(code) ? code : null, message, fallbackMethodsAttempted: [], authorizationBroadcast: false, transactionBroadcast: false, broadcastAttempted: false }, null, 2);
     status.textContent = code === 4001 ? "Signing request was rejected in MetaMask. No broadcast occurred." : "Signing capability was not established. No fallback signing method or broadcast was attempted.";
-  } finally { signTestButton.disabled = false; }
+  } finally { signTestButton.disabled = true; }
 });
 </script>
 </body>
