@@ -13,7 +13,7 @@ contract ABCEIP7702AuthorizationEncodingTest {
     VmEIP7702 private constant vm = VmEIP7702(address(uint160(uint256(keccak256("hevm cheat code")))));
     uint256 private constant OWNER_KEY = 0x7702;
     uint256 private constant RH_CHAIN_ID = 4663;
-    address private constant DELEGATOR_IMPLEMENTATION = 0x63c0c19a282a1b52b07dd5a65b58948a07dae32b;
+    address private constant DELEGATOR_IMPLEMENTATION = 0x63c0c19a282a1B52b07dD5a65b58948A07DAE32B;
 
     function testSignsAndRecoversRobinhoodChainAuthorizationOffline() public {
         bytes32 digest = _authorizationDigest(RH_CHAIN_ID, DELEGATOR_IMPLEMENTATION, 0);
