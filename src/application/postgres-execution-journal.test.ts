@@ -57,7 +57,7 @@ const tx = "0x" + "b".repeat(64);
 const request: ExecutionRequest = {
   chainId: 4663, to: "0x1111111111111111111111111111111111111111",
   data: "0xa9059cbb" + "0".repeat(128), valueWei: 0n, gasLimit: 100000n,
-  maxFeePerGasWei: 1000000000n, nonce: 1n, amountUsdGAtomic: 1000000n,
+  maxFeePerGasWei: 1000000000n, maxPriorityFeePerGasWei: 100000000n, nonce: 1n, amountUsdGAtomic: 1000000n,
   expiresAtMs: 1_900_000_000_000, idempotencyKey: key,
 };
 
