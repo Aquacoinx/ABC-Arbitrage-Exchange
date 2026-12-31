@@ -17,6 +17,13 @@ function authorized(request: Request, secret: string | null): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+export function payoutWorkerFailed(result: Record<string, unknown>): boolean {
+  if (result.status === "FAILED" || result.status === "CONFIGURATION_INCOMPLETE") return true;
+  const execution = result.execution;
+  return typeof execution === "object" && execution !== null &&
+    "failed" in execution && Number((execution as { failed: unknown }).failed) > 0;
+}
+
 /** Scheduled, secret-protected maintenance. Payout health is part of the worker result. */
 export function createTreasuryMaintenanceHandler(
   pool: SqlPool, secret: string | null, rpc: RpcTransport | null,
@@ -42,11 +49,7 @@ export function createTreasuryMaintenanceHandler(
         ? await automatedPayouts()
         : { status: "CONFIGURATION_INCOMPLETE", reason: "PAYOUT_WORKER_NOT_CONFIGURED" };
       const reconciliation = await readTreasuryReconciliation(pool);
-      const payoutStatus = automatedPayoutReconciliation.status;
-      const execution = automatedPayoutReconciliation.execution;
-      const payoutFailed = payoutStatus === "FAILED" || payoutStatus === "CONFIGURATION_INCOMPLETE" ||
-        (typeof execution === "object" && execution !== null &&
-          "failed" in execution && Number((execution as { failed: unknown }).failed) > 0);
+      const payoutFailed = payoutWorkerFailed(automatedPayoutReconciliation);
       const healthy = reconciliation.reconciled && !payoutFailed;
       const body = JSON.stringify({
         status: !healthy
