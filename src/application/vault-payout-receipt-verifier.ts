@@ -3,19 +3,20 @@ import type { RpcTransport } from "./pons-v4-readonly-provider.js";
 import type { ExecutionRequest } from "./execution-controller.js";
 import { ABC_RECIPIENT_TREASURY_VAULT_ABI } from "./treasury-vault-call.js";
 import { ABC_PONS_V4_MARKET as market } from "./abc-pons-v4-market.js";
+import { gasCostWei, readGasCostUsdGAtomic } from "./settlement-verifier.js";
 
 const HASH=/^0x[0-9a-f]{64}$/i;
 const ADDRESS=/^0x[0-9a-f]{40}$/i;
 const PAYOUT_EVENT=keccak256(toHex("PayoutExecuted(bytes32,uint256,address,uint256)"));
 const TRANSFER_EVENT=keccak256(toHex("Transfer(address,address,uint256)"));
-interface RpcLog { address:string; topics:string[]; data:string; }
+interface RpcLog { address:string; topics:string[]; data:string; logIndex:string; }
 interface Receipt { transactionHash:string; blockNumber:string; blockHash:string; status:string; from:string; to:string|null; gasUsed:string; effectiveGasPrice?:string; transactionIndex:string; logs:RpcLog[]; }
 interface Transaction { hash:string; from:string; to:string|null; input:string; value:string; nonce:string; chainId?:string; gas?:string; maxFeePerGas?:string; maxPriorityFeePerGas?:string; }
 interface Block { number:string; hash:string; timestamp:string; }
 export interface VerifiedVaultPayoutReceipt {
  transactionHash:string; status:"FINALIZED_SUCCESS"; chainId:4663;
  executor:string; vault:string; recipient:string; amountUsdGAtomic:string;
- payoutId:Hex; nonce:string; blockNumber:string; blockHash:string;
+ payoutId:Hex; nonce:string; payoutTxHash:string; payoutLogIndex:number; payoutAmountUsdGAtomic:bigint; payoutGasCostWei:bigint; payoutExecutionCostUsdGAtomic:bigint; payoutBlockNumber:bigint; payoutBlockTimestamp:number; blockNumber:string; blockHash:string;
  blockTimestamp:string; confirmations:string; gasUsed:string; effectiveGasPriceWei:string;
 }
 
@@ -50,7 +51,11 @@ export function createVaultPayoutReceiptVerifier(rpc:RpcTransport, expectedExecu
    const mined=minedRaw as Block,minedNumber=BigInt(receipt.blockNumber),finalizedNumber=BigInt(finalized.number);
    if(mined.hash.toLowerCase()!==receipt.blockHash.toLowerCase()||mined.number!==receipt.blockNumber||minedNumber>finalizedNumber) throw new Error("Vault payout is not canonically finalized");
    if(!receipt.effectiveGasPrice||BigInt(receipt.gasUsed)<=0n) throw new Error("Receipt gas evidence unavailable");
-   return {transactionHash:hash.toLowerCase(),status:"FINALIZED_SUCCESS",chainId:4663,executor:expectedExecutor.toLowerCase(),vault:expectedVault.toLowerCase(),recipient:recipient.toLowerCase(),amountUsdGAtomic:amount.toString(),payoutId,nonce:nonce.toString(),blockNumber:minedNumber.toString(),blockHash:receipt.blockHash.toLowerCase(),blockTimestamp:BigInt(mined.timestamp).toString(),confirmations:(finalizedNumber-minedNumber+1n).toString(),gasUsed:BigInt(receipt.gasUsed).toString(),effectiveGasPriceWei:BigInt(receipt.effectiveGasPrice).toString()};
+   const gasWei=gasCostWei(receipt as never,tx);
+   const payoutGasUsdG=await readGasCostUsdGAtomic(rpc,gasWei,minedNumber,BigInt(mined.timestamp));
+   const payoutLogIndex=Number(BigInt(transferLogs[0]!.logIndex));
+   if(!Number.isSafeInteger(payoutLogIndex)||payoutLogIndex<0) throw new Error("USDG transfer log index is invalid");
+   return {payoutTxHash:hash.toLowerCase(),payoutLogIndex,payoutAmountUsdGAtomic:amount,payoutGasCostWei:gasWei,payoutExecutionCostUsdGAtomic:payoutGasUsdG,payoutBlockNumber:minedNumber,payoutBlockTimestamp:Number(BigInt(mined.timestamp)),transactionHash:hash.toLowerCase(),status:"FINALIZED_SUCCESS",chainId:4663,executor:expectedExecutor.toLowerCase(),vault:expectedVault.toLowerCase(),recipient:recipient.toLowerCase(),amountUsdGAtomic:amount.toString(),payoutId,nonce:nonce.toString(),blockNumber:minedNumber.toString(),blockHash:receipt.blockHash.toLowerCase(),blockTimestamp:BigInt(mined.timestamp).toString(),confirmations:(finalizedNumber-minedNumber+1n).toString(),gasUsed:BigInt(receipt.gasUsed).toString(),effectiveGasPriceWei:BigInt(receipt.effectiveGasPrice).toString()};
   }
  };
 }
