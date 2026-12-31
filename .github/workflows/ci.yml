@@ -50,6 +50,8 @@ jobs:
       - name: Verify finalized creator-fee claim attribution (read-only)
         run: node scripts/abc-verify-claim-history.mjs
       - run: npm run check
+      - name: Test ABC MetaMask delegated payout caveat (local Foundry only)
+        run: forge test --root . --match-path 'contracts/test/*.t.sol' -vv
       - name: Install PostgreSQL client
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
       - name: Start pinned Robinhood Chain mainnet fork for immediate quote verification
