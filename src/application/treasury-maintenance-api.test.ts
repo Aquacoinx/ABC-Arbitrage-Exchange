@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { payoutWorkerFailed } from "./treasury-maintenance-api.js";
+import { isAuthorizedMaintenanceRequest, payoutWorkerFailed } from "./treasury-maintenance-api.js";
 
 test("payout health fails when any payout attempt failed", () => {
   assert.equal(payoutWorkerFailed({
@@ -29,4 +29,14 @@ test("payout health remains healthy while submitted transactions await receipt f
     reconciliation: { scanned: 2, finalized: 0, pending: 2, rejected: 0, referralsPending: 0 },
     execution: { scanned: 0, submitted: 0, alreadySubmitted: 0, skipped: 0, failed: 0 },
   }), false);
+});
+
+test("scheduler bearer authentication accepts only the exact configured secret value", () => {
+  const request = new Request("https://example.test/api/cron/treasury-maintenance", {
+    method: "POST",
+    headers: { authorization: "Bearer shared-secret-value" },
+  });
+  assert.equal(isAuthorizedMaintenanceRequest(request, "shared-secret-value"), true);
+  assert.equal(isAuthorizedMaintenanceRequest(request, "different-secret-value"), false);
+  assert.equal(isAuthorizedMaintenanceRequest(request, null), false);
 });
