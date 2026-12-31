@@ -1,6 +1,6 @@
 import { Pool } from "pg";
 import { KMSClient } from "@aws-sdk/client-kms";
-import { toFunctionSelector } from "viem";
+import { keccak256, toFunctionSelector } from "viem";
 import { SUPABASE_ROOT_CA_PEM } from "./supabase-root-ca.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createParticipantStatusHandler, createSupabaseAccessTokenVerifier } from "./participant-api.js";
@@ -75,8 +75,11 @@ async function runAutomatedParticipantPayouts(pool: Pool, rpc: ReturnType<typeof
     throw new Error("Automated payout requires distinct executor, policy signer and MetaMask owner identities and KMS keys");
   }
   const vaultCode = await rpc("eth_getCode", [vaultAddress, "latest"]);
-  if (typeof vaultCode !== "string" || !/^0x[0-9a-f]+$/i.test(vaultCode) || vaultCode === "0x") {
-    throw new Error("Configured recipient treasury vault has no deployed contract code");
+  const expectedVaultCodeHash = process.env.ABC_PAYOUT_VAULT_RUNTIME_CODE_HASH || "";
+  if (typeof vaultCode !== "string" || !/^0x[0-9a-f]+$/i.test(vaultCode) || vaultCode === "0x" ||
+      !/^0x[0-9a-f]{64}$/i.test(expectedVaultCodeHash) ||
+      keccak256(vaultCode as `0x${string}`).toLowerCase() !== expectedVaultCodeHash.toLowerCase()) {
+    throw new Error("Recipient treasury vault runtime bytecode does not match the pinned deployed artifact");
   }
   const readVaultWord = async (signature: string): Promise<bigint> => {
     const data = toFunctionSelector(signature);
