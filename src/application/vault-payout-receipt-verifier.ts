@@ -123,7 +123,7 @@ export function createVaultPayoutReceiptVerifier(
         BigInt(log.data) === input.participantReturn.amountAbcAtomic
       );
       if (returnTransfers.length !== 1) {
-        throw new Error("Participant ABC return receipt does not prove exact transfer to central wallet");
+        throw new Error("Participant ABC return receipt does not prove exact transfer to central wallet: " + JSON.stringify(returnReceipt.logs.map(log => ({address:log.address?.toLowerCase()===market.tokenAddress.toLowerCase(),topic:log.topics?.[0]?.toLowerCase()===TRANSFER_EVENT,length:log.topics.length===3,from:log.topics[1]?.slice(-40).toLowerCase(),expectedFrom:input.participantReturn.participantWallet.slice(2).toLowerCase(),to:log.topics[2]?.slice(-40).toLowerCase(),expectedTo:market.centralWallet.slice(2).toLowerCase(),data:/^0x[0-9a-f]{64}$/i.test(log.data),amount:BigInt(log.data).toString(),expectedAmount:input.participantReturn.amountAbcAtomic.toString()}))));
       }
 
       if (receipt.transactionHash?.toLowerCase() !== hash.toLowerCase() || receipt.status !== "0x1") {
