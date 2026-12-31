@@ -460,7 +460,10 @@ test("read-only treasury audit reconciles verified fee receipts and accounting l
     if (method === "eth_call") return "0x" + (270000000n).toString(16).padStart(64, "0");
     return null;
   };
-  const maintenance = createTreasuryMaintenanceHandler(pool, "audit-cron-secret", maintenanceRpc);
+  const maintenance = createTreasuryMaintenanceHandler(
+    pool, "audit-cron-secret", maintenanceRpc,
+    async () => ({ status: "DISABLED" }),
+  );
   const unauthorized = await maintenance(new Request("https://abc.test/api/cron/treasury-maintenance"));
   assert.equal(unauthorized.status, 401);
   const authorized = await maintenance(new Request("https://abc.test/api/cron/treasury-maintenance", {
