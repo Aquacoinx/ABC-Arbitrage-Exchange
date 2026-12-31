@@ -116,7 +116,7 @@ test("Postgres journal allows only one active payout attempt per quote and permi
   const secondRequest = payoutRequest(secondKey);
   assert.equal(await journal.reserve(firstKey, hash, firstRequest), "RESERVED");
   assert.equal(await journal.reserve(secondKey, hash, secondRequest), "CONFLICT");
-  await journal.markFailed(firstKey, "Explicit OKX user rejection (4001)");
+  await journal.markFailed(firstKey, "Explicit wallet rejection (4001)");
   assert.equal(await journal.reserve(secondKey, hash, secondRequest), "RESERVED");
 });
 
