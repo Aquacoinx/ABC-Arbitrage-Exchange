@@ -1073,10 +1073,10 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
         }
         const execution = await client.query(
           `SELECT id FROM abc_private.execution_journal
-            WHERE idempotency_key LIKE $1
+            WHERE (idempotency_key=$1 OR idempotency_key LIKE $2)
               AND status IN ('RESERVED','SUBMITTED')
             FOR UPDATE`,
-          [`abc-payout:${current.id}:%`],
+          [`abc-payout:${current.id}`,`abc-payout:${current.id}:%`],
         );
         if (execution.rows.length) throw new Error("CYCLE_PAYOUT_ALREADY_IN_PROGRESS");
         const principal = BigInt(current.purchase_cost_usdg_atomic);
