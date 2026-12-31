@@ -32,6 +32,6 @@ for address in "${ADDRESSES[@]}"; do
     exit 1
   fi
 done
-version="$(cast call "$MANAGER" "VERSION()(string)" --rpc-url "$RPC")"
+version="$(cast call "$MANAGER" "VERSION()(string)" --rpc-url "$RPC" | tr -d '"\n')"
 test "$version" = "1.3.0"
 echo "Verified chain $CHAIN_ID; MetaMask DelegationManager $MANAGER reports v$version; all published v1.3.0 addresses contain bytecode."
