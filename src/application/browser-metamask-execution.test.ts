@@ -20,7 +20,7 @@ const request: ExecutionRequest = {
 
 test("MetaMask browser composition journals through the protected API before wallet broadcast", async () => {
   const actions: string[] = [];
-  const adapter = createBrowserOkxWalletExecutionAdapter({
+  const adapter = createBrowserEvmWalletExecutionAdapter({
     provider: { async request({ method }) {
       if (method === "eth_chainId") return "0x1237";
       if (method === "eth_accounts") return [treasury];
