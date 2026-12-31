@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { keccak256 } from "viem";
 import { createControlledExecutor, type ExecutionJournal, type ExecutionPolicy } from "./execution-controller.js";
 
 const request = {
@@ -87,7 +88,7 @@ test("wrong chain, target, selector, native value and exposure are rejected", as
 });
 
 test("valid explicitly authorized request uses injected signer and broadcaster once", async () => {
-  let signCalls = 0, broadcastCalls = 0, submitted = "";
+  let signCalls = 0, broadcastCalls = 0, submitted = "";\n  const raw = "0x" + "12".repeat(100);\n  const expectedHash = keccak256(raw as `0x${string}`);
   const executor = createControlledExecutor({
     getPolicy: async () => policy({ executionEnabled: true, signingEnabled: true, broadcastingEnabled: true, quoteIssuanceEnabled: true }),
     signer: { signTransaction: async () => { signCalls++; return "0x" + "12".repeat(100); } },
@@ -99,10 +100,10 @@ test("valid explicitly authorized request uses injected signer and broadcaster o
     now: () => 1_000_000,
   });
   const result = await executor.execute(request);
-  assert.deepEqual(result, { status: "SUBMITTED", transactionHash: "0x" + "b".repeat(64) });
+  assert.deepEqual(result, { status: "SUBMITTED", transactionHash: expectedHash });
   assert.equal(signCalls, 1);
   assert.equal(broadcastCalls, 1);
-  assert.equal(submitted, "0x" + "b".repeat(64));
+  assert.equal(submitted, expectedHash);
 });
 
 test("replayed execution key returns existing result without signing again", async () => {
@@ -138,7 +139,7 @@ test("journal failure after successful broadcast does not mark transaction faile
   const executor = createControlledExecutor({
     getPolicy: async () => policy({ executionEnabled: true, signingEnabled: true, broadcastingEnabled: true, quoteIssuanceEnabled: true }),
     signer: { signTransaction: async () => "0x" + "12".repeat(100) },
-    broadcaster: { broadcastRawTransaction: async () => "0x" + "d".repeat(64) },
+    broadcaster: { broadcastRawTransaction: async () => { broadcasts++; return "0x" + "d".repeat(64); } },
     journal: { ...journal(), markSubmitted: async () => { throw new Error("database unavailable"); }, markFailed: async () => { failed++; } },
     now: () => 1_000_000,
   });
