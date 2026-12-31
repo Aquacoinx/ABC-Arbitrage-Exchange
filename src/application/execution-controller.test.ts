@@ -136,8 +136,8 @@ test("broadcast transport failure keeps reservation open for chain reconciliatio
   assert.equal(failed, 0);
 });
 
-test("journal failure after successful broadcast does not mark transaction failed", async () => {
-  let failed = 0;
+test("journal failure before broadcast prevents an ambiguous transaction submission", async () => {
+  let failed = 0, broadcasts = 0;
   const executor = createControlledExecutor({
     getPolicy: async () => policy({ executionEnabled: true, signingEnabled: true, broadcastingEnabled: true, quoteIssuanceEnabled: true }),
     signer: { signTransaction: async () => "0x" + "12".repeat(100) },
@@ -147,4 +147,5 @@ test("journal failure after successful broadcast does not mark transaction faile
   });
   await assert.rejects(executor.execute({ ...request, idempotencyKey: "abc-journal-ambiguous-01" }), /database unavailable/);
   assert.equal(failed, 0);
+  assert.equal(broadcasts, 0);
 });
