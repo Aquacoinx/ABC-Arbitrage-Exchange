@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.23;
 
-/// @notice Minimal ABI-compatible declaration used by the test-only ABC caveat.
-/// MetaMask Delegation Framework v1.3.0 defines ModeCode as a bytes32 user type.
-type ModeCode is bytes32;
+import { CaveatEnforcer } from "../lib/delegation-framework/src/enforcers/CaveatEnforcer.sol";
+import { ModeCode } from "../lib/delegation-framework/src/utils/Types.sol";
 
-/// @notice Per-payout authorization gate for ABC's delegated USDG transfers.
-/// @dev This contract is NOT deployed. It must be audited and tested against the
-/// exact MetaMask Delegation Framework release before any production use.
-contract ABCRecipientAuthorizationEnforcer {
+interface IABCUSDG {
+    function balanceOf(address account) external view returns (uint256);
+}
+
+/// @notice Test-only per-payout authorization caveat for delegated ABC USDG payouts.
+/// @dev Compiled against the pinned MetaMask Delegation Framework v1.3.0.
+///      This contract is not deployed and is not approved for production use.
+contract ABCRecipientAuthorizationEnforcer is CaveatEnforcer {
     bytes4 private constant ERC20_TRANSFER = 0xa9059cbb;
     uint256 private constant SECP256K1_HALF_N =
         0x7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0;
@@ -23,11 +26,15 @@ contract ABCRecipientAuthorizationEnforcer {
 
     mapping(bytes32 delegationHash => mapping(uint256 nonce => bool used)) public usedNonce;
     mapping(bytes32 delegationHash => mapping(bytes32 payoutId => bool used)) public usedPayoutId;
+    mapping(bytes32 payoutKey => uint256 recipientBalanceBefore) private _recipientBalanceBefore;
+    mapping(bytes32 payoutKey => uint256 expectedAmount) private _expectedAmount;
+    mapping(bytes32 payoutKey => address recipient) private _expectedRecipient;
+    mapping(bytes32 payoutKey => address token) private _expectedToken;
 
     error WrongChain();
     error WrongManager();
     error WrongDelegator();
-    error InvalidMode();
+    error UnauthorizedRedeemer();
     error InvalidExecution();
     error InvalidToken();
     error NativeValueForbidden();
@@ -37,6 +44,7 @@ contract ABCRecipientAuthorizationEnforcer {
     error AuthorizationExpired();
     error AuthorizationReplay();
     error InvalidPolicySignature();
+    error ExecutionNotCompleted();
 
     event PayoutAuthorizationConsumed(
         bytes32 indexed delegationHash,
@@ -46,7 +54,7 @@ contract ABCRecipientAuthorizationEnforcer {
         uint256 amount
     );
 
-    /// @param _terms abi.encode(manager, delegator, token, policySigner, maxPerPayout)
+    /// @param _terms abi.encode(manager, delegator, token, policySigner, allowedRedeemer, maxPerPayout)
     /// @param _args abi.encode(nonce, expiry, payoutId, policySignature)
     function beforeHook(
         bytes calldata _terms,
@@ -55,17 +63,29 @@ contract ABCRecipientAuthorizationEnforcer {
         bytes calldata _executionCalldata,
         bytes32 _delegationHash,
         address _delegator,
-        address
-    ) external {
+        address _redeemer
+    )
+        public
+        override
+        onlySingleCallTypeMode(_mode)
+        onlyDefaultExecutionMode(_mode)
+    {
         if (block.chainid != 4663) revert WrongChain();
-        if (ModeCode.unwrap(_mode) != bytes32(0)) revert InvalidMode();
 
-        (address manager, address treasury, address token, address policySigner, uint256 maxPerPayout) =
-            abi.decode(_terms, (address, address, address, address, uint256));
+        (
+            address manager,
+            address treasury,
+            address token,
+            address policySigner,
+            address allowedRedeemer,
+            uint256 maxPerPayout
+        ) = abi.decode(_terms, (address, address, address, address, address, uint256));
+
         if (msg.sender != manager) revert WrongManager();
         if (_delegator != treasury) revert WrongDelegator();
+        if (_redeemer != allowedRedeemer) revert UnauthorizedRedeemer();
 
-        if (_executionCalldata.length != 120) revert InvalidExecution();
+        if (_executionCalldata.length < 120) revert InvalidExecution();
         address target = address(bytes20(_executionCalldata[0:20]));
         uint256 value = uint256(bytes32(_executionCalldata[20:52]));
         bytes calldata callData = _executionCalldata[52:];
@@ -99,15 +119,46 @@ contract ABCRecipientAuthorizationEnforcer {
             revert InvalidPolicySignature();
         }
 
-        // Effects are rolled back if the delegated token transfer later reverts.
+        bytes32 payoutKey = keccak256(abi.encode(_delegationHash, payoutId));
+        _recipientBalanceBefore[payoutKey] = IABCUSDG(token).balanceOf(recipient);
+        _expectedAmount[payoutKey] = amount;
+        _expectedRecipient[payoutKey] = recipient;
+        _expectedToken[payoutKey] = token;
         usedNonce[_delegationHash][nonce] = true;
         usedPayoutId[_delegationHash][payoutId] = true;
+
         emit PayoutAuthorizationConsumed(_delegationHash, payoutId, nonce, recipient, amount);
     }
 
-    function beforeAllHook(bytes calldata, bytes calldata, ModeCode, bytes calldata, bytes32, address, address) external pure {}
-    function afterHook(bytes calldata, bytes calldata, ModeCode, bytes calldata, bytes32, address, address) external pure {}
-    function afterAllHook(bytes calldata, bytes calldata, ModeCode, bytes calldata, bytes32, address, address) external pure {}
+    function afterHook(
+        bytes calldata,
+        bytes calldata _args,
+        ModeCode _mode,
+        bytes calldata,
+        bytes32 _delegationHash,
+        address,
+        address
+    )
+        public
+        override
+        onlySingleCallTypeMode(_mode)
+        onlyDefaultExecutionMode(_mode)
+    {
+        (, , bytes32 payoutId,) = abi.decode(_args, (uint256, uint256, bytes32, bytes));
+        bytes32 payoutKey = keccak256(abi.encode(_delegationHash, payoutId));
+        address recipient = _expectedRecipient[payoutKey];
+        uint256 expectedAmount = _expectedAmount[payoutKey];
+        address token = _expectedToken[payoutKey];
+        if (
+            recipient == address(0) ||
+            IABCUSDG(token).balanceOf(recipient) != _recipientBalanceBefore[payoutKey] + expectedAmount
+        ) revert ExecutionNotCompleted();
+
+        delete _recipientBalanceBefore[payoutKey];
+        delete _expectedAmount[payoutKey];
+        delete _expectedRecipient[payoutKey];
+        delete _expectedToken[payoutKey];
+    }
 
     function _recover(bytes32 digest, bytes memory signature) private pure returns (address signer) {
         if (signature.length != 65) return address(0);
