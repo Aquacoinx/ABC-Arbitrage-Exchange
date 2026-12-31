@@ -8,7 +8,7 @@ import type { RpcTransport } from "./pons-v4-readonly-provider.js";
 import { ABC_PONS_V4_MARKET } from "./abc-pons-v4-market.js";
 
 
-function authorized(request: Request, secret: string | null): boolean {
+export function isAuthorizedMaintenanceRequest(request: Request, secret: string | null): boolean {
   if (!secret) return false;
   const supplied = request.headers.get("authorization") ?? "";
   const expected = "Bearer " + secret;
@@ -35,7 +35,7 @@ export function createTreasuryMaintenanceHandler(
         status: 405, headers: { "content-type": "application/json", allow: "GET, POST", "cache-control": "no-store" },
       });
     }
-    if (!authorized(request, secret)) {
+    if (!isAuthorizedMaintenanceRequest(request, secret)) {
       return new Response(JSON.stringify({ error: "UNAUTHORIZED" }), {
         status: 401, headers: { "content-type": "application/json", "cache-control": "no-store" },
       });
