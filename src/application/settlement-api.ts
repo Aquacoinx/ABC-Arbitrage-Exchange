@@ -566,7 +566,7 @@ async function getOperatorQuote(pool: SqlPool, quoteId: string): Promise<OwnedQu
   } finally { client.release(); }
 }
 
-interface OperatorCycleRow {
+export interface OperatorCycleRow {
   id: string; trader_id: string; wallet_address: string; status: string;
   purchase_cost_usdg_atomic: string; total_payout_usdg_atomic: string;
   abc_acquired_atomic: string; abc_returned_atomic: string;
@@ -574,7 +574,7 @@ interface OperatorCycleRow {
   reserved_usdg_atomic: string; payout_tx_hash: string | null;
   purchase_execution_cost_usdg_atomic: string; return_execution_cost_usdg_atomic: string;
 }
-async function getOperatorCycle(pool: SqlPool, cycleId: string): Promise<OperatorCycleRow | null> {
+export async function getOperatorCycle(pool: SqlPool, cycleId: string): Promise<OperatorCycleRow | null> {
   const client = await pool.connect();
   try {
     const result = await client.query<OperatorCycleRow>(
@@ -593,7 +593,7 @@ async function getOperatorCycle(pool: SqlPool, cycleId: string): Promise<Operato
   } finally { client.release(); }
 }
 
-async function finalizeParticipantCyclePayout(
+export async function finalizeParticipantCyclePayout(
   pool: SqlPool,
   cycle: OperatorCycleRow,
   payout: Awaited<ReturnType<SettlementVerifier["verifyTreasuryPayout"]>>,
