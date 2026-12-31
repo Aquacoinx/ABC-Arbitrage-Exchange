@@ -22,5 +22,3 @@ export function createTreasuryEvmPayoutAdapter(input) {
     }
   };
 }
-
-export const createTreasuryEvmPayoutAdapter = createTreasuryEvmPayoutAdapter;
