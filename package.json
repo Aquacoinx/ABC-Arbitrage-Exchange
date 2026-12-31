@@ -20,6 +20,11 @@
   "dependencies": {
     "pg": "^8.13.1",
     "@aws-sdk/client-kms": "^3.750.0",
-    "viem": "^2.21.54"
+    "viem": "^2.58.16"
+  },
+  "overrides": {
+    "viem": {
+      "ws": "8.23.1"
+    }
   }
 }
