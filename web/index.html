@@ -898,6 +898,7 @@ $("join-queue").addEventListener("click", joinQueue);
 
 
 const CENTRAL_TREASURY_WALLET = "0x7d2fdbd9d99287c866f97fa161469ce828f52dfa";
+const ABC_EXECUTION_TREASURY_WALLET = "0xDD9bf2400F154f5fE67eA0C553652BeB53b478b1";
 function renderTreasuryAdminVisibility(address) {
   const isTreasury = String(address || "").toLowerCase() === CENTRAL_TREASURY_WALLET;
   $("treasury-admin-panel").hidden = !isTreasury;
@@ -1044,7 +1045,7 @@ async function sendTreasuryPayoutWithEvmWallet(item, button, payoutHashInput) {
       if (error) throw error;
       return data.session?.access_token ?? null;
     },
-    treasuryAddress: CENTRAL_TREASURY_WALLET
+    treasuryAddress: ABC_EXECUTION_TREASURY_WALLET
   });
   const submission = await adapter.submit({
     quoteId: item.quoteId,
