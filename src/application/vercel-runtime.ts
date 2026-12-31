@@ -51,18 +51,25 @@ function requiredAtomicEnvironment(name: string): bigint {
 
 /** Lazy, explicitly gated AWS KMS automation. No key or cloud resource is provisioned here. */
 async function runAutomatedParticipantPayouts(pool: Pool, rpc: ReturnType<typeof createRobinhoodRpcTransport>) {
+  const rpcChainId = await rpc("eth_chainId", []);
+  if (BigInt(String(rpcChainId)) !== 4663n) throw new Error("Automated payout RPC is not connected to Robinhood Chain 4663");
+  const executorAddress = process.env.ABC_PAYOUT_EXECUTOR_ADDRESS || "";
+  const vaultAddress = process.env.ABC_PAYOUT_VAULT_ADDRESS || "";
+  if (!/^0x[0-9a-f]{40}$/i.test(executorAddress) || !/^0x[0-9a-f]{40}$/i.test(vaultAddress)) {
+    throw new Error("Vault executor and address are required to reconcile submitted payouts");
+  }
+  // Receipt recovery remains active even when new signing and broadcasting are paused.
+  const reconciliation = await reconcileSubmittedVaultPayouts({
+    pool, rpc, executorAddress, vaultAddress, limit: 25,
+  });
   const enabled = process.env.ABC_AUTOMATED_PAYOUTS_ENABLED === "true" &&
     process.env.ABC_EXECUTION_ENABLED === "true" &&
     process.env.ABC_SIGNING_ENABLED === "true" &&
     process.env.ABC_BROADCASTING_ENABLED === "true" &&
     process.env.ABC_QUOTE_POLICY_ENABLED === "true" &&
     process.env.ABC_EMERGENCY_PAUSED === "false";
-  if (!enabled) return { status: "DISABLED" };
-  const rpcChainId = await rpc("eth_chainId", []);
-  if (BigInt(String(rpcChainId)) !== 4663n) throw new Error("Automated payout RPC is not connected to Robinhood Chain 4663");
+  if (!enabled) return { status: "DISABLED", reconciliation };
   const region = process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION;
-  const executorAddress = process.env.ABC_PAYOUT_EXECUTOR_ADDRESS || "";
-  const vaultAddress = process.env.ABC_PAYOUT_VAULT_ADDRESS || "";
   const policySignerAddress = process.env.ABC_PAYOUT_POLICY_SIGNER_ADDRESS || "";
   const executorKeyId = process.env.ABC_PAYOUT_EXECUTOR_KMS_KEY_ID || "";
   const policyKeyId = process.env.ABC_PAYOUT_POLICY_KMS_KEY_ID || "";
@@ -153,9 +160,6 @@ async function runAutomatedParticipantPayouts(pool: Pool, rpc: ReturnType<typeof
         return result;
       },
     },
-  });
-  const reconciliation = await reconcileSubmittedVaultPayouts({
-    pool, rpc, executorAddress, vaultAddress, limit: 25,
   });
   const execution = await processDueParticipantCyclePayouts({
     pool, rpc, executor, policySigner, executorAddress, vaultAddress, limit: 10,
@@ -322,7 +326,7 @@ function getHandlers() {
   );
   if (!treasuryMaintenance) treasuryMaintenance = createTreasuryMaintenanceHandler(
     pool, process.env.CRON_SECRET ?? null, rpcTransport,
-    process.env.ABC_AUTOMATED_PAYOUTS_ENABLED === "true" && rpcTransport
+    rpcTransport && process.env.ABC_PAYOUT_VAULT_ADDRESS && process.env.ABC_PAYOUT_EXECUTOR_ADDRESS
       ? () => runAutomatedParticipantPayouts(pool!, rpcTransport)
       : undefined,
   );
