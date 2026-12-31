@@ -19,7 +19,7 @@ test("due cycle worker submits the exact reserved USDG amount through executePay
   async connect():Promise<SqlClient>{
    return {async query<T>(sql:string):Promise<SqlResult<T>>{
     calls.push(sql);
-    return {rows:[{id:cycleId,wallet_address:wallet,total_payout_usdg_atomic:"52500000",status:"PAYOUT_QUEUED"} as T],rowCount:1};
+    return {rows:[{id:cycleId,wallet_address:wallet,total_payout_usdg_atomic:"52500000",status:"PAYOUT_QUEUED",return_tx_hash:"0x"+"e".repeat(64),return_block_number:"15",abc_returned_atomic:"2000000000000000000"} as T],rowCount:1};
    },release(){}};
   }
  };
