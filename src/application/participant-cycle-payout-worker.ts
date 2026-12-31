@@ -10,7 +10,7 @@ import { accrueParticipantCycleReferralReward } from "./referral-accounting.js";
 
 interface DueCycle { id:string; wallet_address:string; total_payout_usdg_atomic:string; status:string; }
 interface Executor { execute(request:ExecutionRequest):Promise<{status:"SUBMITTED";transactionHash:string}|{status:"ALREADY_SUBMITTED"}>; }
-interface PolicySigner { signPayout(payout:VaultPayoutCall & {vaultAddress:string}):Promise<`0x${string}`>; }
+interface PolicySigner { signPayout(payout:VaultPayoutCall & {vaultAddress:`0x${string}`}):Promise<`0x${string}`>; }
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ADDRESS=/^0x[0-9a-f]{40}$/i;
@@ -59,7 +59,7 @@ export async function processDueParticipantCyclePayouts(input:{
     amountUsdGAtomic:BigInt(cycle.total_payout_usdg_atomic),
     payoutId,nonce:vaultNonce,expiry,policySignature:"0x" as `0x${string}`,
    };
-   const policySignature=await input.policySigner.signPayout({...unsigned,vaultAddress:input.vaultAddress});
+   const policySignature=await input.policySigner.signPayout({...unsigned,vaultAddress:input.vaultAddress as `0x${string}`});
    const data=encodeVaultPayoutCall({...unsigned,policySignature});
    const [nonceRaw,gasRaw,priorityRaw,blockRaw]=await Promise.all([
     input.rpc("eth_getTransactionCount",[input.executorAddress,"pending"]),
