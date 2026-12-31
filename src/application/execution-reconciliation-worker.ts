@@ -51,7 +51,7 @@ export async function reconcileSubmittedExecutions(
         if (!p || p.idempotencyKey !== row.idempotency_key ||
             p.chainId !== 4663 || typeof p.to !== "string" || !ADDRESS.test(p.to) ||
             typeof p.data !== "string" || !HEX_DATA.test(p.data) ||
-            !["valueWei", "gasLimit", "maxFeePerGasWei", "nonce", "amountUsdGAtomic"]
+            !["valueWei", "gasLimit", "maxFeePerGasWei", "maxPriorityFeePerGasWei", "nonce", "amountUsdGAtomic"]
               .every((field) => typeof p[field] === "string" && DECIMAL.test(p[field] as string)) ||
             typeof p.expiresAtMs !== "number" || !Number.isSafeInteger(p.expiresAtMs)) {
           rejected++;
@@ -64,6 +64,7 @@ export async function reconcileSubmittedExecutions(
           valueWei: BigInt(p.valueWei as string),
           gasLimit: BigInt(p.gasLimit as string),
           maxFeePerGasWei: BigInt(p.maxFeePerGasWei as string),
+          maxPriorityFeePerGasWei: BigInt(p.maxPriorityFeePerGasWei as string),
           nonce: BigInt(p.nonce as string),
           amountUsdGAtomic: BigInt(p.amountUsdGAtomic as string),
           expiresAtMs: p.expiresAtMs,
