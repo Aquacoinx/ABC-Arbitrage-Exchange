@@ -634,12 +634,12 @@ export async function finalizeParticipantCyclePayout(
     if (/^0x[0-9a-f]{40}$/i.test(configuredVault)) {
       const competingVaultPayout = await client.query(
         `SELECT id FROM abc_private.execution_journal
-          WHERE idempotency_key LIKE $1
+          WHERE (idempotency_key=$1 OR idempotency_key LIKE $2)
             AND status IN ('RESERVED','SUBMITTED')
-            AND lower(request_payload->>'to') = lower($2)
-            AND (transaction_hash IS NULL OR lower(transaction_hash) <> lower($3))
+            AND lower(request_payload->>'to') = lower($3)
+            AND (transaction_hash IS NULL OR lower(transaction_hash) <> lower($4))
           FOR UPDATE`,
-        [`abc-payout:${cycle.id}:%`, configuredVault, payout.payoutTxHash],
+        [`abc-payout:${cycle.id}`,`abc-payout:${cycle.id}:%`, configuredVault, payout.payoutTxHash],
       );
       if (competingVaultPayout.rows.length > 0) {
         throw new Error("PARTICIPANT_CYCLE_HAS_ACTIVE_VAULT_PAYOUT");
