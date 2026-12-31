@@ -19,9 +19,12 @@ export function isAuthorizedMaintenanceRequest(request: Request, secret: string 
 
 export function payoutWorkerFailed(result: Record<string, unknown>): boolean {
   if (result.status === "FAILED" || result.status === "CONFIGURATION_INCOMPLETE") return true;
-  const execution = result.execution;
-  return typeof execution === "object" && execution !== null &&
-    "failed" in execution && Number((execution as { failed: unknown }).failed) > 0;
+  const hasPositiveCount = (value: unknown, field: string): boolean =>
+    typeof value === "object" && value !== null && field in value &&
+    Number((value as Record<string, unknown>)[field]) > 0;
+  return hasPositiveCount(result.execution, "failed") ||
+    hasPositiveCount(result.reconciliation, "rejected") ||
+    hasPositiveCount(result.receiptReconciliation, "rejected");
 }
 
 /** Scheduled, secret-protected maintenance. Payout health is part of the worker result. */
