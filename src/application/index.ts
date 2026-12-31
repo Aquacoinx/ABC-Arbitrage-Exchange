@@ -47,9 +47,9 @@ export { createPostgresExecutionJournal } from "./postgres-execution-journal.js"
 export { createPostgresControlledExecutor } from "./execution-runtime.js";
 
 export { assertExecutionPolicy } from "./execution-controller.js";
-export { createOkxWalletExecutionAdapter, getInjectedOkxWalletProvider, type OkxEip1193Provider, type OkxWalletSubmission } from "./okx-wallet-execution.js";
+export { createEvmWalletExecutionAdapter, getInjectedMetaMaskProvider, type Eip1193WalletProvider, type EvmWalletSubmission } from "./metamask-wallet-execution.js";
 export { createExecutionReceiptVerifier, type VerifiedExecutionReceipt } from "./execution-receipt-verifier.js";
 
 export { createHttpExecutionJournal, type ExecutionJournalFetch } from "./http-execution-journal.js";
 
-export { createBrowserOkxWalletExecutionAdapter } from "./browser-okx-execution.js";
+export { createBrowserEvmWalletExecutionAdapter } from "./browser-metamask-execution.js";
