@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createEvmWalletExecutionAdapter, createOkxWalletExecutionAdapter } from "./okx-wallet-execution.js";
+import { createEvmWalletExecutionAdapter } from "./metamask-wallet-execution.js";
 import { createExecutionReceiptVerifier } from "./execution-receipt-verifier.js";
 import type { ExecutionPolicy, ExecutionJournal, ExecutionRequest } from "./execution-controller.js";
 import type { RpcTransport } from "./pons-v4-readonly-provider.js";
@@ -10,7 +10,7 @@ const target = "0x1111111111111111111111111111111111111111";
 const request: ExecutionRequest = {
  chainId:4663,to:target,data:"0x12345678aabb",valueWei:0n,gasLimit:250000n,
  maxFeePerGasWei:1000000000n,nonce:7n,amountUsdGAtomic:1000000n,
- expiresAtMs:2000000,idempotencyKey:"abc-okx-execution-key-0001"
+ expiresAtMs:2000000,idempotencyKey:"abc-evm-execution-key-0001"
 };
 const policy:ExecutionPolicy = {
  environment:"production",chainId:4663,executionEnabled:true,signingEnabled:true,
@@ -26,9 +26,9 @@ function journal(): ExecutionJournal {
   async markFailed(k){const r=rows.get(k);if(!r)throw Error("missing");r.status="FAILED";}
  };
 }
-test("OKX adapter checks chain and connected treasury, then requests wallet confirmation",async()=>{
+test("MetaMask-compatible EVM adapter checks chain and connected treasury, then requests wallet confirmation",async()=>{
  const calls:string[]=[];
- const adapter=createOkxWalletExecutionAdapter({
+ const adapter=createEvmWalletExecutionAdapter({
   provider:{async request({method}){calls.push(method);if(method==="eth_chainId")return "0x1237";if(method==="eth_accounts")return [treasury];if(method==="eth_sendTransaction")return "0x"+"a".repeat(64);throw Error("unexpected");}},
   getPolicy:async()=>policy,journal:journal(),treasuryAddress:treasury,now:()=>1000000
  });
@@ -36,23 +36,23 @@ test("OKX adapter checks chain and connected treasury, then requests wallet conf
  assert.equal(result.status,"SUBMITTED");
  assert.deepEqual(calls,["eth_chainId","eth_accounts","eth_sendTransaction"]);
 });
-test("OKX adapter refuses wrong chain before reservation and wallet prompt",async()=>{
+test("MetaMask-compatible EVM adapter refuses wrong chain before reservation and wallet prompt",async()=>{
  let sent=0;
- const adapter=createOkxWalletExecutionAdapter({
+ const adapter=createEvmWalletExecutionAdapter({
   provider:{async request({method}){if(method==="eth_chainId")return "0x1";if(method==="eth_accounts")return [treasury];if(method==="eth_sendTransaction"){sent++;return "0x"+"a".repeat(64);}throw Error("unexpected");}},
   getPolicy:async()=>policy,journal:journal(),treasuryAddress:treasury,now:()=>1000000
  });
  await assert.rejects(adapter.submit(request),/not connected to Robinhood Chain/);
  assert.equal(sent,0);
 });
-test("OKX adapter leaves reservation reserved if hash persistence fails after wallet broadcast",async()=>{
+test("MetaMask-compatible EVM adapter leaves reservation reserved if hash persistence fails after wallet broadcast",async()=>{
  let failed=0, submitted=0;
  const j:ExecutionJournal={
   async reserve(){return "RESERVED";},
   async markSubmitted(){submitted++;throw Error("database unavailable");},
   async markFailed(){failed++;}
  };
- const adapter=createOkxWalletExecutionAdapter({
+ const adapter=createEvmWalletExecutionAdapter({
   provider:{async request({method}){if(method==="eth_chainId")return "0x1237";if(method==="eth_accounts")return [treasury];if(method==="eth_sendTransaction")return "0x"+"a".repeat(64);throw Error("unexpected");}},
   getPolicy:async()=>policy,journal:j,treasuryAddress:treasury,now:()=>1000000
  });
@@ -80,13 +80,13 @@ test("receipt verifier rejects pending transaction receipts",async()=>{
 });
 
 
-test("OKX adapter does not mark ambiguous provider errors failed",async()=>{
+test("MetaMask-compatible EVM adapter does not mark ambiguous provider errors failed",async()=>{
  let failed=0;
  const j:ExecutionJournal={
   async reserve(){return "RESERVED";},async markSubmitted(){},
   async markFailed(){failed++;}
  };
- const adapter=createOkxWalletExecutionAdapter({
+ const adapter=createEvmWalletExecutionAdapter({
   provider:{async request({method}){if(method==="eth_chainId")return "0x1237";if(method==="eth_accounts")return [treasury];if(method==="eth_sendTransaction")throw new Error("provider connection lost");throw Error("unexpected");}},
   getPolicy:async()=>policy,journal:j,treasuryAddress:treasury,now:()=>1000000
  });
@@ -94,14 +94,14 @@ test("OKX adapter does not mark ambiguous provider errors failed",async()=>{
  assert.equal(failed,0);
 });
 
-test("OKX adapter marks an explicit EIP-1193 user rejection failed",async()=>{
+test("MetaMask-compatible EVM adapter marks an explicit EIP-1193 user rejection failed",async()=>{
  let failed=0;
  const j:ExecutionJournal={
   async reserve(){return "RESERVED";},async markSubmitted(){},
   async markFailed(_key,reason){failed++;assert.match(reason,/rejected/i);}
  };
  const rejected=Object.assign(new Error("User rejected the request"),{code:4001});
- const adapter=createOkxWalletExecutionAdapter({
+ const adapter=createEvmWalletExecutionAdapter({
   provider:{async request({method}){if(method==="eth_chainId")return "0x1237";if(method==="eth_accounts")return [treasury];if(method==="eth_sendTransaction")throw rejected;throw Error("unexpected");}},
   getPolicy:async()=>policy,journal:j,treasuryAddress:treasury,now:()=>1000000
  });
