@@ -88,7 +88,9 @@ test("wrong chain, target, selector, native value and exposure are rejected", as
 });
 
 test("valid explicitly authorized request uses injected signer and broadcaster once", async () => {
-  let signCalls = 0, broadcastCalls = 0, submitted = "";\n  const raw = "0x" + "12".repeat(100);\n  const expectedHash = keccak256(raw as `0x${string}`);
+  let signCalls = 0, broadcastCalls = 0, submitted = "";
+  const raw = "0x" + "12".repeat(100);
+  const expectedHash = keccak256(raw as `0x${string}`);
   const executor = createControlledExecutor({
     getPolicy: async () => policy({ executionEnabled: true, signingEnabled: true, broadcastingEnabled: true, quoteIssuanceEnabled: true }),
     signer: { signTransaction: async () => { signCalls++; return "0x" + "12".repeat(100); } },
