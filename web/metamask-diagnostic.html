@@ -27,15 +27,17 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#09111d;border:1px so
  <div class="actions">
   <button id="connect" type="button">Connect wallet (read-only)</button>
   <button id="run" class="secondary" type="button" disabled>Run read-only check</button>
+  <button id="sign-test" class="secondary" type="button" disabled>Test EIP-7702 signing (one request)</button>
  </div>
  <p id="status" class="muted" aria-live="polite">Wallet is not connected to this page.</p>
  <pre id="result">Connect your wallet to begin.</pre>
- <p class="muted">After connection, the check reads the chain, shared account address, and (only if it matches the configured Treasury address on chain 4663) the account's delegation code. EIP-7702 signing remains untested. No transaction or broadcast path is present.</p>
-</main>
+ <div class="notice">Separate signing test: only click after reviewing this page. It asks MetaMask once to sign an EIP-7702 authorization for the Treasury account, Robinhood Chain 4663, and the same delegation contract already installed on the account. The signature is discarded locally. It is not submitted, shared, stored, or broadcast. Do not approve if MetaMask displays a different account, chain, or contract. Cancel if those details are not clear.</div>
+ <p class="muted">The signing test is enabled only after the read-only check confirms the exact Treasury account and existing delegation target. It makes one eth_signAuthorization request, never falls back to generic message signing, and has no transaction or broadcast call.</p></main>
 <script type="module">
-import { connectMetaMaskReadOnly, runMetaMaskReadOnlyDiagnostic } from "/assets/metamask-readonly-diagnostic.js";
+import { connectMetaMaskReadOnly, runMetaMaskReadOnlyDiagnostic, testMetaMask7702Signing } from "/assets/metamask-readonly-diagnostic.js";
 const connectButton = document.getElementById("connect");
 const runButton = document.getElementById("run");
+const signTestButton = document.getElementById("sign-test");
 const status = document.getElementById("status");
 const output = document.getElementById("result");
 const expectedAccount = "0xdd9bf2400f154f5fe67ea0c553652beb53b478b1";
@@ -54,6 +56,7 @@ connectButton.addEventListener("click", async () => {
       return;
     }
     runButton.disabled = false;
+    signTestButton.disabled = true;
     status.textContent = "Wallet connected to this page. Run the read-only check.";
     output.textContent = JSON.stringify({
       connected: true,
@@ -79,15 +82,33 @@ runButton.addEventListener("click", async () => {
       expectedAccount
     });
     output.textContent = JSON.stringify(result, null, 2);
-    status.textContent = result.expectedAccountMatches
-      ? "Treasury account matched. Read-only delegation inspection completed."
-      : "Wallet connected, but the shared account does not match the configured Treasury address.";
+    const expectedDelegation = "0x63c0c19a282a1b52b07dd5a65b58948a07dae32b";
+    const eligible = result.expectedAccountMatches && result.chainMatches && result.accountCodeStatus === "EIP7702_DELEGATED" && result.delegationTarget?.toLowerCase() === expectedDelegation;
+    signTestButton.disabled = !eligible;
+    status.textContent = eligible ? "Treasury account and existing delegation matched. Optional one-request signing test is available." : "Read-only check complete. Signing test remains disabled because account, chain, or delegation did not match.";
   } catch (error) {
     status.textContent = "Read-only check failed.";
     output.textContent = error instanceof Error ? error.message : String(error);
   } finally {
     runButton.disabled = false;
   }
+});
+signTestButton.addEventListener("click", async () => {
+  if (!connectedProvider || signTestButton.disabled) return;
+  const confirmed = window.confirm("One EIP-7702 authorization-signing request only.\n\nAccount: Treasury wallet\nChain: Robinhood Chain 4663\nDelegate: 0x63c0c19a282a1b52b07dd5a65b58948a07dae32b (same target already installed)\n\nThe returned signature will be discarded. Nothing will be submitted or broadcast. Continue to MetaMask?");
+  if (!confirmed) { status.textContent = "Signing test cancelled before contacting MetaMask."; return; }
+  signTestButton.disabled = true;
+  status.textContent = "Requesting one EIP-7702 authorization signature from MetaMask…";
+  try {
+    const result = await testMetaMask7702Signing({ provider: connectedProvider, expectedAccount, expectedTarget: "0x63c0c19a282a1b52b07dd5a65b58948a07dae32b" });
+    output.textContent = JSON.stringify(result, null, 2);
+    status.textContent = "MetaMask returned a valid EIP-7702 authorization signature. It was discarded; nothing was broadcast.";
+  } catch (error) {
+    const code = error?.code;
+    const message = error instanceof Error ? error.message : String(error);
+    output.textContent = JSON.stringify({ signingCapability: code === 4200 || code === -32601 || code === -32602 ? "UNSUPPORTED_BY_WALLET" : code === 4001 ? "USER_REJECTED" : "NOT_CONFIRMED", errorCode: Number.isInteger(code) ? code : null, message, fallbackMethodsAttempted: [], authorizationBroadcast: false, transactionBroadcast: false, broadcastAttempted: false }, null, 2);
+    status.textContent = code === 4001 ? "Signing request was rejected in MetaMask. No broadcast occurred." : "Signing capability was not established. No fallback signing method or broadcast was attempted.";
+  } finally { signTestButton.disabled = false; }
 });
 </script>
 </body>
