@@ -76,7 +76,7 @@ export default async function handler(request: IncomingMessage, response: Server
       if (!request || !payoutKey || request.idempotencyKey !== key || request.chainId !== 4663 ||
           typeof request.to !== "string" || request.to.toLowerCase() !== ABC_PONS_V4_MARKET.quoteAssetAddress.toLowerCase() ||
           typeof request.data !== "string" || !/^0xa9059cbb[0-9a-f]{128}$/i.test(request.data) ||
-          !["valueWei","gasLimit","maxFeePerGasWei","nonce","amountUsdGAtomic"].every((field) =>
+          !["valueWei","gasLimit","maxFeePerGasWei","maxPriorityFeePerGasWei","nonce","amountUsdGAtomic"].every((field) =>
             typeof request[field] === "string" && /^(0|[1-9][0-9]*)$/.test(request[field] as string)) ||
           typeof request.expiresAtMs !== "number" || !Number.isSafeInteger(request.expiresAtMs)) {
         return send(response, 400, { error: "INVALID_EXECUTION_REQUEST" });
@@ -85,6 +85,7 @@ export default async function handler(request: IncomingMessage, response: Server
       const valueWei = BigInt(request.valueWei as string);
       const gasLimit = BigInt(request.gasLimit as string);
       const maxFee = BigInt(request.maxFeePerGasWei as string);
+      const maxPriorityFee = BigInt(request.maxPriorityFeePerGasWei as string);
       const recipientWord = request.data.slice(10, 74);
       const amountWord = request.data.slice(74, 138);
       const recipient = "0x" + recipientWord.slice(24);
@@ -92,6 +93,7 @@ export default async function handler(request: IncomingMessage, response: Server
       if (recipientWord.slice(0, 24) !== "0".repeat(24) ||
           valueWei !== 0n || gasLimit < 21_000n || gasLimit > 200_000n ||
           maxFee <= 0n || maxFee > 100_000_000_000n ||
+          maxPriorityFee < 0n || maxPriorityFee > maxFee || maxPriorityFee > 10_000_000_000n ||
           BigInt(request.nonce as string) < 0n || amount <= 0n || amount > 105_000_000n ||
           calldataAmount !== amount || request.expiresAtMs <= Date.now() ||
           request.expiresAtMs > Date.now() + 60_000) {
@@ -129,7 +131,7 @@ export default async function handler(request: IncomingMessage, response: Server
       }
       const canonical = [
         request.chainId, request.to.toLowerCase(), request.data.toLowerCase(),
-        request.valueWei, request.gasLimit, request.maxFeePerGasWei,
+        request.valueWei, request.gasLimit, request.maxFeePerGasWei, request.maxPriorityFeePerGasWei,
         request.nonce, request.amountUsdGAtomic, request.expiresAtMs,
       ].join(":");
       const expectedHash = createHash("sha256").update(canonical).digest("hex");
@@ -160,6 +162,7 @@ export default async function handler(request: IncomingMessage, response: Server
             valueWei: BigInt(request.valueWei as string),
             gasLimit: BigInt(request.gasLimit as string),
             maxFeePerGasWei: BigInt(request.maxFeePerGasWei as string),
+            maxPriorityFeePerGasWei: BigInt(request.maxPriorityFeePerGasWei as string),
             nonce: BigInt(request.nonce as string),
             amountUsdGAtomic: BigInt(request.amountUsdGAtomic as string),
             expiresAtMs: request.expiresAtMs, idempotencyKey: key,
@@ -176,6 +179,7 @@ export default async function handler(request: IncomingMessage, response: Server
         valueWei: BigInt(request.valueWei as string),
         gasLimit: BigInt(request.gasLimit as string),
         maxFeePerGasWei: BigInt(request.maxFeePerGasWei as string),
+        maxPriorityFeePerGasWei: BigInt(request.maxPriorityFeePerGasWei as string),
         nonce: BigInt(request.nonce as string),
         amountUsdGAtomic: BigInt(request.amountUsdGAtomic as string),
         expiresAtMs: request.expiresAtMs, idempotencyKey: key,
