@@ -153,21 +153,25 @@ test("ambiguous OKX provider failure stays reserved and is never marked failed",
 });
 
 
-test("insufficient live USDG token balance blocks payout reservation and wallet prompt", async () => {
+test("payout preparation does not read Treasury USDG balance and journals the authorized transfer", async () => {
   const { adapter, journalCalls, events } = setup({
     provider: {
-      async request({ method }: { method: string }) {
+      async request({ method, params }: { method: string; params?: unknown[] }) {
         if (method === "eth_accounts") return [treasury];
         if (method === "eth_chainId") return "0x1237";
-        if (method === "eth_call") return "0x989680";
+        if (method === "eth_getTransactionCount") return "0x7";
+        if (method === "eth_gasPrice") return "0x3b9aca00";
+        if (method === "eth_estimateGas") return "0x186a0";
+        if (method === "eth_sendTransaction") return transactionHash;
         throw new Error("Unexpected wallet method " + method);
       }
     }
   });
-  await assert.rejects(
-    adapter.submit({ quoteId, participantWallet: participant, amountUsdGAtomic: "100000000" }),
-    /USDG balance does not cover/
-  );
-  assert.equal(journalCalls.length, 0);
-  assert.equal(events.includes("wallet:eth_sendTransaction"), false);
+  const result = await adapter.submit({
+    quoteId, participantWallet: participant, amountUsdGAtomic: "100000000"
+  });
+  assert.equal(result.status, "SUBMITTED");
+  assert.deepEqual(journalCalls.map(call => call.action), ["reserve", "submitted"]);
+  assert.equal(events.includes("wallet:eth_call"), false);
+  assert.equal(events.includes("wallet:eth_sendTransaction"), true);
 });
