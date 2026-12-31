@@ -36,7 +36,7 @@ export async function reconcileSubmittedExecutions(
          LEFT JOIN abc_private.execution_receipt_reconciliations r
            ON r.execution_journal_id = j.id
         WHERE j.status = 'SUBMITTED'
-          AND NOT (j.idempotency_key LIKE 'abc-payout:%' AND lower(j.request_payload->>'to') = lower($3::text))
+          AND NOT (j.idempotency_key LIKE 'abc-payout:%' AND lower(coalesce(j.request_payload->>'to','')) = lower(coalesce($3::text,'')))
           AND j.transaction_hash IS NOT NULL
           AND j.request_payload IS NOT NULL
           AND r.execution_journal_id IS NULL
