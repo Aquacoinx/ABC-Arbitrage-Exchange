@@ -17,7 +17,7 @@ function authorized(request: Request, secret: string | null): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-/** Scheduled, secret-protected maintenance; optional payout automation is separately gated by explicit execution flags. */
+/** Scheduled, secret-protected maintenance. Payout health is part of the worker result. */
 export function createTreasuryMaintenanceHandler(
   pool: SqlPool, secret: string | null, rpc: RpcTransport | null,
   automatedPayouts?: () => Promise<Record<string, unknown>>,
@@ -38,10 +38,20 @@ export function createTreasuryMaintenanceHandler(
       const cycleExpiry = await releaseExpiredParticipantCycleQuotes(pool, 100);
       if (!rpc) throw new Error("Read-only Robinhood RPC is not configured");
       const receiptReconciliation = await reconcileSubmittedExecutions(pool, rpc, 50);
-      const automatedPayoutReconciliation = automatedPayouts ? await automatedPayouts() : null;
+      const automatedPayoutReconciliation = automatedPayouts
+        ? await automatedPayouts()
+        : { status: "CONFIGURATION_INCOMPLETE", reason: "PAYOUT_WORKER_NOT_CONFIGURED" };
       const reconciliation = await readTreasuryReconciliation(pool);
+      const payoutStatus = automatedPayoutReconciliation.status;
+      const execution = automatedPayoutReconciliation.execution;
+      const payoutFailed = payoutStatus === "FAILED" || payoutStatus === "CONFIGURATION_INCOMPLETE" ||
+        (typeof execution === "object" && execution !== null &&
+          "failed" in execution && Number((execution as { failed: unknown }).failed) > 0);
+      const healthy = reconciliation.reconciled && !payoutFailed;
       const body = JSON.stringify({
-        status: reconciliation.reconciled ? "RECONCILED" : "RECONCILIATION_MISMATCH",
+        status: !healthy
+          ? payoutFailed ? "PAYOUT_WORKER_FAILED" : "RECONCILIATION_MISMATCH"
+          : "RECONCILED",
         expiry,
         cycleExpiry,
         receiptReconciliation,
@@ -49,7 +59,7 @@ export function createTreasuryMaintenanceHandler(
         reconciliation,
       }, (_key, value) => typeof value === "bigint" ? value.toString() : value);
       return new Response(body, {
-        status: reconciliation.reconciled ? 200 : 409,
+        status: payoutFailed ? 503 : reconciliation.reconciled ? 200 : 409,
         headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
       });
     } catch (error) {
