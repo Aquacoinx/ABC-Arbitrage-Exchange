@@ -48,11 +48,6 @@ export interface VerifiedVaultPayoutReceipt {
   effectiveGasPriceWei: string;
 }
 
-function addressTopic(topic: string): string {
-  if (!/^0x[0-9a-f]{64}$/i.test(topic)) throw new Error("Malformed event address topic");
-  return "0x" + topic.slice(-40).toLowerCase();
-}
-
 /** Verifies exact participant ABC return, vault call, payout event, USDG transfer and finality. */
 export function createVaultPayoutReceiptVerifier(
   rpc: RpcTransport,
@@ -171,7 +166,7 @@ export function createVaultPayoutReceiptVerifier(
         log.topics.length === 4 &&
         log.topics[1]?.toLowerCase() === payoutId.toLowerCase() &&
         BigInt(log.topics[2]!) === nonce &&
-        addressTopic(log.topics[3]!) === recipient.toLowerCase() &&
+        log.topics[3]!.slice(-40).toLowerCase() === recipient.slice(2).toLowerCase() &&
         /^0x[0-9a-f]{64}$/i.test(log.data) &&
         BigInt(log.data) === amount
       );
@@ -179,8 +174,8 @@ export function createVaultPayoutReceiptVerifier(
         log.address?.toLowerCase() === market.quoteAssetAddress.toLowerCase() &&
         log.topics?.[0]?.toLowerCase() === TRANSFER_EVENT &&
         log.topics.length === 3 &&
-        addressTopic(log.topics[1]!) === expectedVault.toLowerCase() &&
-        addressTopic(log.topics[2]!) === recipient.toLowerCase() &&
+        log.topics[1]!.slice(-40).toLowerCase() === expectedVault.slice(2).toLowerCase() &&
+        log.topics[2]!.slice(-40).toLowerCase() === recipient.slice(2).toLowerCase() &&
         /^0x[0-9a-f]{64}$/i.test(log.data) &&
         BigInt(log.data) === amount
       );
