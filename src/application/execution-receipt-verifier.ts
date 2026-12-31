@@ -14,7 +14,7 @@ interface Receipt {
 interface Block { number: string; hash: string; timestamp: string; }
 interface Transaction {
   hash: string; from: string; to: string | null; input: string; value: string;
-  nonce: string; chainId?: string; gas?: string; maxFeePerGas?: string;
+  nonce: string; chainId?: string; gas?: string; maxFeePerGas?: string; maxPriorityFeePerGas?: string;
 }
 export interface VerifiedExecutionReceipt {
   transactionHash: string; status: "FINALIZED_SUCCESS";
@@ -51,7 +51,7 @@ export function createExecutionReceiptVerifier(rpc: RpcTransport, expectedTreasu
       // to prove the exact authorized transaction, not merely a successful hash.
       if (!tx.hash || !tx.from || !tx.to || !tx.input || tx.value === undefined ||
           tx.nonce === undefined || tx.chainId === undefined || tx.gas === undefined ||
-          tx.maxFeePerGas === undefined) {
+          tx.maxFeePerGas === undefined || tx.maxPriorityFeePerGas === undefined) {
         throw new Error("Transaction is missing required authorization evidence");
       }
       if (tx.hash.toLowerCase() !== txHash.toLowerCase() ||
@@ -61,6 +61,7 @@ export function createExecutionReceiptVerifier(rpc: RpcTransport, expectedTreasu
           BigInt(tx.value) !== 0n || BigInt(tx.nonce) !== input.request.nonce ||
           BigInt(tx.gas) !== input.request.gasLimit ||
           BigInt(tx.maxFeePerGas) > input.request.maxFeePerGasWei ||
+          BigInt(tx.maxPriorityFeePerGas) > input.request.maxPriorityFeePerGasWei ||
           BigInt(tx.chainId) !== CHAIN_ID) {
         throw new Error("Mined transaction does not match the authorized ABC treasury request");
       }
