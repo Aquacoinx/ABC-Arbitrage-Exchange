@@ -11,6 +11,8 @@ interface IABCVaultUSDG {
 }
 
 contract ABCRecipientTreasuryVault {
+    address public constant USDG_TOKEN = 0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168;
+
     bytes32 private constant DOMAIN_TYPEHASH =
         keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)");
     bytes32 private constant PAYOUT_TYPEHASH = keccak256(
@@ -32,6 +34,7 @@ contract ABCRecipientTreasuryVault {
     mapping(uint256 nonce => bool used) public usedNonce;
     mapping(bytes32 payoutId => bool used) public usedPayoutId;
 
+    error WrongChain();
     error Unauthorized();
     error InvalidConfiguration();
     error Paused();
@@ -63,7 +66,7 @@ contract ABCRecipientTreasuryVault {
         uint256 maxPayoutAmount_
     ) {
         if (
-            usdgToken == address(0) || owner_ == address(0) ||
+            block.chainid != 4663 || usdgToken != USDG_TOKEN || usdgToken.code.length == 0 || owner_ == address(0) ||
             payoutExecutor_ == address(0) || payoutSigner_ == address(0) ||
             maxPayoutAmount_ == 0
         ) revert InvalidConfiguration();
