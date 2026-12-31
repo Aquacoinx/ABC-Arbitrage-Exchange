@@ -36,14 +36,14 @@ export async function reconcileSubmittedExecutions(
          LEFT JOIN abc_private.execution_receipt_reconciliations r
            ON r.execution_journal_id = j.id
         WHERE j.status = 'SUBMITTED'
-          AND j.idempotency_key NOT LIKE 'abc-payout:%'
+          AND NOT (j.idempotency_key LIKE 'abc-payout:%' AND lower(j.request_payload->>'to') = lower($3::text))
           AND j.transaction_hash IS NOT NULL
           AND j.request_payload IS NOT NULL
           AND r.execution_journal_id IS NULL
           AND ($2::text IS NULL OR lower(j.transaction_hash) = lower($2))
         ORDER BY j.submitted_at ASC
         LIMIT $1`,
-      [limit, transactionHash ?? null],
+      [limit, transactionHash ?? null, process.env.ABC_PAYOUT_VAULT_ADDRESS ?? null],
     );
     for (const row of result.rows) {
       scanned++;
