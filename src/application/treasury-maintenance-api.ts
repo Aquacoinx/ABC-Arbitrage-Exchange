@@ -17,7 +17,7 @@ function authorized(request: Request, secret: string | null): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-/** Scheduled, secret-protected maintenance. It only releases safely expired quotes and reads accounting. */
+/** Scheduled, secret-protected maintenance; optional payout automation is separately gated by explicit execution flags. */
 export function createTreasuryMaintenanceHandler(
   pool: SqlPool, secret: string | null, rpc: RpcTransport | null,
   automatedPayouts?: () => Promise<Record<string, unknown>>,
