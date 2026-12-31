@@ -16,6 +16,10 @@ function fakePool(existing?: { request_hash: string; status: string }) {
           if (sql === "BEGIN" || sql === "COMMIT" || sql === "ROLLBACK" ||
               sql.includes("pg_advisory_xact_lock")) return { rows: [], rowCount: 0 };
           if (sql.includes("FROM abc_private.participant_cycles")) return { rows: [{ wallet_address:"0x1111111111111111111111111111111111111111",status:"PAYOUT_QUEUED",total_payout_usdg_atomic:"1000000",reserved_usdg_atomic:"1100000",return_tx_hash:"0x"+"e".repeat(64),return_block_number:"15",abc_returned_atomic:"2000000000000000000" } as Row], rowCount:1 };
+          if (sql.includes("Abandoned pre-broadcast reservation expired")) {
+            // Existing fake rows are treated as younger than the ten-minute recovery window.
+            return { rows: [], rowCount: 0 };
+          }
           if (sql.includes("idempotency_key LIKE $2")) {
             const quoteKey = String(values[0]);
             const currentKey = String(values[2]);
