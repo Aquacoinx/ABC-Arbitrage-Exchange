@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.23;
 
-import { DelegationManager } from "../lib/delegation-framework/src/DelegationManager.sol";
-import { Delegation, Caveat, ModeCode } from "../lib/delegation-framework/src/utils/Types.sol";
+import { DelegationManager } from "../../lib/delegation-framework/src/DelegationManager.sol";
+import { Delegation, Caveat, ModeCode } from "../../lib/delegation-framework/src/utils/Types.sol";
 import { ABCRecipientAuthorizationEnforcer } from "../ABCRecipientAuthorizationEnforcer.sol";
 
 interface VmABC {
