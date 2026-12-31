@@ -1,4 +1,4 @@
-import { ABC_VAULT_PREFLIGHT, runAbcVaultDeploymentPreflight } from "../src/application/abc-vault-deployment-preflight.js";
+import { runAbcVaultDeploymentPreflight } from "../src/application/abc-vault-deployment-preflight.js";
 import type { Address } from "viem";
 
 const required = (name: string): string => {
