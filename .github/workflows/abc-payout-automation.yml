@@ -1,0 +1,35 @@
+name: ABC automated payout processing
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: abc-automated-payout-processing
+  cancel-in-progress: false
+
+jobs:
+  process-due-payouts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Trigger protected production payout worker
+        shell: bash
+        env:
+          ABC_CRON_SECRET: ${{ secrets.ABC_CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${ABC_CRON_SECRET}" ]]; then
+            echo "ABC_CRON_SECRET is not configured; refusing an unauthenticated maintenance request." >&2
+            exit 1
+          fi
+          curl --fail-with-body --silent --show-error \
+            --max-time 55 \
+            --retry 2 --retry-delay 3 --retry-all-errors \
+            -X POST \
+            -H "Authorization: Bearer ${ABC_CRON_SECRET}" \
+            -H "Content-Type: application/json" \
+            https://arbitrage-coin.vercel.app/api/cron/treasury-maintenance
