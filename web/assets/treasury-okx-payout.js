@@ -33,7 +33,7 @@ export function createTreasuryEvmPayoutAdapter(input) {
 
   async function journal(payload) {
     const accessToken = await input.getAccessToken();
-    if (!accessToken) throw new Error("A current central treasury wallet session is required");
+    if (!accessToken) throw new Error("A current execution Treasury wallet session is required");
     const response = await request(endpoint, {
       method: "POST",
       headers: {
@@ -54,7 +54,7 @@ export function createTreasuryEvmPayoutAdapter(input) {
     async submit(inputQuote) {
       const provider = input.provider;
       if (!provider || typeof provider.request !== "function") {
-        throw new Error("Connect the central EVM wallet treasury wallet first");
+        throw new Error("Connect the execution Treasury wallet first");
       }
       if (!UUID.test(String(inputQuote.quoteId ?? "")) ||
           !ADDRESS.test(String(inputQuote.participantWallet ?? ""))) {
@@ -71,20 +71,10 @@ export function createTreasuryEvmPayoutAdapter(input) {
       ]);
       const from = Array.isArray(accounts) && typeof accounts[0] === "string" ? accounts[0] : "";
       if (from.toLowerCase() !== treasury) {
-        throw new Error("Connected EVM wallet account is not the configured central treasury wallet");
+        throw new Error("Connected EVM wallet account is not the configured execution Treasury wallet");
       }
       if (String(chainId).toLowerCase() !== CHAIN_ID_HEX) {
         throw new Error("Switch EVM wallet to Robinhood Chain (4663) before authorizing a payout");
-      }
-
-      const balanceOfData = "0x70a08231" + from.slice(2).toLowerCase().padStart(64, "0");
-      const balanceRaw = await provider.request({
-        method: "eth_call",
-        params: [{ to: token, data: balanceOfData }, "latest"]
-      });
-      const treasuryUsdGBalance = BigInt(String(balanceRaw));
-      if (treasuryUsdGBalance < amount) {
-        throw new Error("Central treasury USDG balance does not cover this exact payout amount");
       }
 
       const recipient = String(inputQuote.participantWallet).toLowerCase();
