@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#080d16">
+<title>ABC | MetaMask Compatibility Check</title>
+<style>
+:root{color-scheme:dark;background:#080d16;color:#f4f7fb;font:15px/1.6 system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;padding:32px 18px;background:radial-gradient(800px 420px at 80% 0%,#19354b,transparent 70%),#080d16}
+main{max-width:720px;margin:8vh auto;padding:28px;border:1px solid #2a4057;border-radius:22px;background:#101a29}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:8px 0 14px}
+p,.muted{color:#a4b4c8}.eyebrow{color:#8ce6cb;text-transform:uppercase;letter-spacing:2px;font-size:11px;font-weight:700}
+button{border:0;border-radius:12px;padding:13px 18px;background:#8ce6cb;color:#08201d;font-weight:800;font-size:14px}
+button:disabled{opacity:.55}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#09111d;border:1px solid #26384d;border-radius:12px;padding:16px;color:#c9d8e9;min-height:100px}
+.notice{border-left:3px solid #8ce6cb;padding:10px 14px;background:#142237;color:#c5d4e6;margin:22px 0}
+a{color:#8ce6cb}
+</style>
+</head>
+<body>
+<main>
+ <div class="eyebrow">ABC · wallet diagnostics</div>
+ <h1>MetaMask mobile compatibility</h1>
+ <p>This page checks the injected wallet using read-only requests. It does not ask for account access, change networks, sign a message, authorize delegation, or send a transaction.</p>
+ <div class="notice">Use the MetaMask mobile in-app browser with the Treasury wallet already selected. The check reads only accounts already authorized to this site.</div>
+ <button id="run" type="button">Run read-only check</button>
+ <p id="status" class="muted" aria-live="polite">No wallet requests have been made.</p>
+ <pre id="result">Results will appear here.</pre>
+ <p class="muted">EIP-7702 signing support is deliberately not probed here. A signing test is a separate wallet action and must be explicitly approved. This page contains no transaction or broadcast path.</p>
+</main>
+<script type="module">
+import { runMetaMaskReadOnlyDiagnostic } from "/assets/metamask-readonly-diagnostic.js";
+const button = document.getElementById("run");
+const status = document.getElementById("status");
+const output = document.getElementById("result");
+button.addEventListener("click", async () => {
+  button.disabled = true;
+  status.textContent = "Reading wallet connection…";
+  try {
+    const result = await runMetaMaskReadOnlyDiagnostic({
+      expectedAccount: "0xdd9bf2400f154f5fe67ea0c553652beb53b478b1"
+    });
+    output.textContent = JSON.stringify(result, null, 2);
+    status.textContent = result.providerFound
+      ? (result.chainMatches ? "MetaMask provider found on Robinhood Chain 4663." : "Provider found, but the chain does not match.")
+      : "MetaMask provider not found in this browser.";
+  } catch (error) {
+    status.textContent = "Read-only check failed.";
+    output.textContent = error instanceof Error ? error.message : String(error);
+  } finally {
+    button.disabled = false;
+  }
+});
+</script>
+</body>
+</html>
