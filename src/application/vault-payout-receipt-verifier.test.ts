@@ -26,9 +26,10 @@ const transferTopic=keccak256(toHex("Transfer(address,address,uint256)"));
 const participantReturn={transactionHash:returnHash,blockNumber:15n,participantWallet:recipient,amountAbcAtomic:abcAmount};
 
 function rpcWith(transferRecipient=recipient):RpcTransport{
+ let receiptReads=0;
  return async(method,params)=>{
   if(method==="eth_chainId")return "0x1237";
-  if(method==="eth_getTransactionReceipt"&&params[0]===returnHash)return {
+  if(method==="eth_getTransactionReceipt"&&++receiptReads===2)return {
    transactionHash:returnHash,blockNumber:"0xf",blockHash:returnBlockHash,status:"0x1",from:recipient,to:abc,
    gasUsed:"0x5208",effectiveGasPrice:"0x1",transactionIndex:"0x0",
    logs:[{address:abc,topics:[transferTopic,topicAddress(recipient),topicAddress(central)],data:"0x"+abcAmount.toString(16).padStart(64,"0"),logIndex:"0x0"}]
