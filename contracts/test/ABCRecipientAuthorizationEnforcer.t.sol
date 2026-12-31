@@ -102,7 +102,7 @@ contract ABCRecipientAuthorizationEnforcerTest {
     address private constant RECIPIENT = address(0xABC);
     address private constant OTHER_RECIPIENT = address(0xBAD);
     address private constant ANY_DELEGATE = address(0xa11);
-    address private constant USDG_TOKEN = 0x5fc5360d0400a0fd4f2af552add042d716f1d168;
+    address private constant USDG_TOKEN = 0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168;
     address private constant DEPLOYED_MANAGER = 0xdb9B1e94B5b69Df7e401DDbedE43491141047dB3;
 
     DelegationManager private manager;
