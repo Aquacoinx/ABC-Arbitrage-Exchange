@@ -12,6 +12,7 @@ interface IABCUSDG {
 /// @dev Compiled against the pinned MetaMask Delegation Framework v1.3.0.
 ///      This contract is not deployed and is not approved for production use.
 contract ABCRecipientAuthorizationEnforcer is CaveatEnforcer {
+    address private constant USDG_TOKEN = 0x5fc5360d0400a0fd4f2af552add042d716f1d168;
     bytes4 private constant ERC20_TRANSFER = 0xa9059cbb;
     uint256 private constant SECP256K1_HALF_N =
         0x7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0;
@@ -82,6 +83,7 @@ contract ABCRecipientAuthorizationEnforcer is CaveatEnforcer {
         ) = abi.decode(_terms, (address, address, address, address, address, uint256));
 
         if (msg.sender != manager) revert WrongManager();
+        if (token != USDG_TOKEN) revert InvalidToken();
         if (_delegator != treasury) revert WrongDelegator();
         if (_redeemer != allowedRedeemer) revert UnauthorizedRedeemer();
 
@@ -89,7 +91,7 @@ contract ABCRecipientAuthorizationEnforcer is CaveatEnforcer {
         address target = address(bytes20(_executionCalldata[0:20]));
         uint256 value = uint256(bytes32(_executionCalldata[20:52]));
         bytes calldata callData = _executionCalldata[52:];
-        if (target != token || callData.length != 68 || bytes4(callData[0:4]) != ERC20_TRANSFER) {
+        if (target != USDG_TOKEN || callData.length != 68 || bytes4(callData[0:4]) != ERC20_TRANSFER) {
             revert InvalidToken();
         }
         if (value != 0) revert NativeValueForbidden();
