@@ -78,6 +78,7 @@ contract ABCRecipientTreasuryVaultTest {
 
     function testRejectsUnauthorizedCaller() public {
         bytes memory signature = _signature(RECIPIENT, 100, keccak256("payout-2"), 2, NOW + 100);
+        vm.prank(address(0xBEEF));
         (bool ok,) = address(vault).call(abi.encodeCall(
             vault.executePayout, (RECIPIENT, 100, keccak256("payout-2"), 2, NOW + 100, signature)
         ));
