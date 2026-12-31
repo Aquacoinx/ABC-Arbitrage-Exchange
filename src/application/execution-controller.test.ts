@@ -93,8 +93,8 @@ test("valid explicitly authorized request uses injected signer and broadcaster o
   const expectedHash = keccak256(raw as `0x${string}`);
   const executor = createControlledExecutor({
     getPolicy: async () => policy({ executionEnabled: true, signingEnabled: true, broadcastingEnabled: true, quoteIssuanceEnabled: true }),
-    signer: { signTransaction: async () => { signCalls++; return "0x" + "12".repeat(100); } },
-    broadcaster: { broadcastRawTransaction: async () => { broadcastCalls++; return "0x" + "b".repeat(64); } },
+    signer: { signTransaction: async () => { signCalls++; return raw; } },
+    broadcaster: { broadcastRawTransaction: async () => { broadcastCalls++; return expectedHash; } },
     journal: {
       ...journal(),
       markSubmitted: async (_key, hash) => { submitted = hash; },
