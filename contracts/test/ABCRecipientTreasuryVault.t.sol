@@ -113,10 +113,11 @@ contract ABCRecipientTreasuryVaultTest {
     }
 
     function testRejectsPauseAndUnauthorizedPauseChanges() public {
+        vm.prank(address(0xBEEF));
         (bool unauthorized,) = address(vault).call(abi.encodeCall(vault.pause, ()));
         require(!unauthorized, "non-owner paused vault");
-        vm.warp(NOW);
-        _ownerPause();
+        vm.prank(owner);
+        vault.pause();
         bytes memory signature = _signature(RECIPIENT, 100, keccak256("payout-5"), 5, NOW + 100);
         (bool ok,) = address(vault).call(abi.encodeCall(
             vault.executePayout, (RECIPIENT, 100, keccak256("payout-5"), 5, NOW + 100, signature)
