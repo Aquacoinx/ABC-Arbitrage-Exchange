@@ -145,7 +145,7 @@ export async function reconcileSubmittedVaultPayouts(input:{
      `INSERT INTO abc_private.execution_receipt_reconciliations
        (execution_journal_id,transaction_hash,receipt_evidence)
       VALUES($1,$2,$3::jsonb) ON CONFLICT(execution_journal_id) DO NOTHING`,
-     [row.id,row.transaction_hash,JSON.stringify(payout)]);
+     [row.id,row.transaction_hash,JSON.stringify(payout, (_key,value) => typeof value === "bigint" ? value.toString() : value)]);
    }finally{save.release();}
    if(result.status==="SETTLED"){
     try{await accrueParticipantCycleReferralReward(input.pool,cycle.id);}catch{referralsPending++;}
