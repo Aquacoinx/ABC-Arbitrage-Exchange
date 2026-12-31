@@ -7,7 +7,7 @@ export interface EvmWalletSubmission {
   status: "SUBMITTED" | "ALREADY_SUBMITTED";
   transactionHash?: string;
 }
-declare global { interface Window { ethereum?: Eip1193WalletProvider; okxwallet?: Eip1193WalletProvider; } }
+declare global { interface Window { ethereum?: Eip1193WalletProvider; } }
 const CHAIN_ID_HEX = "0x1237";
 const TX_HASH = /^0x[0-9a-f]{64}$/i;
 
