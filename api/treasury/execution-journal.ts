@@ -126,18 +126,6 @@ export default async function handler(request: IncomingMessage, response: Server
         // The Postgres journal now locks and revalidates the cycle row itself.
         // Avoid holding a second connection's row lock while it reserves.
         const result = await journal.reserve(key, hash, {
-          chainId: 4663, to: request.to, data: request.data,
-          valueWei: BigInt(request.valueWei as string),
-          gasLimit: BigInt(request.gasLimit as string),
-          maxFeePerGasWei: BigInt(request.maxFeePerGasWei as string),
-          maxPriorityFeePerGasWei: BigInt(request.maxPriorityFeePerGasWei as string),
-          nonce: BigInt(request.nonce as string),
-          amountUsdGAtomic: BigInt(request.amountUsdGAtomic as string),
-          expiresAtMs: request.expiresAtMs, idempotencyKey: key,
-        });
-        return send(response, 200, { status: result });
-      }
-      const result = await journal.reserve(key, hash, {
             chainId: 4663, to: request.to, data: request.data,
             valueWei: BigInt(request.valueWei as string),
             gasLimit: BigInt(request.gasLimit as string),
