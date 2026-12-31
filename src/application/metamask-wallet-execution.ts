@@ -11,7 +11,7 @@ declare global { interface Window { ethereum?: Eip1193WalletProvider; okxwallet?
 const CHAIN_ID_HEX = "0x1237";
 const TX_HASH = /^0x[0-9a-f]{64}$/i;
 
-export function getInjectedEvmWalletProvider(provider?: Eip1193WalletProvider): Eip1193WalletProvider {
+export function getInjectedMetaMaskProvider(provider?: Eip1193WalletProvider): Eip1193WalletProvider {
   const injected = provider ?? (typeof window !== "undefined" ? window.ethereum : undefined);
   if (!injected || typeof injected.request !== "function") {
     throw new Error("No injected EIP-1193 EVM wallet provider is available in this browser");
