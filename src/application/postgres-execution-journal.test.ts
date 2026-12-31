@@ -6,9 +6,10 @@ import { createPostgresExecutionJournal } from "./postgres-execution-journal.js"
 import type { SqlPool, SqlClient, SqlResult } from "./quote-issuer.js";
 import type { ExecutionRequest } from "./execution-controller.js";
 
-function fakePool(existing?: { request_hash: string; status: string }) {
+function fakePool(existing?: { request_hash: string; status: string }, stalePayoutKey?: string) {
   const rows = new Map<string, { request_hash: string; status: string }>();
   if (existing) rows.set("execution-key-0001", existing);
+  if (stalePayoutKey) rows.set(stalePayoutKey, { request_hash: "d".repeat(64), status: "RESERVED" });
   const pool: SqlPool = {
     async connect(): Promise<SqlClient> {
       return {
@@ -17,7 +18,11 @@ function fakePool(existing?: { request_hash: string; status: string }) {
               sql.includes("pg_advisory_xact_lock")) return { rows: [], rowCount: 0 };
           if (sql.includes("FROM abc_private.participant_cycles")) return { rows: [{ wallet_address:"0x1111111111111111111111111111111111111111",status:"PAYOUT_QUEUED",total_payout_usdg_atomic:"1000000",reserved_usdg_atomic:"1100000",return_tx_hash:"0x"+"e".repeat(64),return_block_number:"15",abc_returned_atomic:"2000000000000000000" } as Row], rowCount:1 };
           if (sql.includes("Abandoned pre-broadcast reservation expired")) {
-            // Existing fake rows are treated as younger than the ten-minute recovery window.
+            const stale = stalePayoutKey ? rows.get(stalePayoutKey) : undefined;
+            if (stale?.status === "RESERVED") {
+              stale.status = "FAILED";
+              return { rows: [], rowCount: 1 };
+            }
             return { rows: [], rowCount: 0 };
           }
           if (sql.includes("idempotency_key LIKE $2")) {
@@ -146,4 +151,27 @@ test("Postgres journal blocks a second payout attempt after the first has been s
   assert.equal(await journal.reserve(firstKey, hash, payoutRequest(firstKey)), "RESERVED");
   await journal.markSubmitted(firstKey, tx);
   assert.equal(await journal.reserve(secondKey, hash, payoutRequest(secondKey)), "CONFLICT");
+});
+
+test("journal releases an abandoned pre-broadcast reservation so the payout can retry", async () => {
+  const quoteId = "00000000-0000-4000-8000-000000000501";
+  const staleKey = "abc-payout:" + quoteId + ":00000000-0000-4000-8000-000000000502";
+  const retryKey = "abc-payout:" + quoteId + ":00000000-0000-4000-8000-000000000503";
+  const vault = "0x3333333333333333333333333333333333333333";
+  process.env.ABC_PAYOUT_VAULT_ADDRESS = vault;
+  const payoutId = keccak256(toHex("ABC:participant-cycle-payout:" + quoteId));
+  const payoutRequest = (idempotencyKey: string): ExecutionRequest => ({
+    ...request, to: vault,
+    data: encodeVaultPayoutCall({
+      recipient: "0x1111111111111111111111111111111111111111",
+      amountUsdGAtomic: 1_000_000n, payoutId, nonce: BigInt(payoutId),
+      expiry: BigInt(Math.floor(Date.now() / 1000) + 300),
+      policySignature: ("0x" + "1".repeat(130)) as never,
+    }),
+    expiresAtMs: Date.now() + 240_000, idempotencyKey,
+  });
+  const { pool, rows } = fakePool(undefined, staleKey);
+  const journal = createPostgresExecutionJournal(pool);
+  assert.equal(await journal.reserve(retryKey, hash, payoutRequest(retryKey)), "RESERVED");
+  assert.equal(rows.get(staleKey)?.status, "FAILED");
 });
