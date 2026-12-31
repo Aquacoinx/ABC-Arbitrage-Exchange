@@ -4,11 +4,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "npm run typecheck && npm test",
+    "check": "npm run typecheck && npm test && npm run test:wallet",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test src/domain/*.test.ts $(find src/application -maxdepth 1 -name '*.test.ts' ! -name '*.postgres.test.ts' -print)",
     "test:postgres": "tsx --test --test-concurrency=1 src/application/*.postgres.test.ts",
-    "start": "tsx src/server.ts"
+    "start": "tsx src/server.ts",
+    "test:wallet": "node --test web/assets/*.test.js"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
