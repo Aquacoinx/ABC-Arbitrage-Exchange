@@ -1,6 +1,4 @@
-import { DescribeKeyCommand, GetPublicKeyCommand, type KMSClient } from "@aws-sdk/client-kms";
-import { createPublicKey } from "node:crypto";
-import { publicKeyToAddress } from "viem/accounts";
+import { privateKeyToAccount } from "viem/accounts";
 import type { Address, Hex } from "viem";
 
 export const ABC_VAULT_PREFLIGHT = Object.freeze({
@@ -10,14 +8,9 @@ export const ABC_VAULT_PREFLIGHT = Object.freeze({
   maxPayoutAmount: 105_000_000n,
 });
 
-export interface KmsPublicKeyReader {
-  send(command: DescribeKeyCommand | GetPublicKeyCommand): Promise<any>;
-}
-
 export interface VaultSignerConfiguration {
-  region: string;
-  policyKeyId: string;
-  executorKeyId: string;
+  policyPrivateKey: string;
+  executorPrivateKey: string;
   policyAddress: Address;
   executorAddress: Address;
   ownerAddress: Address;
@@ -31,27 +24,16 @@ function requiredAddress(value: string, label: string): Address {
   return value as Address;
 }
 
-function deriveAddress(spki: Uint8Array): Address {
-  const key = createPublicKey({ key: Buffer.from(spki), format: "der", type: "spki" });
-  const jwk = key.export({ format: "jwk" });
-  if (jwk.kty !== "EC" || jwk.crv !== "secp256k1" || !jwk.x || !jwk.y) {
-    throw new Error("KMS public key is not secp256k1");
-  }
-  const decode = (value: string) => Buffer.from(value.replace(/-/g, "+").replace(/_/g, "/"), "base64");
-  const x = decode(jwk.x), y = decode(jwk.y);
-  if (x.length !== 32 || y.length !== 32) throw new Error("KMS public key coordinates are invalid");
-  return publicKeyToAddress(("0x04" + Buffer.concat([x, y]).toString("hex")) as Hex);
+function deriveAddress(privateKey: string, label: string): Address {
+  if (!/^0x[0-9a-f]{64}$/i.test(privateKey)) throw new Error(label + " private key must be a 32-byte hex value");
+  return privateKeyToAccount(privateKey as Hex).address;
 }
 
-/** Read-only preflight. It never invokes Sign, deploys a contract, or broadcasts a transaction. */
-export async function runAbcVaultDeploymentPreflight(
-  client: KmsPublicKeyReader,
-  config: VaultSignerConfiguration,
-) {
-  if (!config.region.trim() || !config.policyKeyId.trim() || !config.executorKeyId.trim()) {
-    throw new Error("AWS region and both dedicated KMS key IDs are required");
+/** Read-only preflight. It derives addresses locally and never signs or broadcasts. */
+export function runAbcVaultDeploymentPreflight(config: VaultSignerConfiguration) {
+  if (!config.policyPrivateKey.trim() || !config.executorPrivateKey.trim()) {
+    throw new Error("Both dedicated payout signer private keys are required");
   }
-  if (config.policyKeyId === config.executorKeyId) throw new Error("Policy signer and executor must use separate KMS keys");
   const owner = requiredAddress(config.ownerAddress, "Treasury owner");
   const policyAddress = requiredAddress(config.policyAddress, "Policy signer");
   const executorAddress = requiredAddress(config.executorAddress, "Executor signer");
@@ -72,39 +54,24 @@ export async function runAbcVaultDeploymentPreflight(
     requiredAddress(config.vaultAddress, "Vault address");
     throw new Error("A deployed vault address is not accepted by the deployment-preparation preflight");
   }
-
-  const verify = async (keyId: string, expected: Address, role: string) => {
-    const described = await client.send(new DescribeKeyCommand({ KeyId: keyId }));
-    const metadata = described.KeyMetadata;
-    if (!metadata || metadata.Enabled !== true || metadata.KeyState !== "Enabled" ||
-        metadata.KeySpec !== "ECC_SECG_P256K1" || metadata.KeyUsage !== "SIGN_VERIFY" ||
-        !metadata.SigningAlgorithms?.includes("ECDSA_SHA_256")) {
-      throw new Error(role + " KMS key must be enabled secp256k1 SIGN_VERIFY with ECDSA_SHA_256");
-    }
-    const publicResult = await client.send(new GetPublicKeyCommand({ KeyId: keyId }));
-    if (publicResult.KeySpec !== "ECC_SECG_P256K1" || publicResult.KeyUsage !== "SIGN_VERIFY" ||
-        !publicResult.SigningAlgorithms?.includes("ECDSA_SHA_256") ||
-        !(publicResult.PublicKey instanceof Uint8Array)) {
-      throw new Error(role + " KMS public-key metadata is invalid");
-    }
-    const derived = deriveAddress(publicResult.PublicKey);
-    if (derived.toLowerCase() !== expected.toLowerCase()) {
-      throw new Error(role + " KMS-derived Ethereum address does not match configured signer address");
-    }
-    return derived;
-  };
-
-  const [verifiedPolicySigner, verifiedExecutorSigner] = await Promise.all([
-    verify(config.policyKeyId, policyAddress, "Policy signer"),
-    verify(config.executorKeyId, executorAddress, "Executor signer"),
-  ]);
+  const derivedPolicy = deriveAddress(config.policyPrivateKey, "Policy signer");
+  const derivedExecutor = deriveAddress(config.executorPrivateKey, "Executor signer");
+  if (derivedPolicy.toLowerCase() !== policyAddress.toLowerCase()) {
+    throw new Error("Policy private key does not derive the configured policy signer address");
+  }
+  if (derivedExecutor.toLowerCase() !== executorAddress.toLowerCase()) {
+    throw new Error("Executor private key does not derive the configured executor address");
+  }
+  if (derivedPolicy.toLowerCase() === derivedExecutor.toLowerCase()) {
+    throw new Error("Policy signer and executor must use separate private keys");
+  }
   return Object.freeze({
     status: "PREFLIGHT_PASSED" as const,
     chainId: ABC_VAULT_PREFLIGHT.chainId,
     ownerAddress: owner,
     usdgTokenAddress: token,
-    policySignerAddress: verifiedPolicySigner,
-    executorAddress: verifiedExecutorSigner,
+    policySignerAddress: derivedPolicy,
+    executorAddress: derivedExecutor,
     maxPayoutAmount: ABC_VAULT_PREFLIGHT.maxPayoutAmount,
     vaultAddress: "PENDING" as const,
     deploymentPrepared: true,
