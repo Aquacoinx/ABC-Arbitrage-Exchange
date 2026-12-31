@@ -1,5 +1,4 @@
 import { Pool } from "pg";
-import { KMSClient } from "@aws-sdk/client-kms";
 import { keccak256, toFunctionSelector } from "viem";
 import { SUPABASE_ROOT_CA_PEM } from "./supabase-root-ca.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -17,9 +16,9 @@ import { createCreatorFeeReconciliationHandler } from "./creator-fee-reconciliat
 import { createParticipantReferralHandler } from "./referral-api.js";
 import { createReferralAccrualRetryHandler } from "./referral-retry-api.js";
 import { createTreasuryMaintenanceHandler } from "./treasury-maintenance-api.js";
-import { createAwsKmsEip712Signer, verifyAwsKmsSecp256k1Key } from "./aws-kms-eip712-signer.js";
-import { createAwsKmsTransactionSigner } from "./aws-kms-transaction-signer.js";
-import { createAwsKmsVaultPolicySigner } from "./aws-kms-vault-policy-signer.js";
+import { createPrivateKeyDigestSigner } from "./private-key-digest-signer.js";
+import { createTransactionSigner } from "./transaction-signer.js";
+import { createVaultPolicySigner } from "./vault-policy-signer.js";
 import { createPostgresControlledExecutor } from "./execution-runtime.js";
 import { processDueParticipantCyclePayouts, reconcileSubmittedVaultPayouts } from "./participant-cycle-payout-worker.js";
 import {
@@ -49,7 +48,7 @@ function requiredAtomicEnvironment(name: string): bigint {
   return BigInt(value);
 }
 
-/** Lazy, explicitly gated AWS KMS automation. No key or cloud resource is provisioned here. */
+/** Lazy, explicitly gated automation using two separate protected runtime signing keys. */
 async function runAutomatedParticipantPayouts(pool: Pool, rpc: ReturnType<typeof createRobinhoodRpcTransport>) {
   const rpcChainId = await rpc("eth_chainId", []);
   if (BigInt(String(rpcChainId)) !== 4663n) throw new Error("Automated payout RPC is not connected to Robinhood Chain 4663");
@@ -68,21 +67,22 @@ async function runAutomatedParticipantPayouts(pool: Pool, rpc: ReturnType<typeof
     process.env.ABC_BROADCASTING_ENABLED === "true" &&
     process.env.ABC_EMERGENCY_PAUSED === "false";
   if (!enabled) return { status: "DISABLED", reconciliation };
-  const region = process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION;
   const policySignerAddress = process.env.ABC_PAYOUT_POLICY_SIGNER_ADDRESS || "";
+  const executorPrivateKey = process.env.ABC_PAYOUT_EXECUTOR_PRIVATE_KEY || "";
+  const policyPrivateKey = process.env.ABC_PAYOUT_POLICY_PRIVATE_KEY || "";
   const approvedTreasuryOwner = "0xDD9bf2400F154f5fE67eA0C553652BeB53b478b1";
   if (ABC_PONS_V4_MARKET.executionTreasuryWallet.toLowerCase() !== approvedTreasuryOwner.toLowerCase()) {
     throw new Error("Treasury owner address differs from the approved ABC owner wallet");
   }
-  const executorKeyId = process.env.ABC_PAYOUT_EXECUTOR_KMS_KEY_ID || "";
-  const policyKeyId = process.env.ABC_PAYOUT_POLICY_KMS_KEY_ID || "";
-  if (!region || !/^0x[0-9a-f]{40}$/i.test(executorAddress) ||
+  if (!/^0x[0-9a-f]{40}$/i.test(executorAddress) ||
       !/^0x[0-9a-f]{40}$/i.test(vaultAddress) ||
-      !/^0x[0-9a-f]{40}$/i.test(policySignerAddress) || !executorKeyId || !policyKeyId ||
-      executorKeyId === policyKeyId || executorAddress.toLowerCase() === policySignerAddress.toLowerCase() ||
+      !/^0x[0-9a-f]{40}$/i.test(policySignerAddress) ||
+      !/^0x[0-9a-f]{64}$/i.test(executorPrivateKey) ||
+      !/^0x[0-9a-f]{64}$/i.test(policyPrivateKey) ||
+      executorAddress.toLowerCase() === policySignerAddress.toLowerCase() ||
       executorAddress.toLowerCase() === ABC_PONS_V4_MARKET.executionTreasuryWallet.toLowerCase() ||
       policySignerAddress.toLowerCase() === ABC_PONS_V4_MARKET.executionTreasuryWallet.toLowerCase()) {
-    throw new Error("Automated payout requires distinct executor, policy signer and MetaMask owner identities and KMS keys");
+    throw new Error("Automated payout requires separate executor and policy private keys and three distinct wallet identities");
   }
   const vaultCode = await rpc("eth_getCode", [vaultAddress, "latest"]);
   const expectedVaultCodeHash = process.env.ABC_PAYOUT_VAULT_RUNTIME_CODE_HASH || "";
@@ -112,19 +112,19 @@ async function runAutomatedParticipantPayouts(pool: Pool, rpc: ReturnType<typeof
       maxPayout < 105_000_000n || pausedWord !== 0n) {
     throw new Error("Deployed recipient treasury vault configuration does not match the approved ABC policy");
   }
-  const kms = new KMSClient({ region });
-  await Promise.all([
-    verifyAwsKmsSecp256k1Key({ client: kms, keyId: executorKeyId, expectedAddress: executorAddress as `0x${string}` }),
-    verifyAwsKmsSecp256k1Key({ client: kms, keyId: policyKeyId, expectedAddress: policySignerAddress as `0x${string}` }),
-  ]);
-  const executorDigestSigner = createAwsKmsEip712Signer({
-    client: kms, keyId: executorKeyId, expectedAddress: executorAddress as `0x${string}`,
+  const executorDigestSigner = createPrivateKeyDigestSigner({
+    privateKey: executorPrivateKey,
+    expectedAddress: executorAddress as `0x${string}`,
   });
-  const policyDigestSigner = createAwsKmsEip712Signer({
-    client: kms, keyId: policyKeyId, expectedAddress: policySignerAddress as `0x${string}`,
+  const policyDigestSigner = createPrivateKeyDigestSigner({
+    privateKey: policyPrivateKey,
+    expectedAddress: policySignerAddress as `0x${string}`,
   });
-  const signer = createAwsKmsTransactionSigner({ digestSigner: executorDigestSigner });
-  const policySigner = createAwsKmsVaultPolicySigner({
+  if (executorDigestSigner.address.toLowerCase() === policyDigestSigner.address.toLowerCase()) {
+    throw new Error("Executor and policy signing keys must derive different wallet addresses");
+  }
+  const signer = createTransactionSigner({ digestSigner: executorDigestSigner });
+  const policySigner = createVaultPolicySigner({
     digestSigner: policyDigestSigner,
     usdgTokenAddress: ABC_PONS_V4_MARKET.quoteAssetAddress as `0x${string}`,
   });
@@ -340,14 +340,14 @@ function getHandlers() {
         process.env.ABC_BROADCASTING_ENABLED === "true" &&
         process.env.ABC_EMERGENCY_PAUSED === "false";
       const signerConfiguration = {
-        executor: process.env.ABC_PAYOUT_EXECUTOR_KMS_KEY_ID ? "CONFIGURED" : "NOT_CONFIGURED",
-        policy: process.env.ABC_PAYOUT_POLICY_KMS_KEY_ID ? "CONFIGURED" : "NOT_CONFIGURED",
-        region: process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION ? "CONFIGURED" : "NOT_CONFIGURED",
+        executor: process.env.ABC_PAYOUT_EXECUTOR_PRIVATE_KEY ? "CONFIGURED" : "NOT_CONFIGURED",
+        policy: process.env.ABC_PAYOUT_POLICY_PRIVATE_KEY ? "CONFIGURED" : "NOT_CONFIGURED",
+        executorAddress: process.env.ABC_PAYOUT_EXECUTOR_ADDRESS ? "CONFIGURED" : "NOT_CONFIGURED",
+        policyAddress: process.env.ABC_PAYOUT_POLICY_SIGNER_ADDRESS ? "CONFIGURED" : "NOT_CONFIGURED",
       };
       if (executionEnabled) {
-        if (signerConfiguration.executor === "NOT_CONFIGURED") missing.push("ABC_PAYOUT_EXECUTOR_KMS_KEY_ID");
-        if (signerConfiguration.policy === "NOT_CONFIGURED") missing.push("ABC_PAYOUT_POLICY_KMS_KEY_ID");
-        if (signerConfiguration.region === "NOT_CONFIGURED") missing.push("AWS_REGION");
+        if (signerConfiguration.executor === "NOT_CONFIGURED") missing.push("ABC_PAYOUT_EXECUTOR_PRIVATE_KEY");
+        if (signerConfiguration.policy === "NOT_CONFIGURED") missing.push("ABC_PAYOUT_POLICY_PRIVATE_KEY");
         if (!process.env.ABC_PAYOUT_POLICY_SIGNER_ADDRESS) missing.push("ABC_PAYOUT_POLICY_SIGNER_ADDRESS");
       }
       if (missing.length) return {
