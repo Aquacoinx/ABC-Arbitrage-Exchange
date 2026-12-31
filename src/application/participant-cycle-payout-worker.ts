@@ -1,0 +1,148 @@
+import { keccak256, toHex } from "viem";
+import type { SqlPool } from "./quote-issuer.js";
+import type { RpcTransport } from "./pons-v4-readonly-provider.js";
+import type { ExecutionRequest } from "./execution-controller.js";
+import type { VaultPayoutCall } from "./treasury-vault-call.js";
+import { encodeVaultPayoutCall } from "./treasury-vault-call.js";
+import { createVaultPayoutReceiptVerifier } from "./vault-payout-receipt-verifier.js";
+import { getOperatorCycle, finalizeParticipantCyclePayout } from "./settlement-api.js";
+import { accrueParticipantCycleReferralReward } from "./referral-accounting.js";
+
+interface DueCycle { id:string; wallet_address:string; total_payout_usdg_atomic:string; status:string; }
+interface Executor { execute(request:ExecutionRequest):Promise<{status:"SUBMITTED";transactionHash:string}|{status:"ALREADY_SUBMITTED"}>; }
+interface PolicySigner { signPayout(payout:VaultPayoutCall & {vaultAddress:string}):Promise<`0x${string}`>; }
+
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const ADDRESS=/^0x[0-9a-f]{40}$/i;
+const rpcBigInt=(value:unknown,label:string):bigint=>{
+ if(typeof value!=="string"||!/^0x[0-9a-f]+$/i.test(value)) throw new Error("RPC "+label+" is invalid");
+ return BigInt(value);
+};
+
+/**
+ * Executes due, already-queued participant payouts through the exact vault method.
+ * This worker never checks or derives accrued budget from the live vault USDG balance;
+ * the participant cycle's already-reserved payout amount is the authoritative amount.
+ */
+export async function processDueParticipantCyclePayouts(input:{
+ pool:SqlPool; rpc:RpcTransport; executor:Executor; policySigner:PolicySigner;
+ executorAddress:string; vaultAddress:string; now?:()=>number; limit?:number;
+}):Promise<{scanned:number;submitted:number;alreadySubmitted:number;skipped:number;failed:number}>{
+ if(!ADDRESS.test(input.executorAddress)||!ADDRESS.test(input.vaultAddress)) throw new Error("Vault executor configuration is invalid");
+ const limit=input.limit??10;
+ if(!Number.isSafeInteger(limit)||limit<1||limit>50) throw new Error("Invalid payout batch size");
+ const client=await input.pool.connect();
+ let rows:DueCycle[];
+ try{
+  const result=await client.query<DueCycle>(
+   `SELECT id,lower(wallet_address) AS wallet_address,total_payout_usdg_atomic::text,status
+      FROM abc_private.participant_cycles
+     WHERE status IN ('PAYOUT_QUEUED','CANCEL_PENDING')
+       AND (status='CANCEL_PENDING' OR estimated_payout_at<=clock_timestamp())
+     ORDER BY CASE WHEN status='CANCEL_PENDING' THEN 0 ELSE 1 END,
+              payout_queue_entered_at,id
+     LIMIT $1`,[limit]);
+  rows=result.rows;
+ }finally{client.release();}
+ let submitted=0,alreadySubmitted=0,skipped=0,failed=0;
+ for(const cycle of rows){
+  try{
+   if(!UUID.test(cycle.id)||!ADDRESS.test(cycle.wallet_address)||BigInt(cycle.total_payout_usdg_atomic)<=0n){skipped++;continue;}
+   const now=(input.now??Date.now)();
+   if(!Number.isSafeInteger(now)||now<0) throw new Error("Worker clock is invalid");
+   const payoutId=keccak256(toHex("ABC:participant-cycle-payout:"+cycle.id));
+   // Deterministic per-cycle nonce makes retries stable and vault replay protection independent.
+   const vaultNonce=BigInt(payoutId);
+   const expiry=BigInt(Math.floor(now/1000)+300);
+   const unsigned:VaultPayoutCall={
+    recipient:cycle.wallet_address as `0x${string}`,
+    amountUsdGAtomic:BigInt(cycle.total_payout_usdg_atomic),
+    payoutId,nonce:vaultNonce,expiry,policySignature:"0x" as `0x${string}`,
+   };
+   const policySignature=await input.policySigner.signPayout({...unsigned,vaultAddress:input.vaultAddress});
+   const data=encodeVaultPayoutCall({...unsigned,policySignature});
+   const [nonceRaw,gasRaw,priorityRaw,blockRaw]=await Promise.all([
+    input.rpc("eth_getTransactionCount",[input.executorAddress,"pending"]),
+    input.rpc("eth_estimateGas",[{from:input.executorAddress,to:input.vaultAddress,data,value:"0x0"}]),
+    input.rpc("eth_maxPriorityFeePerGas",[]),
+    input.rpc("eth_getBlockByNumber",["latest",false]),
+   ]);
+   if(!blockRaw||typeof blockRaw!=="object"||!("baseFeePerGas" in blockRaw)) throw new Error("Latest block base fee unavailable");
+   const baseFee=rpcBigInt((blockRaw as {baseFeePerGas:unknown}).baseFeePerGas,"base fee");
+   const priority=rpcBigInt(priorityRaw,"priority fee");
+   const gasEstimate=rpcBigInt(gasRaw,"gas estimate");
+   const gasLimit=(gasEstimate*120n+99n)/100n;
+   const maxFee=baseFee*2n+priority;
+   const request:ExecutionRequest={
+    chainId:4663,to:input.vaultAddress,data,valueWei:0n,gasLimit,
+    maxFeePerGasWei:maxFee,maxPriorityFeePerGasWei:priority,
+    nonce:rpcBigInt(nonceRaw,"pending nonce"),
+    amountUsdGAtomic:unsigned.amountUsdGAtomic,
+    expiresAtMs:now+240_000,idempotencyKey:"abc-payout:"+cycle.id,
+   };
+   const result=await input.executor.execute(request);
+   if(result.status==="SUBMITTED") submitted++; else alreadySubmitted++;
+  }catch{failed++;}
+ }
+ return {scanned:rows.length,submitted,alreadySubmitted,skipped,failed};
+}
+
+/** Finalizes only vault payouts whose exact call, events and chain finality have been verified. */
+export async function reconcileSubmittedVaultPayouts(input:{
+ pool:SqlPool; rpc:RpcTransport; executorAddress:string; vaultAddress:string;
+ limit?:number;
+}):Promise<{scanned:number;finalized:number;pending:number;rejected:number;referralsPending:number}>{
+ const limit=input.limit??25;
+ if(!Number.isSafeInteger(limit)||limit<1||limit>100) throw new Error("Invalid vault reconciliation batch size");
+ const verifier=createVaultPayoutReceiptVerifier(input.rpc,input.executorAddress,input.vaultAddress);
+ const client=await input.pool.connect();
+ let rows:Array<{id:string;idempotency_key:string;transaction_hash:string;request_payload:Record<string,unknown>|null}>;
+ try{
+  const result=await client.query<{id:string;idempotency_key:string;transaction_hash:string;request_payload:Record<string,unknown>|null}>(
+   `SELECT j.id,j.idempotency_key,j.transaction_hash,j.request_payload
+      FROM abc_private.execution_journal j
+      LEFT JOIN abc_private.execution_receipt_reconciliations r ON r.execution_journal_id=j.id
+     WHERE j.status='SUBMITTED' AND j.transaction_hash IS NOT NULL
+       AND j.request_payload IS NOT NULL AND r.execution_journal_id IS NULL
+       AND j.idempotency_key LIKE 'abc-payout:%'
+     ORDER BY j.submitted_at ASC LIMIT $1`,[limit]);
+  rows=result.rows;
+ }finally{client.release();}
+ let finalized=0,pending=0,rejected=0,referralsPending=0;
+ for(const row of rows){
+  try{
+   const match=/^abc-payout:([0-9a-f-]{36})$/i.exec(row.idempotency_key);
+   const p=row.request_payload;
+   if(!match||!p||p.idempotencyKey!==row.idempotency_key||p.chainId!==4663||
+      typeof p.to!=="string"||p.to.toLowerCase()!==input.vaultAddress.toLowerCase()||
+      typeof p.data!=="string"||!/^0x[0-9a-f]+$/i.test(p.data)||
+      !["valueWei","gasLimit","maxFeePerGasWei","maxPriorityFeePerGasWei","nonce","amountUsdGAtomic"].every(k=>typeof p[k]==="string"&&/^(0|[1-9][0-9]*)$/.test(p[k] as string))||
+      typeof p.expiresAtMs!=="number"||!Number.isSafeInteger(p.expiresAtMs)){
+    rejected++;continue;
+   }
+   const request:ExecutionRequest={
+    chainId:4663,to:p.to,data:p.data,valueWei:BigInt(p.valueWei as string),
+    gasLimit:BigInt(p.gasLimit as string),maxFeePerGasWei:BigInt(p.maxFeePerGasWei as string),
+    maxPriorityFeePerGasWei:BigInt(p.maxPriorityFeePerGasWei as string),nonce:BigInt(p.nonce as string),
+    amountUsdGAtomic:BigInt(p.amountUsdGAtomic as string),expiresAtMs:p.expiresAtMs,idempotencyKey:row.idempotency_key,
+   };
+   const payout=await verifier.verify({transactionHash:row.transaction_hash,request});
+   const cycle=await getOperatorCycle(input.pool,match[1]!);
+   if(!cycle) throw new Error("Queued participant cycle not found for verified payout");
+   const result=await finalizeParticipantCyclePayout(input.pool,cycle,payout);
+   const save=await input.pool.connect();
+   try{
+    await save.query(
+     `INSERT INTO abc_private.execution_receipt_reconciliations
+       (execution_journal_id,transaction_hash,receipt_evidence)
+      VALUES($1,$2,$3::jsonb) ON CONFLICT(execution_journal_id) DO NOTHING`,
+     [row.id,row.transaction_hash,JSON.stringify(payout)]);
+   }finally{save.release();}
+   if(result.status==="SETTLED"){
+    try{await accrueParticipantCycleReferralReward(input.pool,cycle.id);}catch{referralsPending++;}
+   }
+   finalized++;
+  }catch{pending++;}
+ }
+ return {scanned:rows.length,finalized,pending,rejected,referralsPending};
+}
