@@ -10,6 +10,7 @@ export interface ExecutionPolicy {
   emergencyPaused: boolean;
   maxGasLimit: bigint;
   maxFeePerGasWei: bigint;
+  maxPriorityFeePerGasWei: bigint;
   maxUsdGPerTransactionAtomic: bigint;
   allowedTargets: readonly string[];
   allowedFunctionSelectors: readonly string[];
@@ -22,6 +23,7 @@ export interface ExecutionRequest {
   valueWei: bigint;
   gasLimit: bigint;
   maxFeePerGasWei: bigint;
+  maxPriorityFeePerGasWei: bigint;
   nonce: bigint;
   amountUsdGAtomic: bigint;
   expiresAtMs: number;
@@ -36,6 +38,7 @@ export interface SignerAdapter {
     valueWei: bigint;
     gasLimit: bigint;
     maxFeePerGasWei: bigint;
+    maxPriorityFeePerGasWei: bigint;
     nonce: bigint;
   }): Promise<string>;
 }
@@ -64,7 +67,7 @@ function canonicalRequest(request: ExecutionRequest): string {
   return [
     request.chainId, request.to.toLowerCase(), request.data.toLowerCase(),
     request.valueWei.toString(), request.gasLimit.toString(),
-    request.maxFeePerGasWei.toString(), request.nonce.toString(),
+    request.maxFeePerGasWei.toString(), request.maxPriorityFeePerGasWei.toString(), request.nonce.toString(),
     request.amountUsdGAtomic.toString(), request.expiresAtMs,
   ].join(":");
 }
@@ -99,6 +102,11 @@ function validate(policy: ExecutionPolicy, request: ExecutionRequest, nowMs: num
   }
   if (request.maxFeePerGasWei <= 0n || request.maxFeePerGasWei > policy.maxFeePerGasWei) {
     throw new Error("Transaction fee exceeds the configured cap");
+  }
+  if (request.maxPriorityFeePerGasWei < 0n ||
+      request.maxPriorityFeePerGasWei > request.maxFeePerGasWei ||
+      request.maxPriorityFeePerGasWei > policy.maxPriorityFeePerGasWei) {
+    throw new Error("Transaction priority fee exceeds the configured cap");
   }
   if (request.nonce < 0n || request.amountUsdGAtomic <= 0n ||
       request.amountUsdGAtomic > policy.maxUsdGPerTransactionAtomic) {
@@ -141,6 +149,7 @@ export function createControlledExecutor(dependencies: {
           valueWei: request.valueWei,
           gasLimit: request.gasLimit,
           maxFeePerGasWei: request.maxFeePerGasWei,
+          maxPriorityFeePerGasWei: request.maxPriorityFeePerGasWei,
           nonce: request.nonce,
         });
         if (!/^0x[0-9a-f]+$/i.test(raw) || raw.length < 20) {
