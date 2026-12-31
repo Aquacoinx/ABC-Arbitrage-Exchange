@@ -137,23 +137,6 @@ export default async function handler(request: IncomingMessage, response: Server
         return send(response, 200, { status: result });
       }
       const result = await journal.reserve(key, hash, {
-            chainId: 4663, to: request.to, data: request.data,
-            valueWei: BigInt(request.valueWei as string),
-            gasLimit: BigInt(request.gasLimit as string),
-            maxFeePerGasWei: BigInt(request.maxFeePerGasWei as string),
-            maxPriorityFeePerGasWei: BigInt(request.maxPriorityFeePerGasWei as string),
-            nonce: BigInt(request.nonce as string),
-            amountUsdGAtomic: BigInt(request.amountUsdGAtomic as string),
-            expiresAtMs: request.expiresAtMs, idempotencyKey: key,
-          });
-          await client.query("COMMIT"); open = false;
-          return send(response, 200, { status: result });
-        } catch (error) {
-          if (open) { try { await client.query("ROLLBACK"); } catch { /* preserve original */ } }
-          throw error;
-        } finally { client.release(); }
-      }
-      const result = await journal.reserve(key, hash, {
         chainId: 4663, to: request.to, data: request.data,
         valueWei: BigInt(request.valueWei as string),
         gasLimit: BigInt(request.gasLimit as string),
