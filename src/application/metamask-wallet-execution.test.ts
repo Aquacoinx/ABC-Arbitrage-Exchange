@@ -67,7 +67,7 @@ test("receipt verifier accepts only matching finalized successful transaction",a
  const topicAddress=(address:string)=>"0x"+address.slice(2).toLowerCase().padStart(64,"0");
  const transferTopic="0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
  const receipt={transactionHash:hash,transactionIndex:"0x0",blockNumber:"0x64",blockHash,status:"0x1",from:treasury,to:usdg,cumulativeGasUsed:"0x5208",gasUsed:"0x5208",effectiveGasPrice:"0x3b9aca00",logs:[{address:usdg,topics:[transferTopic,topicAddress(treasury),topicAddress(target)],data:"0x"+amount.toString(16).padStart(64,"0")}]};
- const tx={hash,from:treasury,to:usdg,input:payoutRequest.data,value:"0x0",nonce:"0x7",chainId:"0x1237",gas:"0x3d090",maxFeePerGas:"0x3b9aca00"};
+ const tx={hash,from:treasury,to:usdg,input:payoutRequest.data,value:"0x0",nonce:"0x7",chainId:"0x1237",gas:"0x3d090",maxFeePerGas:"0x3b9aca00",maxPriorityFeePerGas:"0x5f5e100"};
  const block={number:"0x64",hash:blockHash,timestamp:"0x6553f100"};
  const rpc:RpcTransport=async(method,params)=>{if(method==="eth_chainId")return "0x1237";if(method==="eth_getTransactionReceipt")return receipt;if(method==="eth_getTransactionByHash")return tx;if(method==="eth_getBlockByNumber")return params[0]==="finalized"?{number:"0x70",hash:"0x"+"c".repeat(64),timestamp:"0x6553f200"}:block;throw Error("unexpected RPC "+method);};
  const verified=await createExecutionReceiptVerifier(rpc,treasury).verify({transactionHash:hash,request:payoutRequest});
