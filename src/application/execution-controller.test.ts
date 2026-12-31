@@ -149,3 +149,23 @@ test("journal failure before broadcast prevents an ambiguous transaction submiss
   assert.equal(failed, 0);
   assert.equal(broadcasts, 0);
 });
+
+
+test("already-queued payout execution does not require new quote issuance", async () => {
+  const raw = "0x" + "34".repeat(100);
+  const expectedHash = keccak256(raw as `0x${string}`);
+  let broadcasts = 0;
+  const executor = createControlledExecutor({
+    getPolicy: async () => policy({
+      executionEnabled: true, signingEnabled: true, broadcastingEnabled: true,
+      quoteIssuanceEnabled: false,
+    }),
+    signer: { signTransaction: async () => raw },
+    broadcaster: { broadcastRawTransaction: async () => { broadcasts++; return expectedHash; } },
+    journal: journal(),
+    now: () => 1_000_000,
+  });
+  const result = await executor.execute({ ...request, idempotencyKey: "abc-payout-quote-disabled-01" });
+  assert.equal(result.status, "SUBMITTED");
+  assert.equal(broadcasts, 1);
+});
