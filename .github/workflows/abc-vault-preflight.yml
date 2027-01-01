@@ -1,0 +1,31 @@
+name: ABC secure vault signer preflight
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "api/treasury/vault-preflight.ts"
+      - "src/application/abc-vault-deployment-preflight.ts"
+      - ".github/workflows/abc-vault-preflight.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  read-only-signer-preflight:
+    if: ${{ secrets.ABC_CRON_SECRET != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Verify configured payout signers inside the protected production runtime
+        shell: bash
+        env:
+          CRON_SECRET: ${{ secrets.ABC_CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          test -n "${CRON_SECRET}"
+          curl --fail-with-body --silent --show-error \
+            --max-time 45 \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            https://arbitrage-coin.vercel.app/api/treasury/vault-preflight
