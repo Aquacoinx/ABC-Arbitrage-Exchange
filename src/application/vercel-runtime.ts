@@ -434,7 +434,7 @@ export async function handleVercelParticipantEndpoint(
       : checkParticipantCountry(request.headers, process.env.VERCEL_ENV === "production");
     const handlers = getHandlers();
     const requiresConsent = new Set(["register", "referrals", "quote", "cycle", "settlement"]);
-    const consentAccepted = request instanceof Response || endpoint === "consent" || !requiresConsent.has(endpoint)
+    const consentAccepted = request instanceof Response || endpoint === "consent" || !requiresConsent.has(endpoint) || !request.headers.has("authorization")
       ? true
       : await hasCurrentParticipantConsent(handlers.pool, request, handlers.verifyAccessToken);
     const response = request instanceof Response
