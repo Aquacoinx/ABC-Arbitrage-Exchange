@@ -301,9 +301,21 @@ export function createParticipantQuoteHandler(dependencies: QuoteApiDependencies
     const targetReturnBps = dependencies.policy.quote.minimumNetReturnBps;
     const targetPremium = (inputUsdGAtomic * (10_000n + targetReturnBps) + 9_999n) / 10_000n;
     const targetBuybackAmount = targetPremium + evidence.executionCostsUsdGAtomic;
-    const buybackAmountUsdGAtomic = targetBuybackAmount > evidence.minimumUsdGReturnAtomic
-      ? targetBuybackAmount
-      : evidence.minimumUsdGReturnAtomic;
+
+    // The participant payout must be supported by the conservative, minimum
+    // market sellback value. Never manufacture a profitable-looking offer by
+    // setting a payout above what the verified market evidence can support.
+    if (evidence.minimumUsdGReturnAtomic < targetBuybackAmount) {
+      return json(409, {
+        error: "MARKET_VALUE_BELOW_REQUIRED_BUYBACK",
+        minimumMarketSellValueUsdGAtomic: evidence.minimumUsdGReturnAtomic.toString(),
+        requiredMarketSellValueUsdGAtomic: targetBuybackAmount.toString(),
+        shortfallUsdGAtomic: (targetBuybackAmount - evidence.minimumUsdGReturnAtomic).toString(),
+        retryWhenMarketImproves: true,
+      });
+    }
+
+    const buybackAmountUsdGAtomic = evidence.minimumUsdGReturnAtomic;
 
     analysisEvidence.projectBuybackOfferUsdGAtomic = buybackAmountUsdGAtomic.toString();
     analysisEvidence.targetReturnBps = targetReturnBps.toString();
