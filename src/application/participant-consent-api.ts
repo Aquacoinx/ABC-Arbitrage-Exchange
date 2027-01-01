@@ -26,13 +26,16 @@ export async function hasCurrentParticipantConsent(pool: SqlPool, request: Reque
   if (!expected) return false;
   const id = await userId(request, verify);
   if (!id) return false;
-  const result = await pool.query(
-    `SELECT 1 FROM abc_private.participant_consents
-     WHERE auth_user_id=$1 AND terms_version=$2 AND terms_sha256=$3
-       AND privacy_version=$4 AND privacy_sha256=$5 LIMIT 1`,
-    [id, expected.termsVersion, expected.termsSha256, expected.privacyVersion, expected.privacySha256],
-  );
-  return result.rowCount === 1;
+  const client = await pool.connect();
+  try {
+    const result = await client.query(
+      `SELECT 1 FROM abc_private.participant_consents
+       WHERE auth_user_id=$1 AND terms_version=$2 AND terms_sha256=$3
+         AND privacy_version=$4 AND privacy_sha256=$5 LIMIT 1`,
+      [id, expected.termsVersion, expected.termsSha256, expected.privacyVersion, expected.privacySha256],
+    );
+    return result.rowCount === 1;
+  } finally { client.release(); }
 }
 export function createParticipantConsentHandler(pool: SqlPool, verify: AccessTokenVerifier) {
   return async (request: Request): Promise<Response> => {
@@ -50,15 +53,18 @@ export function createParticipantConsentHandler(pool: SqlPool, verify: AccessTok
     if (!body || typeof body !== "object" || (body as Record<string, unknown>).accept !== true) {
       return json(400, { error: "AFFIRMATIVE_ACCEPTANCE_REQUIRED" });
     }
-    await pool.query(
-      `INSERT INTO abc_private.participant_consents
-       (auth_user_id, terms_version, terms_sha256, privacy_version, privacy_sha256, country_code, user_agent)
-       VALUES ($1,$2,$3,$4,$5,$6,$7)
-       ON CONFLICT (auth_user_id, terms_version, privacy_version) DO NOTHING`,
-      [id, expected.termsVersion, expected.termsSha256, expected.privacyVersion, expected.privacySha256,
-       (request.headers.get("x-vercel-ip-country") ?? "").toUpperCase().slice(0,2) || null,
-       (request.headers.get("user-agent") ?? "").slice(0,500) || null],
-    );
+    const client = await pool.connect();
+    try {
+      await client.query(
+        `INSERT INTO abc_private.participant_consents
+         (auth_user_id, terms_version, terms_sha256, privacy_version, privacy_sha256, country_code, user_agent)
+         VALUES ($1,$2,$3,$4,$5,$6,$7)
+         ON CONFLICT (auth_user_id, terms_version, privacy_version) DO NOTHING`,
+        [id, expected.termsVersion, expected.termsSha256, expected.privacyVersion, expected.privacySha256,
+         (request.headers.get("x-vercel-ip-country") ?? "").toUpperCase().slice(0,2) || null,
+         (request.headers.get("user-agent") ?? "").slice(0,500) || null],
+      );
+    } finally { client.release(); }
     return json(200, { accepted: true, termsVersion: expected.termsVersion, privacyVersion: expected.privacyVersion });
   };
 }
