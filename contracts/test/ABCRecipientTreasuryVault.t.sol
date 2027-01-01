@@ -22,6 +22,11 @@ contract VaultMockUSDG {
         balanceOf[to] += amount;
     }
 
+    function burn(address from, uint256 amount) external {
+        require(balanceOf[from] >= amount, "burn balance");
+        balanceOf[from] -= amount;
+    }
+
     function setReturnFalse(bool value) external {
         returnFalse = value;
     }
@@ -92,7 +97,7 @@ contract ABCRecipientTreasuryVaultTest {
 
     function testRejectsInsufficientVaultBalance() public {
         uint256 balance = token.balanceOf(address(vault));
-        token.transfer(address(0xD00D), balance);
+        token.burn(address(vault), balance);
         bytes memory signature = _signature(RECIPIENT, balance + 1, keccak256("insufficient"), 93, NOW + 100);
         (bool ok,) = address(vault).call(abi.encodeCall(
             vault.executePayout, (RECIPIENT, balance + 1, keccak256("insufficient"), 93, NOW + 100, signature)
