@@ -188,7 +188,7 @@
 <section class="wrap dashboard" id="dashboard" aria-live="polite">
  <div class="dash-head"><div><div class="eyebrow">Private participant workspace</div><h2>Your ABC overview.</h2></div><span class="secure">AUTHENTICATED SESSION</span></div>
  <div class="dash-grid">
-  <article class="dash-card"><div class="eyebrow">Queue status</div><h3 id="welcome-name">Welcome</h3><p>Your authenticated account is linked to your private participant workspace. Join the queue to begin the review process.</p><div class="queue-empty" id="queue-panel"><b id="queue-heading">Not enrolled yet</b><span id="queue-description">Complete your profile, then join the queue. A one-hour waiting period applies after queue processing starts.</span><div class="queue-state"><i></i><span id="queue-state-text">Ready to join</span></div><div class="queue-details" id="queue-details" hidden></div><div class="queue-actions"><button class="btn btn-main" id="join-queue" type="button" disabled>Complete profile to join</button></div><div class="status queue-feedback" id="queue-feedback" role="status" aria-live="polite"></div></div></article>
+  <article class="dash-card"><div class="eyebrow">Queue status</div><h3 id="welcome-name">Welcome</h3><p>Your authenticated account is linked to your private participant workspace. Join the queue to begin the review process.</p><div class="queue-empty" id="queue-panel"><b id="queue-heading">Not enrolled yet</b><span id="queue-description">Complete your profile, then join the queue. A one-hour waiting period applies after queue processing starts.</span><div class="queue-state"><i></i><span id="queue-state-text">Ready to join</span></div><div class="queue-details" id="queue-details" hidden></div><div class="field"><label for="referral-code-input">Referrer code (optional)</label><input id="referral-code-input" name="referral_code" type="text" maxlength="64" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Enter a referrer code, if you have one"><span style="color:var(--muted);font-size:10px">If someone invited you, enter their code. Leave blank if you were not referred.</span></div><div class="queue-actions"><button class="btn btn-main" id="join-queue" type="button" disabled>Complete profile to join</button></div><div class="status queue-feedback" id="queue-feedback" role="status" aria-live="polite"></div></div></article>
   <article class="dash-card quote-card" id="quote-panel">
    <div class="eyebrow">Verified market quote</div><h3>Project buyback offer</h3>
    <p>Verify your PonsFamily ABC purchase first, complete the one-hour wallet hold, then request a reserved return offer. The payout queue begins only after your ABC return is finalized.</p>
@@ -802,6 +802,10 @@ async function loadQueueStatus(existingSession) {
     return false;
   }
 }
+const referralCodeInput = $("referral-code-input");
+const referralFromLink = new URLSearchParams(window.location.search).get("ref");
+if (referralCodeInput && referralFromLink) referralCodeInput.value = referralFromLink.trim().slice(0, 64);
+
 async function joinQueue() {
   if (queueBusy) return;
   if (!profileComplete) {
@@ -843,8 +847,8 @@ async function joinQueue() {
       },
       body: JSON.stringify({
         waitingPeriodMs: 3600000,
-        ...(new URLSearchParams(window.location.search).get("ref")
-          ? { referralCode: new URLSearchParams(window.location.search).get("ref") }
+        ...(referralCodeInput?.value.trim()
+          ? { referralCode: referralCodeInput.value.trim() }
           : {})
       }),
       cache: "no-store"
@@ -862,7 +866,10 @@ async function joinQueue() {
         QUEUE_ENROLLMENT_TEMPORARILY_UNAVAILABLE: "Queue enrollment could not be confirmed. Refresh queue status before trying again.",
         PARTICIPANT_REGISTRATION_TEMPORARILY_UNAVAILABLE: "Your participant account could not be provisioned. Please retry after the service issue is resolved.",
         PARTICIPANT_SERVICE_TEMPORARILY_UNAVAILABLE: "The participant service is temporarily unavailable. Please retry shortly.",
-        PARTICIPANT_IDENTITY_CONFLICT: "This participant identity conflicts with an existing record. Please contact programme support."
+        PARTICIPANT_IDENTITY_CONFLICT: "This participant identity conflicts with an existing record. Please contact programme support.",
+        INVALID_REFERRAL_CODE: "That referrer code could not be found. Check it or clear the field to continue without a referrer.",
+        REFERRAL_CODE_INVALID: "That referrer code could not be found. Check it or clear the field to continue without a referrer.",
+        REFERRAL_CODE_NOT_FOUND: "That referrer code could not be found. Check it or clear the field to continue without a referrer."
       };
       const safeCode = typeof result.error === "string" && /^[A-Z0-9_]{1,80}$/.test(result.error)
         ? " (" + result.error + ")" : "";
