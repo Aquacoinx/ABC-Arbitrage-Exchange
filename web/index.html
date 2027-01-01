@@ -187,6 +187,17 @@
 
 <section class="wrap dashboard" id="dashboard" aria-live="polite">
  <div class="dash-head"><div><div class="eyebrow">Private participant workspace</div><h2>Your ABC overview.</h2></div><span class="secure">AUTHENTICATED SESSION</span></div>
+ <article class="dash-card" id="participant-consent-panel" style="display:none;border:1px solid #42647a">
+  <div class="eyebrow">Required participant agreement</div>
+  <h3>Review and accept the programme documents</h3>
+  <p>Before using participant features, read the current Terms and Privacy Notice. Acceptance is recorded against your authenticated wallet account and the document versions shown below.</p>
+  <p><a href="https://raw.githubusercontent.com/Aquacoinx/ABC-Arbitrage-Exchange/main/docs/global-participant-terms-review-draft.md" target="_blank" rel="noopener noreferrer">Read Participant Terms</a></p>
+  <p><a href="https://raw.githubusercontent.com/Aquacoinx/ABC-Arbitrage-Exchange/main/docs/global-privacy-notice-review-draft.md" target="_blank" rel="noopener noreferrer">Read Privacy Notice</a></p>
+  <label style="display:flex;gap:10px;align-items:flex-start;margin:14px 0"><input id="consent-terms-check" type="checkbox" style="margin-top:3px"><span>I have read and agree to the Participant Terms.</span></label>
+  <label style="display:flex;gap:10px;align-items:flex-start;margin:14px 0"><input id="consent-privacy-check" type="checkbox" style="margin-top:3px"><span>I have read the Privacy Notice and acknowledge how my information is handled.</span></label>
+  <div class="status" id="consent-status" role="status" aria-live="polite">Checking your current acceptance…</div>
+  <button class="btn btn-main" id="accept-participant-consent" type="button" disabled>Accept and continue →</button>
+ </article>
  <div class="dash-grid">
   <article class="dash-card"><div class="eyebrow">Queue status</div><h3 id="welcome-name">Welcome</h3><p>Your authenticated account is linked to your private participant workspace. Join the queue to begin the review process.</p><div class="queue-empty" id="queue-panel"><b id="queue-heading">Not enrolled yet</b><span id="queue-description">Complete your profile, then join the queue. A one-hour waiting period applies after queue processing starts.</span><div class="queue-state"><i></i><span id="queue-state-text">Ready to join</span></div><div class="queue-details" id="queue-details" hidden></div><div class="field"><label for="referral-code-input">Referrer code (optional)</label><input id="referral-code-input" name="referral_code" type="text" maxlength="64" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Enter a referrer code, if you have one"><span style="color:var(--muted);font-size:10px">If someone invited you, enter their code. Leave blank if you were not referred.</span></div><div class="queue-actions"><button class="btn btn-main" id="join-queue" type="button" disabled>Complete profile to join</button></div><div class="status queue-feedback" id="queue-feedback" role="status" aria-live="polite"></div></div></article>
   <article class="dash-card quote-card" id="quote-panel">
@@ -2046,6 +2057,72 @@ $("request-referral-withdrawal").addEventListener("click", async () => {
 });
 
 
+async function loadParticipantConsent() {
+  const panel = $("participant-consent-panel");
+  const button = $("accept-participant-consent");
+  const output = $("consent-status");
+  panel.style.display = "block";
+  button.disabled = true;
+  output.textContent = "Checking your current acceptance…";
+  output.dataset.state = "info";
+  try {
+    const { data, error } = await supabase.auth.getSession();
+    if (error || !data.session?.access_token) throw new Error("Sign in again to check participant consent.");
+    const response = await fetch("/api/participant/consent", {
+      method: "GET",
+      headers: { authorization: "Bearer " + data.session.access_token },
+      cache: "no-store"
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(body.error || "CONSENT_STATUS_UNAVAILABLE");
+    if (body.accepted === true) {
+      panel.style.display = "none";
+      return true;
+    }
+    output.textContent = "Acceptance is required before you can use participant features. Review both documents and tick both boxes.";
+    output.dataset.state = "error";
+    return false;
+  } catch (error) {
+    output.textContent = error instanceof Error ? error.message : "Consent status could not be checked.";
+    output.dataset.state = "error";
+    return false;
+  }
+}
+$("consent-terms-check").addEventListener("change", () => {
+  $("accept-participant-consent").disabled = !($("consent-terms-check").checked && $("consent-privacy-check").checked);
+});
+$("consent-privacy-check").addEventListener("change", () => {
+  $("accept-participant-consent").disabled = !($("consent-terms-check").checked && $("consent-privacy-check").checked);
+});
+$("accept-participant-consent").addEventListener("click", async () => {
+  const button = $("accept-participant-consent");
+  const output = $("consent-status");
+  if (!$("consent-terms-check").checked || !$("consent-privacy-check").checked) return;
+  button.disabled = true;
+  output.textContent = "Recording your acceptance…";
+  output.dataset.state = "info";
+  try {
+    const { data, error } = await supabase.auth.getSession();
+    if (error || !data.session?.access_token) throw new Error("Your session expired. Sign in again.");
+    const response = await fetch("/api/participant/consent", {
+      method: "POST",
+      headers: { authorization: "Bearer " + data.session.access_token, "content-type": "application/json" },
+      body: JSON.stringify({ accept: true }),
+      cache: "no-store"
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok || body.accepted !== true) throw new Error(body.error || "CONSENT_ACCEPTANCE_FAILED");
+    output.textContent = "Your acceptance has been recorded for the current document versions.";
+    output.dataset.state = "success";
+    $("participant-consent-panel").style.display = "none";
+    void loadQueueStatus();
+    void loadReferrals();
+  } catch (error) {
+    output.textContent = error instanceof Error ? error.message : "Your acceptance could not be recorded. Please retry.";
+    output.dataset.state = "error";
+    button.disabled = !($("consent-terms-check").checked && $("consent-privacy-check").checked);
+  }
+});
 function renderAuthenticated(user, address) {
   activeAddress = address || "";
   renderTreasuryAdminVisibility(activeAddress);
@@ -2070,6 +2147,7 @@ function renderAuthenticated(user, address) {
   $("dash-address").textContent = address ? compact(address) : "Authenticated EVM wallet";
   $("dashboard").scrollIntoView({ behavior: "smooth", block: "start" });
   setStatus("Your wallet has authenticated successfully.", "success");
+  void loadParticipantConsent();
   void loadQueueStatus();
   void loadReferrals();
 }
@@ -2135,6 +2213,7 @@ $("signout").addEventListener("click", async () => {
   $("session").style.display = "none";
   $("onboarding").style.display = "none";
   $("dashboard").style.display = "none";
+  $("participant-consent-panel").style.display = "none";
   activeAddress = "";
   activeProvider = null;
   activeWalletInfo = null;
