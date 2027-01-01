@@ -12,6 +12,7 @@ interface IABCVaultUSDG {
 
 contract ABCRecipientTreasuryVault {
     address public constant USDG_TOKEN = 0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168;
+    uint256 public constant MAX_CONFIGURED_PAYOUT_AMOUNT = 105_000_000;
 
     bytes32 private constant DOMAIN_TYPEHASH =
         keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)");
@@ -69,7 +70,7 @@ contract ABCRecipientTreasuryVault {
             block.chainid != 4663 || usdgToken != USDG_TOKEN || usdgToken.code.length == 0 || owner_ == address(0) ||
             payoutExecutor_ == address(0) || payoutSigner_ == address(0) ||
             owner_ == payoutExecutor_ || owner_ == payoutSigner_ || payoutExecutor_ == payoutSigner_ ||
-            maxPayoutAmount_ == 0
+            maxPayoutAmount_ == 0 || maxPayoutAmount_ > MAX_CONFIGURED_PAYOUT_AMOUNT
         ) revert InvalidConfiguration();
 
         usdg = IABCVaultUSDG(usdgToken);
