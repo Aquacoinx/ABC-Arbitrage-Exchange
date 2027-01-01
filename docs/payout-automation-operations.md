@@ -34,15 +34,7 @@ The Vercel endpoint reads `CRON_SECRET`. The GitHub Actions workflow reads the r
 
 The canonical Robinhood Chain USDG contract is `0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168`. The deployment gate reads `decimals()` from that live contract and requires **6 decimals**. Therefore the vault limit `105_000_000` is exactly **105 USDG**. Never substitute a different USDG ticker/address or infer decimals from a token name.
 
-The reproducible Foundry script is `script/DeployABCRecipientTreasuryVault.s.sol`. Supply explicit values:
-- `ABC_VAULT_USDG_TOKEN`
-- `ABC_VAULT_OWNER`
-- `ABC_VAULT_EXECUTOR`
-- `ABC_VAULT_POLICY_SIGNER`
-- `ABC_VAULT_MAX_PAYOUT_AMOUNT=105000000`
-- `ABC_VAULT_USDG_DECIMALS=6`
-- `ABC_VAULT_DEPLOYER_ADDRESS` (must equal the Treasury owner)
-- `ABC_VAULT_DEPLOYMENT_BROADCAST_APPROVED=false`
+The reproducible Foundry script is `script/DeployABCRecipientTreasuryVault.s.sol`. It reads the existing Production role/address variable names directly: `ABC_PAYOUT_USDG_TOKEN_ADDRESS`, `ABC_EXECUTION_TREASURY_WALLET`, `ABC_PAYOUT_EXECUTOR_ADDRESS`, and `ABC_PAYOUT_POLICY_SIGNER_ADDRESS`. The canonical token, chain ID, six-decimal assumption, and 105 USDG maximum are fixed and checked in code; the contract itself also rejects any configured ceiling above 105 USDG. `ABC_VAULT_DEPLOYMENT_BROADCAST_APPROVED` is a separate explicit operator gate and must remain `false` for rehearsal.
 
 Run `npm run abc:verify-usdg-decimals` for a live, read-only chain/token/decimal check. Then run the Foundry script against a local Robinhood Chain Anvil fork **without** `--broadcast`; the script simulates deployment, checks every constructor argument, and verifies the resulting vault getters and paused state. The script refuses any chain, token, role, decimal, or limit mismatch. Its broadcast branch requires the explicit environment gate to be true and a separately authorized operator action; this preparation approval does not satisfy that requirement.
 
