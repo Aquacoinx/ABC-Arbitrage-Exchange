@@ -30,6 +30,24 @@ This local runtime signing design avoids AWS KMS and its additional service/cost
 
 The Vercel endpoint reads `CRON_SECRET`. The GitHub Actions workflow reads the repository secret named `ABC_CRON_SECRET` and passes its value as the bearer token. The names are intentionally different; the **secret values must be identical**. GitHub does not expose secret values for comparison, so verify the value entered in Vercel and GitHub through the respective settings interfaces. Never print either value in logs.
 
+## Vault deployment preparation (no-broadcast by default)
+
+The canonical Robinhood Chain USDG contract is `0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168`. The deployment gate reads `decimals()` from that live contract and requires **6 decimals**. Therefore the vault limit `105_000_000` is exactly **105 USDG**. Never substitute a different USDG ticker/address or infer decimals from a token name.
+
+The reproducible Foundry script is `script/DeployABCRecipientTreasuryVault.s.sol`. Supply explicit values:
+- `ABC_VAULT_USDG_TOKEN`
+- `ABC_VAULT_OWNER`
+- `ABC_VAULT_EXECUTOR`
+- `ABC_VAULT_POLICY_SIGNER`
+- `ABC_VAULT_MAX_PAYOUT_AMOUNT=105000000`
+- `ABC_VAULT_USDG_DECIMALS=6`
+- `ABC_VAULT_DEPLOYER_ADDRESS` (must equal the Treasury owner)
+- `ABC_VAULT_DEPLOYMENT_BROADCAST_APPROVED=false`
+
+Run `npm run abc:verify-usdg-decimals` for a live, read-only chain/token/decimal check. Then run the Foundry script against a local Robinhood Chain Anvil fork **without** `--broadcast`; the script simulates deployment, checks every constructor argument, and verifies the resulting vault getters and paused state. The script refuses any chain, token, role, decimal, or limit mismatch. Its broadcast branch requires the explicit environment gate to be true and a separately authorized operator action; this preparation approval does not satisfy that requirement.
+
+After a separately authorized deployment, set `ABC_PAYOUT_VAULT_ADDRESS`, `ABC_PAYOUT_EXECUTOR_ADDRESS`, and `ABC_PAYOUT_POLICY_SIGNER_ADDRESS`, then run `npm run abc:verify-vault`. This is read-only and must confirm chain ID, live USDG decimals, owner, executor, policy signer, token, exact 105 USDG atomic limit, distinct roles, and `paused=true`. Any mismatch is a hard failure. Never unpause as part of verification.
+
 ## Activation boundary
 
 The payout worker reports missing vault, RPC, executor, or signer configuration. A missing configuration is not silently treated as a healthy run. Signing and broadcasting remain disabled unless all explicit production flags are enabled and the emergency pause is false. Code deployment or green CI does not authorize enabling those flags or moving funds.
