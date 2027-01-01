@@ -120,8 +120,8 @@
  <div class="section-title"><div><div class="eyebrow">Built around the participant</div><h2>A more considered way to take part.</h2></div><p>Purposeful information, a clear journey and privacy-first account access. No invented balances or promises of returns.</p></div>
  <div class="features" id="how">
   <article class="feature"><div class="feature-icon">◎</div><h3>Your identity, your wallet</h3><p>Use a compatible EVM wallet to verify ownership with a secure sign-in message. Signing in never approves a token transaction.</p></article>
-  <article class="feature"><div class="feature-icon">⌁</div><h3>A clear queue journey</h3><p>Understand the stages from enrollment to review. Your actual position will appear only when the participant queue service is connected.</p></article>
-  <article class="feature"><div class="feature-icon">◇</div><h3>Offers with clear terms</h3><p>Review an eligible offer and its expiry before making a decision. An offer is subject to verified availability and is never guaranteed.</p></article>
+  <article class="feature"><div class="feature-icon">⌁</div><h3>A clear queue journey</h3><p>Understand the stages from enrollment to review. Your queue position and status are shown after enrollment and refreshed from the participant service. ANALYSIS means your enrollment is under review; it does not guarantee an offer.</p></article>
+  <article class="feature"><div class="feature-icon">◇</div><h3>Clear programme status</h3><p>Return offers are currently unavailable. If quote issuance is enabled in a future release, any offer will remain subject to verification and is never guaranteed.</p></article>
  </div>
 </section>
 
@@ -190,7 +190,7 @@
  <div class="dash-grid">
   <article class="dash-card"><div class="eyebrow">Queue status</div><h3 id="welcome-name">Welcome</h3><p>Your authenticated account is linked to your private participant workspace. Join the queue to begin the review process.</p><div class="queue-empty" id="queue-panel"><b id="queue-heading">Not enrolled yet</b><span id="queue-description">Complete your profile, then join the queue. A one-hour waiting period applies after queue processing starts.</span><div class="queue-state"><i></i><span id="queue-state-text">Ready to join</span></div><div class="queue-details" id="queue-details" hidden></div><div class="field"><label for="referral-code-input">Referrer code (optional)</label><input id="referral-code-input" name="referral_code" type="text" maxlength="64" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Enter a referrer code, if you have one"><span style="color:var(--muted);font-size:10px">If someone invited you, enter their code. Leave blank if you were not referred.</span></div><div class="queue-actions"><button class="btn btn-main" id="join-queue" type="button" disabled>Complete profile to join</button></div><div class="status queue-feedback" id="queue-feedback" role="status" aria-live="polite"></div></div></article>
   <article class="dash-card quote-card" id="quote-panel">
-   <div class="eyebrow">Verified market quote</div><h3>Project buyback offer</h3>
+   <div class="eyebrow">Programme status</div><h3>Participant return programme</h3>
    <p>Participant enrollment and review remain available. Return offers are currently unavailable while programme quote issuance is disabled.</p>
    <div class="quote-rate-guide">
      <div class="quote-rate-heading"><strong>Return offers are currently unavailable.</strong><span>Quote issuance disabled</span></div>
