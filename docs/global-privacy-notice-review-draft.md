@@ -1,19 +1,19 @@
 # ABC global privacy notice — legal review draft
 
 **Status: DRAFT — NOT APPROVED FOR PUBLICATION**  
-**Version:** 0.1-global-review-draft  
+**Version:** 0.2-global-review-draft  
 **Scope:** ABC participant portal and related programme services.
 
 > This is a drafting template, not legal advice or a representation that the operator has completed its data-protection obligations. Complete all bracketed items and obtain privacy/legal review before publication. Do not invent the controller's identity or contact information.
 
 ## 1. Who is responsible for your data?
 
-**Data controller:** [Insert verified full legal entity name]  
+**Programme/operator name:** Arbitragecoin  
 **Registered address:** [Insert verified address]  
 **Privacy contact:** [Insert monitored email/contact channel]  
 **Data protection officer or representative, where required:** [Insert details or state the legally reviewed basis for not appointing one]
 
-The product name ABC / Arbitrage Coin is not a substitute for the controller's legal identity.
+Arbitragecoin is the programme's stated operating name. The controller's legally required identity, address and contact particulars must be confirmed and added where applicable before publication; this notice does not imply a corporate form or registration that has not been verified.
 
 ## 2. Information processed
 
