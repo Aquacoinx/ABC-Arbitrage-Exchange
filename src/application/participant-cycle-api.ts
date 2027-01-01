@@ -844,8 +844,9 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
             (!terms.available && terms.reason !== "INSUFFICIENT_TREASURY_RESERVE")) {
           return json(409, { error: "RETURN_QUOTE_UNAVAILABLE", reason: terms.reason });
         }
-        const previewAvailable = terms.available;
-        const previewAvailabilityReason = terms.reason;
+        const payoutWithinWalletLimit = terms.totalPayoutUsdGAtomic <= MAX_CYCLE_PAYOUT_USDG_ATOMIC;
+        const previewAvailable = terms.available && payoutWithinWalletLimit;
+        const previewAvailabilityReason = payoutWithinWalletLimit ? terms.reason : "MAX_WALLET_PAYOUT_LIMIT_EXCEEDED";
         return json(200, {
           cycleId: cycle.id,
           status: "PREVIEW_ONLY",
