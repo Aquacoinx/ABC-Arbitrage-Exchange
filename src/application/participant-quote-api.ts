@@ -35,7 +35,7 @@ export interface TrustedCycleQuoteEvidence {
   executionCostsUsdGAtomic: bigint;
   priceImpactBps: bigint;
   availableDepthUsdGAtomic: bigint;
-  treasuryBalanceUsdGAtomic: bigint;
+  treasuryBalanceUsdGAtomic?: bigint;
   observedAtMs: number;
   expiresAtMs: number;
   poolIdentityVerified: boolean;
