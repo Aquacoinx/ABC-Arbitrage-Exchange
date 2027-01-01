@@ -290,7 +290,9 @@ export function createParticipantQuoteHandler(dependencies: QuoteApiDependencies
       executionCostsUsdGAtomic: evidence.executionCostsUsdGAtomic.toString(),
       priceImpactBps: evidence.priceImpactBps.toString(),
       availableDepthUsdGAtomic: evidence.availableDepthUsdGAtomic.toString(),
-      treasuryBalanceUsdGAtomic: evidence.treasuryBalanceUsdGAtomic.toString(),
+      ...(evidence.treasuryBalanceUsdGAtomic === undefined ? {} : {
+        treasuryBalanceUsdGAtomic: evidence.treasuryBalanceUsdGAtomic.toString(),
+      }),
       observedAtMs: evidence.observedAtMs,
       expiresAtMs: evidence.expiresAtMs,
       poolIdentityVerified: evidence.poolIdentityVerified,
