@@ -1,0 +1,42 @@
+# ABC referral programme terms — legal review draft
+
+**Status: DRAFT — NOT APPROVED FOR PUBLICATION**  
+**Version:** 0.1-global-review-draft
+
+## 1. Programme and eligibility
+
+The referral programme is an optional feature for eligible ABC participants in jurisdictions where the operator may lawfully offer it. Participation is not guaranteed. The operator may suspend referral registration, attribution, accrual or withdrawals where required by law, compliance controls, fraud prevention or programme availability.
+
+A referrer must use their assigned referral code or link. A referred participant may enter a referral code during registration, but the field is optional. If no valid code is entered and attributed at registration, no referral reward is created for that participant unless the final approved rules expressly permit correction.
+
+## 2. Reward calculation
+
+Subject to final approved terms, a referrer may accrue 10% of a referred participant's realized additional return from a completed, independently verified and profitable cycle. The reward is calculated only after the participant cycle has reached the required settled/finalized state and all required payout, cost and accounting evidence has been verified.
+
+No reward is calculated on participant principal, gross trade volume, unrealized price movements, estimated profit, pending offers or incomplete/failed cycles. Unprofitable or non-finalized cycles do not qualify.
+
+## 3. Funding source and withdrawal
+
+Referral rewards are denominated in USDG and are funded only from the project's 20% operations allocation. They must not be charged against participant principal or the 80% buyback allocation.
+
+The minimum withdrawal request is 10 USDG. Eligible balances below the minimum may carry forward. A withdrawal request is not a payment instruction or guarantee of immediate transfer. Requests remain subject to available operations allocation, compliance checks, operational review and a separately authorized payout process.
+
+## 4. Integrity controls
+
+Self-referrals, duplicate identities, circular referrals, fabricated accounts, wallet manipulation, collusion, wash trading, false transaction evidence, code stuffing and attempts to obtain multiple rewards for the same cycle are prohibited. The operator may reject or reverse erroneous or fraudulent accruals where lawful, with an auditable reason.
+
+Each eligible cycle may accrue at most one referral reward. Referral attribution and accrual must be idempotent and recorded separately from participant settlement accounting.
+
+## 5. Taxes, disclosures and restrictions
+
+Referrers are responsible for determining and meeting their tax obligations, subject to any withholding or reporting obligations imposed on the operator by law. Referral marketing must not make misleading claims, promise returns or imply that referral rewards are guaranteed.
+
+The operator must obtain jurisdiction-specific legal approval for referral/affiliate marketing, licensing, disclosure, tax, consumer-protection and financial-promotion rules before enabling the programme in a country.
+
+## 6. No employment or agency
+
+Unless a separate written agreement says otherwise, referral participation does not create employment, agency, partnership, fiduciary or representative authority. Referrers may not make promises or representations on behalf of the operator.
+
+## 7. Draft status
+
+The final document must specify operator identity, complaints channel, governing law, eligible jurisdictions, reward calculation details, expiry/adjustment rules and applicable tax treatment. These items require legal review. This draft is not approved for participant acceptance.
