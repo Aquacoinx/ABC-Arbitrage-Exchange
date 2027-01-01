@@ -30,3 +30,11 @@ test("participant cancellation control is visible only while principal-only payo
   assert.match(moduleSource, /if \(body\.status === "PAYOUT_QUEUED"\)[\s\S]*?cycle-cancel-form"\)\.hidden = false/);
   assert.match(moduleSource, /if \(body\.status === "CANCEL_PENDING"\)[\s\S]*?cycle-cancel-form"\)\.hidden = true/);
 });
+
+test("participant footer reflects approved programme terms and operating model", () => {
+  const html = readFileSync(new URL("../../web/index.html", import.meta.url), "utf8");
+  assert.match(html, /Automated programme processing/);
+  assert.match(html, /Manual review for exceptions/);
+  assert.match(html, /Participant terms and privacy notice approved/);
+  assert.doesNotMatch(html, /Participant-signed Pons swaps|Manual programme settlement|Terms pending legal review/);
+});
