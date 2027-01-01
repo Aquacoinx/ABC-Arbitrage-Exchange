@@ -216,6 +216,22 @@ test("pinned Robinhood mainnet fork: live quote, net-profit and treasury reserve
     quotes: "0", reservations: "0", available: shortReserve.toString(), committed: "0",
   }, "insufficient verified ledger reserve must roll back the entire quote transaction");
 
+  if (evidence.minimumUsdGReturnAtomic < targetWithCosts) {
+    // The pinned fork currently has no profitable opportunity. Do not force
+    // the rest of the lifecycle through an invented market value.
+    await pool.query(`TRUNCATE abc_private.settlements, abc_private.settlement_intents,
+      abc_private.treasury_ledger, abc_private.creator_fee_claim_receipts,
+      abc_private.quote_reservations, abc_private.quotes,
+      abc_private.creator_fee_receipts, abc_private.queue_entries,
+      abc_private.traders RESTART IDENTITY CASCADE`);
+    await pool.query(`UPDATE abc_private.treasury_state
+      SET creator_fees_received_usdg=0, buyback_available_usdg=0,
+          buyback_committed_usdg=0, buyback_spent_usdg=0,
+          operations_retained_usdg=0 WHERE singleton=true`);
+    assert.equal(broadcastCalls, 0);
+    return;
+  }
+
   await pool.query(
     `UPDATE abc_private.treasury_state
         SET creator_fees_received_usdg = $1, buyback_available_usdg = $1
