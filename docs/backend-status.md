@@ -87,21 +87,30 @@ The current Supabase Security Advisor warning is **Leaked Password Protection Di
 
 A successful CI run and read-only rehearsal validate the locked-down release and tested paths; they do not prove live execution or a completed payout.
 
-## 5. Participant terms and consent — outstanding launch blocker
+## 5. Global participant terms and consent — outstanding launch blocker
 
-`docs/participant-terms-and-risk-disclosures-draft.md` remains explicitly marked **DRAFT — NOT APPROVED FOR PUBLICATION OR PARTICIPANT ACCEPTANCE**.
+The project owner has specified an intended international audience of crypto traders worldwide. This is an intended market, not blanket legal permission to offer the programme in every country.
+
+Draft documents have now been prepared on `main` for professional review:
+- `docs/global-participant-terms-review-draft.md` — global participant terms and risk allocation.
+- `docs/global-privacy-notice-review-draft.md` — data inventory, lawful-basis, processors, international transfers, retention and rights notice.
+- `docs/global-referral-terms-review-draft.md` — referral eligibility, 10% realized-return basis, operations-only funding and withdrawal rules.
+- `docs/participant-terms-and-risk-disclosures-draft.md` — original programme mechanics and risk disclosure draft.
+
+All remain explicitly **DRAFT — NOT APPROVED FOR PUBLICATION OR PARTICIPANT ACCEPTANCE**. The documents intentionally do not invent the operator's legal identity, registration, governing law, support contacts, retention periods, lawful bases or permitted-country list.
 
 Before accepting participants into a live offer programme:
-1. Obtain written legal/compliance approval for the final programme terms, privacy notice, fee wording, referral conditions, eligibility/geographic restrictions, marketing and jurisdictional obligations.
-2. Replace the draft with the approved version and immutable version identifier/content hash.
-3. Implement the participant-facing terms display and affirmative acceptance capture against the authenticated participant and exact terms version, with evidence retention and a participant copy.
-4. Verify that acceptance is enforced before the relevant live enrollment/offer-acceptance step.
+1. Complete and approve the operator identity, privacy data map, retention schedule, processor list, transfer safeguards and complaint contact.
+2. Obtain written legal/compliance approval for each intended jurisdiction and marketing channel, including licensing, financial-promotion, AML/CFT, sanctions, consumer, tax, privacy and referral requirements.
+3. Create and maintain a counsel-approved permitted/restricted country schedule. "Worldwide" does not mean every jurisdiction is automatically eligible.
+4. Implement the participant-facing approved terms and affirmative acceptance capture against the authenticated participant and exact immutable terms version, with evidence retention and a participant copy.
+5. Verify that acceptance is enforced before the legally relevant enrollment/offer-acceptance step.
 
-The production database currently has no terms/consent/acceptance table. Do not claim participant consent has been captured. Do not invent the operator's legal identity, address, governing law or support details.
+The production database currently has no terms/consent/acceptance table. Do not claim participant consent has been captured.
 
 ## 6. Actual remaining launch gates
 
-1. **Terms and participant readiness:** complete legal review, publish approved terms/privacy notice, implement and verify recorded acceptance, and complete final participant-flow checks.
+1. **Terms and participant readiness:** the initial global review drafts are prepared; obtain the required professional approval, establish the eligible-country schedule, implement and verify recorded acceptance, and complete final participant-flow checks.
 2. **Production settlement evidence:** the existing production cycle is purchase-verified but not settled. A complete finalized participant ABC transfer and USDG payout record has not yet been evidenced. Do not create a live test transaction merely to satisfy this evidence gate while execution is disabled.
 3. **Final integrated release review:** retain the successful CI evidence and perform final review of the locked-down production configuration, auth isolation, queue lifecycle, quote reservations, settlement verification, referral eligibility, audit trail, recovery and failure handling. Do not describe read-only tests as a live settlement.
 4. **Separate activation authorization:** obtain explicit approval before changing any production financial-execution controls or enabling quotes, signing, swaps, broadcasts, transfers or payouts. The existing approval for the safety deployment does not authorize financial activation.
