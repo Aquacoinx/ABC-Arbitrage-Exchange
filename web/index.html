@@ -191,32 +191,31 @@
   <article class="dash-card"><div class="eyebrow">Queue status</div><h3 id="welcome-name">Welcome</h3><p>Your authenticated account is linked to your private participant workspace. Join the queue to begin the review process.</p><div class="queue-empty" id="queue-panel"><b id="queue-heading">Not enrolled yet</b><span id="queue-description">Complete your profile, then join the queue. A one-hour waiting period applies after queue processing starts.</span><div class="queue-state"><i></i><span id="queue-state-text">Ready to join</span></div><div class="queue-details" id="queue-details" hidden></div><div class="field"><label for="referral-code-input">Referrer code (optional)</label><input id="referral-code-input" name="referral_code" type="text" maxlength="64" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Enter a referrer code, if you have one"><span style="color:var(--muted);font-size:10px">If someone invited you, enter their code. Leave blank if you were not referred.</span></div><div class="queue-actions"><button class="btn btn-main" id="join-queue" type="button" disabled>Complete profile to join</button></div><div class="status queue-feedback" id="queue-feedback" role="status" aria-live="polite"></div></div></article>
   <article class="dash-card quote-card" id="quote-panel">
    <div class="eyebrow">Verified market quote</div><h3>Project buyback offer</h3>
-   <p>Verify your PonsFamily ABC purchase first, complete the one-hour wallet hold, then request a reserved return offer. The payout queue begins only after your ABC return is finalized.</p>
+   <p>Participant enrollment and review remain available. Return offers are currently unavailable while programme quote issuance is disabled.</p>
    <div class="quote-rate-guide">
-     <div class="quote-rate-heading"><strong>Wait longer. Qualify for a higher quoted return.</strong><span>Illustrative rate schedule</span></div>
-     <div class="quote-rate-steps"><div><b>1–6 hours</b><strong>2.00%–2.65%</strong></div><div><b>6–12 hours</b><strong>2.65%–3.43%</strong></div><div><b>12–18 hours</b><strong>3.43%–4.22%</strong></div><div><b>18–24 hours</b><strong>4.22%–5.00%</strong></div></div>
-     <p>The final quote will show your selected wait, queue-adjusted estimate, exact return rate, additional USDG, and total USDG payout. Queue demand can affect the available wait. An offer is issued only when verified, uncommitted Treasury funds can cover it; no balance or future fee income is assumed.</p>
+     <div class="quote-rate-heading"><strong>Return offers are currently unavailable.</strong><span>Quote issuance disabled</span></div>
+     <p>No live rate, return amount or offer can be requested in this deployment. Any future offer will require separate programme authorization and verified safeguards.</p>
     </div>
     <div class="cycle-flow" id="cycle-flow">
      <h4>Step 1 · Verify your PonsFamily ABC purchase</h4>
      <p>Each cycle is limited to 100 USDG, with a 100 USDG total wallet limit in any rolling 24 hours. Only one purchase/hold/return cycle can be active per wallet at a time; once ABC is returned and verified, another cycle can start while earlier payouts remain queued. Use the private trading desk above to buy ABC with USDG or sell ABC for USDG through Pons. Only a finalized USDG-funded buy can qualify for a programme cycle; paste its transaction hash below for separate verification. Market swaps are signed by your wallet and do not create a return offer or payout. Other ABC holders remain free to trade on any venue.</p>
      <div class="quote-result market-trade-panel" id="pons-market-panel" aria-live="polite">
        <div class="quote-result-head"><strong>Private ABC trading desk</strong><span>PonsFamily · Robinhood Chain</span></div>
-       <p class="quote-note">Authenticated arbitrage participants can buy ABC with USDG or sell ABC for USDG here. Trades route through the configured Pons v4 pool. Your wallet approves, signs and broadcasts each trade; ABC never takes custody.</p>
+       <p class="quote-note">Trading desk disabled in this deployment. Wallet approvals, swaps, signing and broadcasts are unavailable.</p>
        <div class="market-trade-grid">
         <section class="market-trade-side">
          <h4>Buy ABC</h4>
          <div class="field"><label for="market-buy-amount">You pay · USDG</label><input id="market-buy-amount" type="number" min="0.000001" step="0.000001" value="10" inputmode="decimal"></div>
-         <button class="btn btn-main" id="market-buy-btn" type="button">Buy ABC →</button>
+         <button class="btn btn-main" id="market-buy-btn" type="button" disabled>Trading disabled</button>
         </section>
         <section class="market-trade-side">
          <h4>Sell ABC</h4>
          <div class="field"><label for="market-sell-amount">You sell · ABC</label><input id="market-sell-amount" type="number" min="0.000000000000000001" step="0.000000000000000001" value="1000" inputmode="decimal"></div>
-         <button class="btn btn-ghost" id="market-sell-btn" type="button">Sell ABC →</button>
+         <button class="btn btn-ghost" id="market-sell-btn" type="button" disabled>Trading disabled</button>
         </section>
        </div>
        <div class="market-preview" id="market-sell-preview" hidden aria-live="polite"><strong>Live Pons sell preview</strong><div class="market-preview-grid"><div><span>Expected USDG</span><b id="market-sell-expected">—</b></div><div><span>Minimum USDG</span><b id="market-sell-minimum">—</b></div></div><p class="quote-note" id="market-sell-preview-note">Indicative until signed and confirmed.</p></div>
-       <div class="quote-note" id="market-trade-status" role="status" aria-live="polite">Connect and sign in with an approved arbitrage participant wallet to trade.</div>
+       <div class="quote-note" id="market-trade-status" role="status" aria-live="polite">Trading is disabled in this deployment. No wallet approval or transaction will be requested.</div>
        <div class="quote-note" id="market-trade-receipt"></div>
       </div>
      <div class="quote-form-row">
@@ -228,25 +227,25 @@
      <div class="quote-form-row">
       <div class="field"><label for="cycle-wait-band">Estimated payout window</label>
        <select id="cycle-wait-band">
-        <option value="1_6_HOURS">1–6 hours · 2.00%–2.65%</option>
-        <option value="6_12_HOURS">6–12 hours · 2.65%–3.43%</option>
-        <option value="12_18_HOURS">12–18 hours · 3.43%–4.22%</option>
-        <option value="18_24_HOURS">18–24 hours · 4.22%–5.00%</option>
+        <option value="1_6_HOURS">1–6 hours</option>
+        <option value="6_12_HOURS">6–12 hours</option>
+        <option value="12_18_HOURS">12–18 hours</option>
+        <option value="18_24_HOURS">18–24 hours</option>
        </select>
       </div>
-      <button class="btn btn-main" id="cycle-request-quote" type="button" disabled>Check return offer →</button>
+      <button class="btn btn-main" id="cycle-request-quote" type="button" disabled>Return offers unavailable</button>
      </div>
-     <div class="quote-note" id="cycle-quote-status">The return offer is conditional on live pool evidence, queue demand and verified uncommitted Treasury reserve.</div>
+     <div class="quote-note" id="cycle-quote-status">Return offers are currently unavailable while programme quote issuance is disabled.</div>
      <div id="cycle-return-form" hidden>
       <h4>Step 3 · Return ABC to the project</h4>
       <p>After the one-hour hold and a valid reserved offer, transfer exactly the verified ABC amount to the project treasury. Your 1–24 hour payout wait starts only after this return is finalized.</p>
       <div class="quote-form-row">
        <button class="btn btn-main" id="cycle-return-abc" type="button">Return exact ABC to project →</button>
       </div>
-      <div class="quote-note" id="cycle-return-status">Direct return is not enabled in this deployment. You can still transfer the exact amount manually and submit its transaction hash below.</div>
+      <div class="quote-note" id="cycle-return-status">ABC return transfers and transaction verification are unavailable in this deployment.</div>
       <div class="quote-form-row">
        <div class="field"><label for="cycle-return-tx">ABC return transaction hash</label><input id="cycle-return-tx" type="text" maxlength="66" placeholder="0x…" autocomplete="off"></div>
-       <button class="btn btn-main" id="verify-cycle-return" type="button">Verify ABC return →</button>
+       <button class="btn btn-main" id="verify-cycle-return" type="button" disabled>Return verification unavailable</button>
       </div>
      </div>
      <div id="cycle-cancel-form" hidden>
@@ -256,9 +255,9 @@
     </div>
     <div class="quote-form-row" hidden>
     <div class="field"><label for="quote-amount">Market purchase amount (USDG)</label><input id="quote-amount" type="number" min="0.000001" step="0.000001" value="10" inputmode="decimal"></div>
-    <button class="btn btn-main" id="request-quote" type="button" disabled>Request quote →</button>
+    <button class="btn btn-main" id="request-quote" type="button" disabled>Return offers unavailable</button>
    </div>
-   <div class="quote-note" id="quote-guidance">Quote requests become available when your queue status is ANALYSIS and trusted market and treasury checks are enabled.</div>
+   <div class="quote-note" id="quote-guidance">Return offers are currently unavailable while programme quote issuance is disabled. ANALYSIS is a review state only and does not guarantee an offer.</div>
    <div class="status quote-feedback" id="quote-feedback" role="status" aria-live="polite"></div>
    <div class="quote-result" id="quote-result" hidden aria-live="polite">
     <div class="quote-result-head"><strong>ABC return calculation</strong><span>Read-only estimate · not an offer</span></div>
@@ -776,6 +775,7 @@ function renderQueueStatus(queue) {
   $("queue-description").textContent = "Your queue status is shown below. Position and estimated wait may change as the queue is processed.";
   $("queue-state-text").textContent = "Status: " + String(queue.status || "UNKNOWN");
   const details = [];
+  if (activeQueueStatus === "ANALYSIS") details.push("ANALYSIS means your enrollment is under review; it is not a quote and does not guarantee an offer.");
   if (Number.isFinite(queue.position)) details.push("Position: " + queue.position);
   if (Number.isFinite(queue.estimatedWaitMs)) details.push("Estimated wait: " + formatDuration(queue.estimatedWaitMs));
   if (Number.isFinite(queue.waitingTimeRemainingMs)) details.push("Waiting time remaining: " + formatDuration(queue.waitingTimeRemainingMs));
@@ -1344,14 +1344,9 @@ function quoteFeedback(message, state = "info") {
 function syncQuoteButton() {
   const button = $("request-quote");
   if (!button) return;
-  const eligible = activeQueueEntryId && activeQueueStatus === "ANALYSIS";
-  button.disabled = quoteBusy || !eligible;
-  button.textContent = quoteBusy ? "Checking market…" : activeQueueStatus === "QUOTED" ? "Quote already issued" : "Request quote →";
-  $("quote-guidance").textContent = eligible
-    ? "Your queue is in review. Requesting a quote checks live Pons prices and verified treasury reserves."
-    : activeQueueStatus === "QUOTED"
-      ? "An active quote is shown below. Refresh queue status to check its expiry."
-      : "Quote requests become available when your queue status is ANALYSIS and trusted market and treasury checks are enabled.";
+  button.disabled = true;
+  button.textContent = "Return offers unavailable";
+  $("quote-guidance").textContent = "Return offers are currently unavailable while programme quote issuance is disabled. ANALYSIS is a review state only and does not guarantee an offer.";
 }
 function formatAbc(atomic) {
   const value = BigInt(atomic || "0"), scale = 10n ** 18n;
@@ -1521,6 +1516,8 @@ async function executePrivateMarketSwap(side) {
   const sellButton = $("market-sell-btn");
   const output = $("market-trade-status");
   const receiptNode = $("market-trade-receipt");
+  output.textContent = "Trading is disabled in this deployment. No wallet approval or transaction was requested.";
+  output.dataset.state = "info";
   if (buyButton.disabled || sellButton.disabled) return;
   buyButton.disabled = true;
   sellButton.disabled = true;
@@ -1661,6 +1658,9 @@ $("market-sell-btn").addEventListener("click", () => executePrivateMarketSwap("S
 async function returnAbcToProject() {
   const button = $("cycle-return-abc");
   const output = $("cycle-return-status");
+  output.textContent = "ABC return transfers are disabled in this deployment. No wallet approval or transaction was requested.";
+  output.dataset.state = "info";
+  return;
   if (button.disabled) return;
   button.disabled = true;
   try {
@@ -1739,8 +1739,11 @@ async function restoreCycleStatus() {
     const body = await submitCycleAction({ action: "status", cycleId: activeCycleId });
     $("cycle-hold-status").textContent = body.holdRemainingMs > 0
       ? "Purchase verified. Your one-hour hold completes at " + new Date(body.holdEligibleAt).toLocaleString() + ". Remaining: " + formatDuration(body.holdRemainingMs) + "."
-      : "One-hour hold complete. You can check a read-only return estimate; an actual offer still requires separate quote approval and verified Treasury reserve.";
-    $("cycle-request-quote").disabled = body.holdRemainingMs > 0 || body.status === "RETURN_QUOTED" || body.status === "PAYOUT_QUEUED" || body.status === "CANCEL_PENDING" || body.status === "CANCELLED" || body.status === "SETTLED";
+      : "One-hour hold complete. Return offers are currently unavailable while programme quote issuance is disabled.";
+    $("cycle-request-quote").disabled = true;
+    $("cycle-request-quote").textContent = "Return offers unavailable";
+    $("cycle-return-form").hidden = true;
+    $("cycle-cancel-form").hidden = true;
     if (body.status === "RETURN_QUOTED") {
       $("cycle-return-form").hidden = false;
       $("quote-abc").textContent = formatAbc(body.abcQuantityAtomic) + " ABC";
@@ -1784,6 +1787,8 @@ $("verify-cycle-purchase").addEventListener("click", async () => {
   } finally { button.disabled = false; }
 });
 $("cycle-request-quote").addEventListener("click", async () => {
+  $("cycle-quote-status").textContent = "Return offers are currently unavailable while programme quote issuance is disabled. No quote request was sent.";
+  return;
   const purchaseTxHash = $("cycle-purchase-tx").value.trim();
   if (!activeCycleId && !/^0x[0-9a-fA-F]{64}$/.test(purchaseTxHash)) {
     $("cycle-quote-status").textContent = "Verify your PonsFamily USDG purchase first."; return;
@@ -1867,6 +1872,8 @@ if (activeCycleId) restoreCycleStatus();
 setInterval(() => { if (activeCycleId) restoreCycleStatus(); }, 60000);
 
 async function requestParticipantQuote() {
+  quoteFeedback("Return offers are currently unavailable while programme quote issuance is disabled. ANALYSIS is review only; no quote request was sent.", "info");
+  return;
   if (quoteBusy) return;
   if (!activeQueueEntryId || activeQueueStatus !== "ANALYSIS") {
     quoteFeedback("Your queue must be in ANALYSIS before a quote can be requested.", "error");
@@ -2050,6 +2057,9 @@ function renderAuthenticated(user, address) {
   syncQuoteButton();
   $("session").style.display = "block";
   $("wallet-address").textContent = address || "Wallet identity verified by Supabase";
+  $("market-trade-status").textContent = activeProvider && activeAddress
+    ? "Wallet identity authenticated and matching wallet provider restored. Trading remains disabled; no approval or transaction is available."
+    : "Wallet identity authenticated. The matching wallet provider is not currently connected. Trading remains disabled; no wallet permission or transaction is being requested.";
   $("onboarding").style.display = "block";
   $("display-name").value = user?.user_metadata?.display_name || "";
   profileComplete = Boolean(user?.user_metadata?.display_name?.trim());
@@ -2095,7 +2105,7 @@ async function restoreSession(walletDiscoveryReady) {
   setStatus(
     activeProvider
       ? "Your Supabase session and matching EVM wallet connection have been restored."
-      : "Your Supabase session has been restored. Select your matching EVM wallet again before authorizing transactions.",
+      : "Your Supabase session has been restored. The matching wallet provider is not currently connected; trading remains disabled.",
     activeProvider ? "success" : "info"
   );
 }
