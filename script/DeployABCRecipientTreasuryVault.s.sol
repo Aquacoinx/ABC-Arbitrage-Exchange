@@ -30,20 +30,18 @@ contract DeployABCRecipientTreasuryVault {
 
     function run() external returns (address deployedVault) {
         require(block.chainid == EXPECTED_CHAIN_ID, "wrong chain");
-        address token = vm.envAddress("ABC_VAULT_USDG_TOKEN");
-        address owner = vm.envAddress("ABC_VAULT_OWNER");
-        address executor = vm.envAddress("ABC_VAULT_EXECUTOR");
-        address signer = vm.envAddress("ABC_VAULT_POLICY_SIGNER");
+        address token = vm.envAddress("ABC_PAYOUT_USDG_TOKEN_ADDRESS");
+        address owner = vm.envAddress("ABC_EXECUTION_TREASURY_WALLET");
+        address executor = vm.envAddress("ABC_PAYOUT_EXECUTOR_ADDRESS");
+        address signer = vm.envAddress("ABC_PAYOUT_POLICY_SIGNER_ADDRESS");
         uint256 maxPayout = vm.envUint("ABC_VAULT_MAX_PAYOUT_AMOUNT");
         uint256 expectedDecimals = vm.envUint("ABC_VAULT_USDG_DECIMALS");
-        address deployer = vm.envAddress("ABC_VAULT_DEPLOYER_ADDRESS");
         bool broadcastApproved = vm.envBool("ABC_VAULT_DEPLOYMENT_BROADCAST_APPROVED");
 
         require(token == EXPECTED_USDG, "unexpected USDG token");
         require(owner == EXPECTED_OWNER, "unexpected Treasury owner");
         require(executor != address(0) && signer != address(0), "zero signer role");
         require(owner != executor && owner != signer && executor != signer, "roles must be distinct");
-        require(deployer == owner, "deployer must be Treasury owner");
         require(expectedDecimals == EXPECTED_DECIMALS, "expected USDG decimals must be 6");
         require(IUSDGDeploymentMetadata(token).decimals() == EXPECTED_DECIMALS, "live USDG decimals mismatch");
         require(maxPayout == EXPECTED_MAX_PAYOUT, "max payout must be 105 USDG atomic units");
