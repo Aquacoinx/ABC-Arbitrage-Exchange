@@ -197,7 +197,13 @@ test("pinned Robinhood mainnet fork: live quote, net-profit and treasury reserve
   );
   const blockedResponse = await quoteHandler(makeRequest());
   assert.equal(blockedResponse.status, 409);
-  assert.equal((await blockedResponse.json() as { error: string }).error, "INSUFFICIENT_VERIFIED_TREASURY_RESERVE");
+  const blockedBody = await blockedResponse.json() as { error: string; retryWhenMarketImproves?: boolean };
+  if (evidence.minimumUsdGReturnAtomic < targetWithCosts) {
+    assert.equal(blockedBody.error, "MARKET_VALUE_BELOW_REQUIRED_BUYBACK");
+    assert.equal(blockedBody.retryWhenMarketImproves, true);
+  } else {
+    assert.equal(blockedBody.error, "INSUFFICIENT_VERIFIED_TREASURY_RESERVE");
+  }
   const blocked = await pool.query<{
     quotes: string; reservations: string; available: string; committed: string;
   }>(`SELECT
