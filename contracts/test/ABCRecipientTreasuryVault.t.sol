@@ -76,6 +76,22 @@ contract ABCRecipientTreasuryVaultTest {
         token.mint(address(vault), 1_000_000_000);
     }
 
+    function testConstructorRejectsAliasedSecurityRoles() public {
+        require(_deployWithRoles(owner, owner, signer) == address(0), "owner/executor alias accepted");
+        require(_deployWithRoles(owner, address(this), owner) == address(0), "owner/signer alias accepted");
+        require(_deployWithRoles(owner, address(this), address(this)) == address(0), "executor/signer alias accepted");
+    }
+
+    function _deployWithRoles(address owner_, address executor_, address signer_) private returns (address deployed) {
+        bytes memory creationCode = abi.encodePacked(
+            type(ABCRecipientTreasuryVault).creationCode,
+            abi.encode(USDG_TOKEN, owner_, executor_, signer_, MAX_PAYOUT)
+        );
+        assembly {
+            deployed := create(0, add(creationCode, 32), mload(creationCode))
+        }
+    }
+
     function testRejectsMalformedSignatureAndInvalidRecipients() public {
         (bool malformed,) = address(vault).call(abi.encodeCall(
             vault.executePayout, (RECIPIENT, 100, keccak256("bad-signature"), 90, NOW + 100, hex"1234")
