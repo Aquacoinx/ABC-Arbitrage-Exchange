@@ -1,5 +1,4 @@
 import { createPublicClient, http, getAddress, parseAbi } from "viem";
-import { privateKeyToAccount } from "viem/accounts";
 
 const CHAIN_ID = 4663;
 const OWNER = getAddress("0xDD9bf2400F154f5fE67eA0C553652BeB53b478b1");
