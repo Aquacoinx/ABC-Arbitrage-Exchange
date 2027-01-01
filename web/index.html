@@ -881,6 +881,7 @@ async function joinQueue() {
     if (!response.ok) {
       const messages = {
         AUTHENTICATION_REQUIRED: "Sign in again before joining the queue.",
+        PARTICIPANT_COUNTRY_RESTRICTED: "ABC participation is unavailable in your country under local crypto-asset restrictions.",
         INVALID_WEB3_SESSION: "Your wallet identity could not be verified. Sign out and sign in again.",
         VALID_IDEMPOTENCY_KEY_REQUIRED: "The enrollment request could not be validated. Please retry.",
         WAITING_PERIOD_MUST_BE_1_TO_24_HOURS: "The queue waiting period was rejected. Please contact programme support.",
