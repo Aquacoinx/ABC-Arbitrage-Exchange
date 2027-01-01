@@ -14,8 +14,9 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   res.setHeader("Pragma", "no-cache");
   res.setHeader("Content-Type", "application/json; charset=utf-8");
 
-  if (req.method !== "POST") {
-    res.setHeader("Allow", "POST");
+  // Vercel Cron invokes with GET; POST is retained for an authenticated manual trigger.
+  if (req.method !== "GET" && req.method !== "POST") {
+    res.setHeader("Allow", "GET, POST");
     res.statusCode = 405;
     res.end(JSON.stringify({ status: "METHOD_NOT_ALLOWED" }));
     return;
@@ -67,7 +68,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     }));
   } catch (error) {
     const raw = error instanceof Error ? error.message : "Vault preflight configuration error";
-    const safeMessage = raw.replace(/0x[0-9a-f]{64}/gi, "[REDACTED]");
+    const safeMessage = raw.replace(/0x[0-9a-f]{40,64}/gi, "[REDACTED]");
     res.statusCode = 422;
     res.end(JSON.stringify({
       status: "PREFLIGHT_FAILED",
