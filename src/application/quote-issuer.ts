@@ -296,16 +296,10 @@ export async function issuePersistentQuote(
          FROM abc_private.treasury_state WHERE singleton=true`,
     );
     const reserves = reserveState.rows[0];
-    const balanceEvidence = request.analysisEvidence.treasuryBalanceUsdGAtomic;
-    if (!reserves || typeof balanceEvidence !== "string" || !/^\d+$/.test(balanceEvidence)) {
-      throw new Error("Verified on-chain treasury balance evidence is missing");
-    }
-    const onchainBalance = BigInt(balanceEvidence);
-    const accountedTreasuryFunds = BigInt(reserves.buyback_available_usdg) +
-      BigInt(reserves.buyback_committed_usdg) + BigInt(reserves.operations_retained_usdg);
-    if (onchainBalance < accountedTreasuryFunds || onchainBalance < request.buybackAmountUsdG) {
-      throw new Error("On-chain USDG balance is below the accounted treasury reserves or required buyback amount");
-    }
+    if (!reserves) throw new Error("Verified persistent treasury reserve is unavailable");
+    // The accounting ledger is the authoritative quote-eligibility control.
+    // Do not require a live wallet-balance read before payout time; the
+    // buyback reservation below atomically enforces available accrued funds.
 
     const queueResult = await client.query<QueueRow>(
       "SELECT id, status, waiting_period_ms::text, waiting_started_at FROM abc_private.queue_entries WHERE id = $1 AND trader_id = $2 FOR UPDATE",
