@@ -1,7 +1,7 @@
 # ABC global participant terms — legal review draft
 
 **Status: DRAFT — NOT APPROVED FOR PUBLICATION OR PARTICIPANT ACCEPTANCE**  
-**Version:** 0.3-global-review-draft  
+**Version:** 0.4-global-review-draft  
 **Programme:** ABC / USDG on Robinhood Chain (chain ID 4663)  
 **Intended audience:** Eligible crypto-asset traders in jurisdictions where the operator is legally permitted to provide the programme.
 
@@ -9,7 +9,7 @@
 
 ## 1. Operator and scope
 
-The programme is operated under the name **Arbitragecoin** (also referred to as ABC / Arbitrage Coin). The operator's participant support contact, registered/contact address where required, and governing-law and dispute provisions must be completed and checked before publication. This document does not claim that the operating name is a separately incorporated legal entity.
+The programme is operated under the name **Arbitragecoin** (also referred to as ABC / Arbitrage Coin). Participant support and complaints are handled through the programme's official X account, https://x.com/arbitrage_coin, and Telegram account, https://t.me/arbitragecoin1. These channels must be monitored. Any registered/contact address where legally required, and governing-law and dispute provisions, must still be completed and checked before publication. This document does not claim that the operating name is a separately incorporated legal entity.
 
 These terms apply only where the operator has completed the legal and regulatory assessment required to offer the programme. Access to a website does not establish that a person is eligible or that the programme is available in their country.
 
@@ -83,12 +83,12 @@ Participant data handling is described in the separate Global Privacy Notice rev
 
 ## 11. Complaints, governing law and disputes
 
-Arbitragecoin's monitored complaint/support channel, response times, governing law, courts or dispute-resolution process, and any mandatory local consumer remedies must be completed following legal review. These terms do not invent or select a governing law.
+Participants may contact Arbitragecoin for support or complaints through X @arbitrage_coin (https://x.com/arbitrage_coin) or Telegram @arbitragecoin1 (https://t.me/arbitragecoin1). These channels must be monitored and a response-time policy must be set. Governing law, courts or dispute-resolution process, and any mandatory local consumer remedies must still be completed following legal review. These terms do not invent or select a governing law.
 
 ## 12. Mandatory release conditions
 
 Before these terms may be published or accepted:
-1. Confirm the Arbitragecoin operating-name details and provide the required monitored contact information and any legally required entity/address disclosures.
+1. Confirm the Arbitragecoin operating-name details, monitor the published X and Telegram support channels, and provide any legally required entity/address disclosures.
 2. Obtain written legal and compliance approval for the programme, fee wording, referral rules, geographic eligibility, marketing and local regulatory obligations in each intended market.
 3. Publish the approved privacy notice and country eligibility schedule.
 4. Confirm the exact live fee disclosure and transaction flow.
