@@ -90,6 +90,19 @@ contract ABCRecipientTreasuryVaultTest {
         require(block.chainid == 4663, "wrong chain in deployment test");
     }
 
+    function testConstructorRejectsPayoutCeilingAbove105USDG() public {
+        require(
+            _deployWithMaxPayout(owner, address(this), signer, MAX_PAYOUT + 1) == address(0),
+            "constructor accepted payout ceiling above 105 USDG"
+        );
+    }
+
+    function testConstructorAcceptsConfiguredPayoutCeilingAt105USDG() public {
+        address deployed = _deployWithMaxPayout(owner, address(this), signer, MAX_PAYOUT);
+        require(deployed != address(0), "constructor rejected exact 105 USDG ceiling");
+        require(ABCRecipientTreasuryVault(payable(deployed)).maxPayoutAmount() == MAX_PAYOUT, "wrong payout ceiling");
+    }
+
     function testConstructorRejectsAliasedSecurityRoles() public {
         require(_deployWithRoles(owner, owner, signer) == address(0), "owner/executor alias accepted");
         require(_deployWithRoles(owner, address(this), owner) == address(0), "owner/signer alias accepted");
@@ -97,9 +110,15 @@ contract ABCRecipientTreasuryVaultTest {
     }
 
     function _deployWithRoles(address owner_, address executor_, address signer_) private returns (address deployed) {
+        return _deployWithMaxPayout(owner_, executor_, signer_, MAX_PAYOUT);
+    }
+
+    function _deployWithMaxPayout(address owner_, address executor_, address signer_, uint256 maxPayout)
+        private returns (address deployed)
+    {
         bytes memory creationCode = abi.encodePacked(
             type(ABCRecipientTreasuryVault).creationCode,
-            abi.encode(USDG_TOKEN, owner_, executor_, signer_, MAX_PAYOUT)
+            abi.encode(USDG_TOKEN, owner_, executor_, signer_, maxPayout)
         );
         assembly {
             deployed := create(0, add(creationCode, 32), mload(creationCode))
