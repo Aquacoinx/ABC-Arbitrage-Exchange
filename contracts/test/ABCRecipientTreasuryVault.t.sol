@@ -76,6 +76,20 @@ contract ABCRecipientTreasuryVaultTest {
         token.mint(address(vault), 1_000_000_000);
     }
 
+
+    function testFreshDeploymentReadbackMatchesExplicitConstructorArguments() public {
+        ABCRecipientTreasuryVault freshVault = new ABCRecipientTreasuryVault(
+            USDG_TOKEN, owner, address(this), signer, MAX_PAYOUT
+        );
+        require(freshVault.owner() == owner, "owner mismatch");
+        require(freshVault.payoutExecutor() == address(this), "executor mismatch");
+        require(freshVault.payoutSigner() == signer, "signer mismatch");
+        require(address(freshVault.usdg()) == USDG_TOKEN, "token mismatch");
+        require(freshVault.maxPayoutAmount() == MAX_PAYOUT, "max payout mismatch");
+        require(freshVault.paused(), "fresh deployment must remain paused");
+        require(block.chainid == 4663, "wrong chain in deployment test");
+    }
+
     function testConstructorRejectsAliasedSecurityRoles() public {
         require(_deployWithRoles(owner, owner, signer) == address(0), "owner/executor alias accepted");
         require(_deployWithRoles(owner, address(this), owner) == address(0), "owner/signer alias accepted");
