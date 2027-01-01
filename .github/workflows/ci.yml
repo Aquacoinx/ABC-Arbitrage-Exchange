@@ -71,7 +71,7 @@ jobs:
           CURRENT_BLOCK="$(cast block-number --rpc-url http://127.0.0.1:8545)"
           test "$CURRENT_BLOCK" -ge "$FORK_BLOCK"
           echo "ABC_FORK_RPC_URL=http://127.0.0.1:8545" >> "$GITHUB_ENV"
-- name: Verify canonical USDG decimals on Robinhood Chain (read-only)
+      - name: Verify canonical USDG decimals on Robinhood Chain (read-only)
         run: npm run abc:verify-usdg-decimals
         env:
           ABC_ROBINHOOD_RPC_URL: https://rpc.mainnet.chain.robinhood.com
