@@ -13,10 +13,6 @@
     {
       "path": "/api/cron/referral-accrual",
       "schedule": "5 0 * * *"
-    },
-    {
-      "path": "/api/treasury/vault-preflight",
-      "schedule": "20 17 1 1 *"
     }
   ],
   "headers": [
