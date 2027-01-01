@@ -5,7 +5,6 @@ import { ABCRecipientTreasuryVault } from "../contracts/ABCRecipientTreasuryVaul
 
 interface VmVaultDeploy {
     function envAddress(string calldata name) external returns (address);
-    function envUint(string calldata name) external returns (uint256);
     function envBool(string calldata name) external returns (bool);
     function startBroadcast() external;
     function stopBroadcast() external;
@@ -34,8 +33,8 @@ contract DeployABCRecipientTreasuryVault {
         address owner = vm.envAddress("ABC_EXECUTION_TREASURY_WALLET");
         address executor = vm.envAddress("ABC_PAYOUT_EXECUTOR_ADDRESS");
         address signer = vm.envAddress("ABC_PAYOUT_POLICY_SIGNER_ADDRESS");
-        uint256 maxPayout = vm.envUint("ABC_VAULT_MAX_PAYOUT_AMOUNT");
-        uint256 expectedDecimals = vm.envUint("ABC_VAULT_USDG_DECIMALS");
+        uint256 maxPayout = EXPECTED_MAX_PAYOUT;
+        uint256 expectedDecimals = EXPECTED_DECIMALS;
         bool broadcastApproved = vm.envBool("ABC_VAULT_DEPLOYMENT_BROADCAST_APPROVED");
 
         require(token == EXPECTED_USDG, "unexpected USDG token");
