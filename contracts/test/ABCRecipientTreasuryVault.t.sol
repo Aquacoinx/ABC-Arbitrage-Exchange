@@ -65,7 +65,39 @@ contract ABCRecipientTreasuryVaultTest {
         vault = new ABCRecipientTreasuryVault(
             USDG_TOKEN, owner, address(this), signer, MAX_PAYOUT
         );
+        require(vault.paused(), "vault must start paused");
+        vm.prank(owner);
+        vault.unpause();
         token.mint(address(vault), 1_000_000_000);
+    }
+
+    function testRejectsMalformedSignatureAndInvalidRecipients() public {
+        (bool malformed,) = address(vault).call(abi.encodeCall(
+            vault.executePayout, (RECIPIENT, 100, keccak256("bad-signature"), 90, NOW + 100, hex"1234")
+        ));
+        require(!malformed, "malformed signature passed");
+
+        bytes memory zeroRecipientSig = _signature(address(0), 100, keccak256("zero-recipient"), 91, NOW + 100);
+        (bool zeroRecipient,) = address(vault).call(abi.encodeCall(
+            vault.executePayout, (address(0), 100, keccak256("zero-recipient"), 91, NOW + 100, zeroRecipientSig)
+        ));
+        require(!zeroRecipient, "zero recipient passed");
+
+        bytes memory selfRecipientSig = _signature(address(vault), 100, keccak256("self-recipient"), 92, NOW + 100);
+        (bool selfRecipient,) = address(vault).call(abi.encodeCall(
+            vault.executePayout, (address(vault), 100, keccak256("self-recipient"), 92, NOW + 100, selfRecipientSig)
+        ));
+        require(!selfRecipient, "vault recipient passed");
+    }
+
+    function testRejectsInsufficientVaultBalance() public {
+        uint256 balance = token.balanceOf(address(vault));
+        token.transfer(address(0xD00D), balance);
+        bytes memory signature = _signature(RECIPIENT, balance + 1, keccak256("insufficient"), 93, NOW + 100);
+        (bool ok,) = address(vault).call(abi.encodeCall(
+            vault.executePayout, (RECIPIENT, balance + 1, keccak256("insufficient"), 93, NOW + 100, signature)
+        ));
+        require(!ok, "insufficient balance passed");
     }
 
     function testExecutesOnlyExactAuthorizedPayout() public {
