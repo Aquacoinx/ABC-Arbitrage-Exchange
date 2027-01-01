@@ -1,15 +1,15 @@
 # ABC global participant terms — legal review draft
 
 **Status: DRAFT — NOT APPROVED FOR PUBLICATION OR PARTICIPANT ACCEPTANCE**  
-**Version:** 0.2-global-review-draft  
+**Version:** 0.3-global-review-draft  
 **Programme:** ABC / USDG on Robinhood Chain (chain ID 4663)  
 **Intended audience:** Eligible crypto-asset traders in jurisdictions where the operator is legally permitted to provide the programme.
 
-> This is an operational drafting aid, not legal advice, a legal opinion, an offer document, or confirmation that the programme may lawfully operate in any country. It must be reviewed and approved by qualified counsel in the operator's home jurisdiction and in each material participant market before publication. No operator identity, licence, registration, address, governing law, or support contact has been invented here.
+> This is an operational drafting aid, not legal advice, a legal opinion, an offer document, or confirmation that the programme may lawfully operate in any country. It must be reviewed and approved by qualified counsel in the operator's home jurisdiction and in each material participant market before publication. The programme operator is identified publicly as **Arbitragecoin**. This name is used as the programme's operating name and does not assert a particular corporate form, licence, registration or jurisdiction.
 
 ## 1. Operator and scope
 
-The contracting operator's full legal name, entity type, registration number, registered address, contact details, and governing law must be inserted and verified before this document can become effective. "ABC" and "Arbitrage Coin" are programme/product names and must not be treated as the legal identity of the operator unless confirmed by corporate records.
+The programme is operated under the name **Arbitragecoin** (also referred to as ABC / Arbitrage Coin). The operator's participant support contact, registered/contact address where required, and governing-law and dispute provisions must be completed and checked before publication. This document does not claim that the operating name is a separately incorporated legal entity.
 
 These terms apply only where the operator has completed the legal and regulatory assessment required to offer the programme. Access to a website does not establish that a person is eligible or that the programme is available in their country.
 
@@ -83,12 +83,12 @@ Participant data handling is described in the separate Global Privacy Notice rev
 
 ## 11. Complaints, governing law and disputes
 
-The operator's verified legal identity, complaint channel, response times, governing law, courts or dispute-resolution process, and any mandatory local consumer remedies must be inserted following legal review. These terms do not invent or select a governing law.
+Arbitragecoin's monitored complaint/support channel, response times, governing law, courts or dispute-resolution process, and any mandatory local consumer remedies must be completed following legal review. These terms do not invent or select a governing law.
 
 ## 12. Mandatory release conditions
 
 Before these terms may be published or accepted:
-1. Insert and verify the operator's legal identity and contact information.
+1. Confirm the Arbitragecoin operating-name details and provide the required monitored contact information and any legally required entity/address disclosures.
 2. Obtain written legal and compliance approval for the programme, fee wording, referral rules, geographic eligibility, marketing and local regulatory obligations in each intended market.
 3. Publish the approved privacy notice and country eligibility schedule.
 4. Confirm the exact live fee disclosure and transaction flow.
