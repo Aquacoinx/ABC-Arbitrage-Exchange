@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import type { SqlPool } from "./quote-issuer.js";
 import { enqueueQueueEntry, type PersistentQueueEntry } from "./queue-service.js";
 import { isValidTradeWaitingPeriod } from "../domain/queue.js";
+import { isAbcParticipantCountryRestricted, normalizeCountryCode } from "../domain/country-eligibility.js";
 
 export interface VerifiedParticipantIdentity {
   id: string;
@@ -79,6 +80,12 @@ export function createParticipantRegistrationHandler(
 ) {
   return async (request: Request): Promise<Response> => {
     if (request.method !== "POST") return json(405, { error: "METHOD_NOT_ALLOWED" });
+    // Vercel supplies this edge-derived header; never trust a browser-supplied
+    // country field in the request body for jurisdiction decisions.
+    const countryCode = normalizeCountryCode(request.headers.get("x-vercel-ip-country"));
+    if (isAbcParticipantCountryRestricted(countryCode)) {
+      return json(403, { error: "PARTICIPANT_COUNTRY_RESTRICTED", countryCode });
+    }
     const bearer = /^Bearer ([^\s]+)$/i.exec(request.headers.get("authorization") ?? "");
     if (!bearer) return json(401, { error: "AUTHENTICATION_REQUIRED" });
     const identity = await verifyIdentity(bearer[1]!);
