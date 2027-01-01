@@ -63,3 +63,8 @@ test("invalid return rates and timestamps fail closed", () => {
   }), /2_AND_5_PERCENT/);
   assert.throws(() => getCycleHoldEligibility(-1, 0), /INVALID_CYCLE_HOLD_TIMESTAMP/);
 });
+
+
+test("participant cycle payout cap is 105 USDG", () => {
+  assert.equal(MAX_CYCLE_PAYOUT_USDG_ATOMIC, 105n * USDG_ATOMIC_PER_USD);
+});
