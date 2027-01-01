@@ -58,24 +58,28 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       vaultAddress: process.env.ABC_PAYOUT_VAULT_ADDRESS || "PENDING",
     });
 
-    res.statusCode = 200;
-    res.end(JSON.stringify({
+    const response = {
       status: result.status,
       deploymentPrepared: result.deploymentPrepared,
       signingPerformed: false,
       transactionBroadcast: false,
       liveExecutionEnabled: false,
-    }));
+    };
+    console.info("ABC_VAULT_PREFLIGHT_RESULT " + JSON.stringify(response));
+    res.statusCode = 200;
+    res.end(JSON.stringify(response));
   } catch (error) {
     const raw = error instanceof Error ? error.message : "Vault preflight configuration error";
     const safeMessage = raw.replace(/0x[0-9a-f]{40,64}/gi, "[REDACTED]");
-    res.statusCode = 422;
-    res.end(JSON.stringify({
+    const response = {
       status: "PREFLIGHT_FAILED",
       error: safeMessage.slice(0, 240),
       signingPerformed: false,
       transactionBroadcast: false,
       liveExecutionEnabled: false,
-    }));
+    };
+    console.warn("ABC_VAULT_PREFLIGHT_RESULT " + JSON.stringify(response));
+    res.statusCode = 422;
+    res.end(JSON.stringify(response));
   }
 }
