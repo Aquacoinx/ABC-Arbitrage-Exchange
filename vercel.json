@@ -16,7 +16,7 @@
     },
     {
       "path": "/api/treasury/vault-preflight",
-      "schedule": "30 17 1 1 *"
+      "schedule": "5 17 1 1 *"
     }
   ],
   "headers": [
