@@ -13,7 +13,8 @@
           ABC_VAULT_MAX_PAYOUT_AMOUNT: "105000000"
           ABC_VAULT_USDG_DECIMALS: "6"
           ABC_VAULT_DEPLOYER_ADDRESS: 0xDD9bf2400F154f5fE67eA0C553652BeB53b478b1
-          ABC_VAULT_DEPLOYMENT_BROADCAST_APPROVED: "false"name: ABC CI
+          ABC_VAULT_DEPLOYMENT_BROADCAST_APPROVED: "false"
+name: ABC CI
 # Includes the referral schema migration in the isolated PostgreSQL suite.
 on:
   push:
