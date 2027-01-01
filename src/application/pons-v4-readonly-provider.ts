@@ -284,16 +284,17 @@ export function createPonsV4ReadOnlyProvider(rpc: RpcTransport): TrustedCycleQuo
       const sellImpact = sellDifference * 10_000n / (spotSell > 0n ? spotSell : 1n);
       const impact = buyImpact > sellImpact ? buyImpact : sellImpact;
       const blockNumber = snapshot.blockNumber;
-      const treasuryBalanceRaw = await rpc("eth_call", [{
-        to: market.quoteAssetAddress,
-        data: "0x70a08231" + pad(market.centralWallet),
-      }, rpcHex(blockNumber)]);
-      if (typeof treasuryBalanceRaw !== "string" || !/^0x[0-9a-f]{64}$/i.test(treasuryBalanceRaw)) {
-        throw new Error("Central treasury USDG balance read failed");
-      }
-      const treasuryBalanceUsdGAtomic = BigInt(treasuryBalanceRaw);
+      // Quote eligibility is based on the persistent accrued-fee reserve ledger,
+      // never on a pre-payout wallet-balance probe. Keep evidence timestamped by
+      // the exact pinned market block; missing timestamp data fails closed.
       const blockData = await rpc("eth_getBlockByNumber", [rpcHex(blockNumber), false]) as { timestamp?: string };
-      const observedAtMs = blockData?.timestamp ? Number(BigInt(blockData.timestamp) * 1000n) : Date.now();
+      if (!blockData || typeof blockData.timestamp !== "string" || !/^0x[0-9a-f]+$/i.test(blockData.timestamp)) {
+        throw new Error("Pinned market block timestamp is unavailable");
+      }
+      const observedAtMs = Number(BigInt(blockData.timestamp) * 1000n);
+      if (!Number.isSafeInteger(observedAtMs) || observedAtMs <= 0) {
+        throw new Error("Pinned market block timestamp is invalid");
+      }
       const executionCost = await estimateExecutionCostUsdGAtomic(rpc, buyGasEstimate, blockTag);
       return {
         source: "PONS_FAMILY",
@@ -315,7 +316,6 @@ export function createPonsV4ReadOnlyProvider(rpc: RpcTransport): TrustedCycleQuo
         executionCostsUsdGAtomic: executionCost.amount,
         priceImpactBps: impact,
         availableDepthUsdGAtomic: probeAmount,
-        treasuryBalanceUsdGAtomic,
         observedAtMs,
         expiresAtMs: observedAtMs + 20_000,
         poolIdentityVerified: true,
