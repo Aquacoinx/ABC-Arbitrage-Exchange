@@ -1,7 +1,7 @@
 # ABC referral programme terms — legal review draft
 
 **Status: DRAFT — NOT APPROVED FOR PUBLICATION**  
-**Version:** 0.1-global-review-draft
+**Version:** 0.2-global-review-draft
 
 ## 1. Programme and eligibility
 
@@ -39,4 +39,4 @@ Unless a separate written agreement says otherwise, referral participation does 
 
 ## 7. Draft status
 
-The final document must specify operator identity, complaints channel, governing law, eligible jurisdictions, reward calculation details, expiry/adjustment rules and applicable tax treatment. These items require legal review. This draft is not approved for participant acceptance.
+The final document must confirm the Arbitragecoin operating-name details, monitored complaints/support channel, governing law, eligible jurisdictions, reward calculation details, expiry/adjustment rules and applicable tax treatment. These items require legal review. This draft is not approved for participant acceptance.
