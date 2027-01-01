@@ -61,7 +61,6 @@ function fixture(overrides: Record<string, unknown> = {}) {
         const amount = BigInt("0x" + arg.data.slice(74 + 6 * 64, 74 + 7 * 64));
         return "0x" + word(amount * quoteOutputBps / 10_000n) + word(100_000n);
       }
-      if (to === market.quoteAssetAddress && arg.data.startsWith("0x70a08231")) return "0x" + word(100_000_000n);
       if (to === market.ethUsdFeedAddress.toLowerCase() && arg.data === "0x7284e416") return abiString("ETH / USD");
       if (to === market.usdgUsdFeedAddress.toLowerCase() && arg.data === "0x7284e416") return abiString("USDG / USD");
       if (to === market.ethUsdFeedAddress.toLowerCase() && arg.data === "0xfeaf968c") return feedRound(157_650_558_944n);
@@ -94,7 +93,9 @@ test("reads live decimals, pool state, Pons fee policy, caller-specific quotes a
   assert.equal(evidence.priceImpactBps, 0n,
     "the configured 300 bps hook fee is excluded from the separate price-impact measurement");
   assert.equal(evidence.availableDepthUsdGAtomic, 2_000_000n);
-  assert.equal(evidence.treasuryBalanceUsdGAtomic, 100_000_000n);
+  assert.equal(evidence.treasuryBalanceUsdGAtomic, undefined);
+  assert.equal(calls.some(c => c.method === "eth_call" && (c.params[0] as {data:string}).data.startsWith("0x70a08231")), false,
+    "quote evidence must not require a live Treasury balance read");
   assert.equal(evidence.executionCostsUsdGAtomic, 16_395n);
   assert.equal(evidence.hookFeeConfiguration?.creatorFeeBps, 270);
   assert.equal(evidence.hookFeeConfiguration?.protocolFeeBps, 30);
@@ -147,4 +148,20 @@ test("measures residual price impact after removing the hook fee, not the fee it
     quoteAssetDecimals: 6,
   }, 1_000_000n, "0x00000000000000000000000000000000000000ab");
   assert.equal(evidence.priceImpactBps, 100n);
+});
+
+
+test("fails closed when the pinned market block has no timestamp", async () => {
+  const { rpc } = fixture();
+  const missingTimestamp: RpcTransport = async (method, params) => {
+    if (method === "eth_getBlockByNumber") return {};
+    return rpc(method, params);
+  };
+  const provider = createPonsV4ReadOnlyProvider(missingTimestamp);
+  await assert.rejects(provider.readCycleEvidence({
+    chainId: 4663, protocolVersion: "UNISWAP_V4_PONS_HOOK", poolType: "UNISWAP_V4_SINGLETON",
+    tokenAddress: market.tokenAddress, poolAddress: market.poolManagerAddress, poolId: market.poolId,
+    hookAddress: market.hookAddress, quoteAssetAddress: market.quoteAssetAddress,
+    tokenDecimals: 18, quoteAssetDecimals: 6,
+  }, 1_000_000n, "0x00000000000000000000000000000000000000ab"), /block timestamp is unavailable/);
 });
