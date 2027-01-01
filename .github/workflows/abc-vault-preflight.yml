@@ -14,11 +14,13 @@ permissions:
 
 jobs:
   read-only-signer-preflight:
-    if: ${{ secrets.ABC_CRON_SECRET != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 2
+    env:
+      HAS_CRON_SECRET: ${{ secrets.ABC_CRON_SECRET != '' }}
     steps:
       - name: Verify configured payout signers inside the protected production runtime
+        if: ${{ env.HAS_CRON_SECRET == 'true' }}
         shell: bash
         env:
           CRON_SECRET: ${{ secrets.ABC_CRON_SECRET }}
@@ -29,3 +31,6 @@ jobs:
             --max-time 45 \
             -H "Authorization: Bearer ${CRON_SECRET}" \
             https://arbitrage-coin.vercel.app/api/treasury/vault-preflight
+      - name: Report missing GitHub-to-Vercel preflight credential
+        if: ${{ env.HAS_CRON_SECRET != 'true' }}
+        run: echo "Skipped secure signer preflight because the repository secret ABC_CRON_SECRET is not configured."
