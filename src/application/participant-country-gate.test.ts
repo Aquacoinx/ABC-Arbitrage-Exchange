@@ -33,3 +33,11 @@ test("missing country evidence is permitted in local non-production tests", () =
 test("a client-supplied country field is not used", () => {
   assert.deepEqual(checkParticipantCountry(new Headers({ "content-type": "application/json" }), true, "NG"), { allowed: false, status: 451, error: "PARTICIPANT_COUNTRY_UNVERIFIED" });
 });
+
+test("worldwide approved schedule allows non-restricted countries", () => {
+  assert.deepEqual(checkParticipantCountry(new Headers({ "x-vercel-ip-country": "NG" }), true, "*"), { allowed: true, countryCode: "NG" });
+});
+
+test("worldwide approved schedule still denies restricted countries", () => {
+  assert.deepEqual(checkParticipantCountry(new Headers({ "x-vercel-ip-country": "KP" }), true, "*"), { allowed: false, status: 403, error: "PARTICIPANT_COUNTRY_RESTRICTED", countryCode: "KP" });
+});
