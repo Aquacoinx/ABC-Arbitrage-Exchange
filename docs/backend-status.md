@@ -103,14 +103,14 @@ Before accepting participants into a live offer programme:
 1. Complete and approve the operator identity, privacy data map, retention schedule, processor list, transfer safeguards and complaint contact.
 2. Obtain written legal/compliance approval for each intended jurisdiction and marketing channel, including licensing, financial-promotion, AML/CFT, sanctions, consumer, tax, privacy and referral requirements.
 3. Create and maintain a counsel-approved permitted/restricted country schedule. "Worldwide" does not mean every jurisdiction is automatically eligible.
-4. Implement the participant-facing approved terms and affirmative acceptance capture against the authenticated participant and exact immutable terms version, with evidence retention and a participant copy.
-5. Verify that acceptance is enforced before the legally relevant enrollment/offer-acceptance step.
+4. Complete the approved terms/privacy documents and exact content hashes, then configure the legal-approval gate and final document versions. The append-only acceptance endpoint and authenticated-user binding are implemented; the current draft versions are rejected.
+5. Obtain and configure the counsel-approved `ABC_ALLOWED_COUNTRY_CODES` list. Production participant actions fail closed until it is present, and acceptance is enforced before registration, referrals, quotes, cycles and settlements.
 
 The production database currently has no terms/consent/acceptance table. Do not claim participant consent has been captured.
 
 ## 6. Actual remaining launch gates
 
-1. **Terms and participant readiness:** the initial global review drafts are prepared; obtain the required professional approval, establish the eligible-country schedule, implement and verify recorded acceptance, and complete final participant-flow checks.
+1. **Terms and participant readiness:** review drafts exist and consent capture/enforcement is implemented. The single existing record is tied to draft versions and is not launch consent. Obtain written legal/privacy approval, finalise document hashes and versions, and configure the counsel-approved country allowlist. The application now fails closed until those items are configured.
 2. **Production settlement evidence:** the existing production cycle is purchase-verified but not settled. A complete finalized participant ABC transfer and USDG payout record has not yet been evidenced. Do not create a live test transaction merely to satisfy this evidence gate while execution is disabled.
 3. **Final integrated release review:** retain the successful CI evidence and perform final review of the locked-down production configuration, auth isolation, queue lifecycle, quote reservations, settlement verification, referral eligibility, audit trail, recovery and failure handling. Do not describe read-only tests as a live settlement.
 4. **Separate activation authorization:** obtain explicit approval before changing any production financial-execution controls or enabling quotes, signing, swaps, broadcasts, transfers or payouts. The existing approval for the safety deployment does not authorize financial activation.
