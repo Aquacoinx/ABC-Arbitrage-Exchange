@@ -53,11 +53,11 @@ contract DeployABCRecipientTreasuryVault {
         deployedVault = address(new ABCRecipientTreasuryVault(token, owner, executor, signer, maxPayout));
         if (broadcastApproved) vm.stopBroadcast();
 
-        require(ABCRecipientTreasuryVault(deployedVault).paused(), "new vault must remain paused");
-        require(ABCRecipientTreasuryVault(deployedVault).owner() == owner, "owner readback mismatch");
-        require(ABCRecipientTreasuryVault(deployedVault).payoutExecutor() == executor, "executor readback mismatch");
-        require(ABCRecipientTreasuryVault(deployedVault).payoutSigner() == signer, "signer readback mismatch");
-        require(address(ABCRecipientTreasuryVault(deployedVault).usdg()) == token, "token readback mismatch");
-        require(ABCRecipientTreasuryVault(deployedVault).maxPayoutAmount() == maxPayout, "limit readback mismatch");
+        require(ABCRecipientTreasuryVault(payable(deployedVault)).paused(), "new vault must remain paused");
+        require(ABCRecipientTreasuryVault(payable(deployedVault)).owner() == owner, "owner readback mismatch");
+        require(ABCRecipientTreasuryVault(payable(deployedVault)).payoutExecutor() == executor, "executor readback mismatch");
+        require(ABCRecipientTreasuryVault(payable(deployedVault)).payoutSigner() == signer, "signer readback mismatch");
+        require(address(ABCRecipientTreasuryVault(payable(deployedVault)).usdg()) == token, "token readback mismatch");
+        require(ABCRecipientTreasuryVault(payable(deployedVault)).maxPayoutAmount() == maxPayout, "limit readback mismatch");
     }
 }
