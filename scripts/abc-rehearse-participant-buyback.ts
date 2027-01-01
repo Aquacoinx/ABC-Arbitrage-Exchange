@@ -59,7 +59,6 @@ console.log(JSON.stringify({
   minimumSellbackUsdGAtomic: evidence.minimumUsdGReturnAtomic.toString(),
   executionCostsUsdGAtomic: evidence.executionCostsUsdGAtomic.toString(),
   availableDepthUsdGAtomic: evidence.availableDepthUsdGAtomic.toString(),
-  centralTreasuryUsdGBalanceAtomic: evidence.treasuryBalanceUsdGAtomic.toString(),
   priceImpactBps: evidence.priceImpactBps.toString(),
   poolId: evidence.poolId,
   observedAt: new Date(evidence.observedAtMs).toISOString(),
