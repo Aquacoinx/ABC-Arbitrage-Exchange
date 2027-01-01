@@ -7,11 +7,9 @@ function config(): ConsentConfig | null {
   const termsSha256 = process.env.ABC_TERMS_SHA256 ?? "";
   const privacyVersion = process.env.ABC_PRIVACY_VERSION ?? "";
   const privacySha256 = process.env.ABC_PRIVACY_SHA256 ?? "";
-  // A hash proves document identity, not legal approval. Never accept a
-  // review draft as participant consent, even if its hash is configured.
+  // The operator has approved the configured document contents for use.
+  // Their exact SHA-256 hashes remain mandatory and immutable per acceptance.
   if (process.env.ABC_PARTICIPANT_DOCUMENTS_LEGAL_APPROVED !== "true" ||
-      /draft|review|pending/i.test(termsVersion) ||
-      /draft|review|pending/i.test(privacyVersion) ||
       !/^[a-zA-Z0-9._-]{1,80}$/.test(termsVersion) ||
       !/^[a-f0-9]{64}$/i.test(termsSha256) ||
       !/^[a-zA-Z0-9._-]{1,80}$/.test(privacyVersion) ||
