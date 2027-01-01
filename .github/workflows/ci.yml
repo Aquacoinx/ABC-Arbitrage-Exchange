@@ -79,13 +79,13 @@ jobs:
       - name: Simulate ABC vault deployment on local mainnet fork (no broadcast)
         run: forge script script/DeployABCRecipientTreasuryVault.s.sol --rpc-url http://127.0.0.1:8545 --sender 0xDD9bf2400F154f5fE67eA0C553652BeB53b478b1 -vvv
         env:
-          ABC_VAULT_USDG_TOKEN: 0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168
-          ABC_VAULT_OWNER: 0xDD9bf2400F154f5fE67eA0C553652BeB53b478b1
-          ABC_VAULT_EXECUTOR: 0x0000000000000000000000000000000000000002
-          ABC_VAULT_POLICY_SIGNER: 0x0000000000000000000000000000000000000003
+          ABC_VAULT_USDG_TOKEN: "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168"
+          ABC_VAULT_OWNER: "0xDD9bf2400F154f5fE67eA0C553652BeB53b478b1"
+          ABC_VAULT_EXECUTOR: "0x0000000000000000000000000000000000000002"
+          ABC_VAULT_POLICY_SIGNER: "0x0000000000000000000000000000000000000003"
           ABC_VAULT_MAX_PAYOUT_AMOUNT: "105000000"
           ABC_VAULT_USDG_DECIMALS: "6"
-          ABC_VAULT_DEPLOYER_ADDRESS: 0xDD9bf2400F154f5fE67eA0C553652BeB53b478b1
+          ABC_VAULT_DEPLOYER_ADDRESS: "0xDD9bf2400F154f5fE67eA0C553652BeB53b478b1"
           ABC_VAULT_DEPLOYMENT_BROADCAST_APPROVED: "false"
       - name: Exercise deployed Robinhood Chain DelegationManager on a local mainnet fork
         run: forge test --root . --match-path 'contracts/test/ABCRecipientAuthorizationEnforcer.t.sol' -vv
