@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   MAX_CYCLE_PURCHASE_USDG_ATOMIC,
+  MAX_CYCLE_PAYOUT_USDG_ATOMIC,
+  USDG_ATOMIC_PER_USD,
   MIN_ABC_HOLD_MS,
   MIN_SETTLEMENT_WAIT_MS,
   MAX_SETTLEMENT_WAIT_MS,
