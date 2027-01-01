@@ -1,4 +1,5 @@
 import { Pool } from "pg";
+import { checkParticipantCountry } from "./participant-country-gate.js";
 import { keccak256, toFunctionSelector } from "viem";
 import { SUPABASE_ROOT_CA_PEM } from "./supabase-root-ca.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -423,9 +424,18 @@ export async function handleVercelParticipantEndpoint(
 ): Promise<void> {
   try {
     const request = await toRequest(incoming);
+    const countryGatedEndpoints = new Set(["register", "status", "referrals", "quote", "cycle", "settlement"]);
+    const countryDecision = request instanceof Response || !countryGatedEndpoints.has(endpoint)
+      ? null
+      : checkParticipantCountry(request.headers, process.env.VERCEL_ENV === "production");
     const handlers = getHandlers();
     const response = request instanceof Response
       ? request
+      : countryDecision && !countryDecision.allowed
+        ? new Response(JSON.stringify({
+            error: countryDecision.error,
+            ...(countryDecision.countryCode ? { countryCode: countryDecision.countryCode } : {}),
+          }), { status: countryDecision.status, headers: { "content-type": "application/json", "cache-control": "no-store" } })
       : endpoint === "register"
         ? await handlers.registration(request)
         : endpoint === "status"
