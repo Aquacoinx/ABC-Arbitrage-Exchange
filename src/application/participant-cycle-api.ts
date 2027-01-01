@@ -8,7 +8,7 @@ import { WAIT_BANDS, type WaitBandId } from "../domain/wait-bands.js";
 import { encodeAbcPurchaseCalldata, encodeAbcReturnTransferCalldata } from "./pons-v4-purchase-calldata.js";
 import { encodeAbcMarketSwapCalldata } from "./pons-v4-market-swap-calldata.js";
 import { ABC_PONS_V4_MARKET as market } from "./abc-pons-v4-market.js";
-import { MAX_CYCLE_PURCHASE_USDG_ATOMIC } from "../domain/participant-cycle.js";
+import { MAX_CYCLE_PURCHASE_USDG_ATOMIC, MAX_CYCLE_PAYOUT_USDG_ATOMIC } from "../domain/participant-cycle.js";
 import { ARBITRAGE_ALLOCATION_BPS } from "../domain/fees.js";
 
 const MAX_ROLLING_24H_PURCHASE_USDG_ATOMIC = 100_000_000n;
@@ -471,8 +471,9 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
             (!terms.available && terms.reason !== "INSUFFICIENT_TREASURY_RESERVE")) {
           return json(409, { error: "RETURN_QUOTE_UNAVAILABLE", reason: terms.reason });
         }
-        const previewAvailable = terms.available;
-        const previewAvailabilityReason = terms.reason;
+        const payoutWithinWalletLimit = terms.totalPayoutUsdGAtomic <= MAX_CYCLE_PAYOUT_USDG_ATOMIC;
+        const previewAvailable = terms.available && payoutWithinWalletLimit;
+        const previewAvailabilityReason = payoutWithinWalletLimit ? terms.reason : "MAX_WALLET_PAYOUT_LIMIT_EXCEEDED";
         return json(200, {
           status: "PREVIEW_ONLY", previewOnly: true, readOnly: true,
           available: previewAvailable,
@@ -1026,7 +1027,7 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
       } catch(error) {
         if(open){try{await client.query("ROLLBACK");}catch{/* keep original */}}
         const reason=error instanceof Error?error.message:"";
-        if (/INSUFFICIENT|BELOW_ACCOUNTED|QUEUE_ESTIMATE|WAIT_EXCEEDS|EXCEEDS_SELECTED|CYCLE_STATE|HOLD_NOT_COMPLETE/.test(reason)) {
+        if (/INSUFFICIENT|BELOW_ACCOUNTED|QUEUE_ESTIMATE|WAIT_EXCEEDS|EXCEEDS_SELECTED|CYCLE_STATE|HOLD_NOT_COMPLETE|MAX_WALLET_PAYOUT_LIMIT_EXCEEDED/.test(reason)) {
           return json(409,{error:"RETURN_QUOTE_UNAVAILABLE",reason});
         }
         return json(503,{error:"RETURN_QUOTE_SERVICE_UNAVAILABLE"});
