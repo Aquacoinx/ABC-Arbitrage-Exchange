@@ -1,5 +1,6 @@
 import { Pool } from "pg";
 import { checkParticipantCountry } from "./participant-country-gate.js";
+import { createParticipantConsentHandler, hasCurrentParticipantConsent } from "./participant-consent-api.js";
 import { keccak256, toFunctionSelector } from "viem";
 import { SUPABASE_ROOT_CA_PEM } from "./supabase-root-ca.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -29,6 +30,7 @@ import {
 
 let pool: Pool | undefined;
 let registration: ReturnType<typeof createParticipantRegistrationHandler> | undefined;
+let consent: ReturnType<typeof createParticipantConsentHandler> | undefined;
 let status: ReturnType<typeof createParticipantStatusHandler> | undefined;
 let referrals: ReturnType<typeof createParticipantReferralHandler> | undefined;
 let quote: ReturnType<typeof createParticipantQuoteHandler> | undefined;
@@ -250,10 +252,12 @@ function getHandlers() {
       connectionTimeoutMillis: 5_000,
     });
   }
+  const verifyAccessToken = createSupabaseAccessTokenVerifier(supabaseUrl, anonKey);
   if (!registration) registration = createParticipantRegistrationHandler(
     pool, createSupabaseParticipantIdentityVerifier(supabaseUrl, anonKey),
     process.env.ABC_REFERRALS_ENABLED === "true",
   );
+  if (!consent) consent = createParticipantConsentHandler(pool, verifyAccessToken);
   if (!status) status = createParticipantStatusHandler(
     pool, createSupabaseAccessTokenVerifier(supabaseUrl, anonKey),
   );
@@ -379,7 +383,7 @@ function getHandlers() {
     pool,
     verifyIdentity: createSupabaseParticipantIdentityVerifier(supabaseUrl, anonKey),
   });
-  return { registration, status, referrals, quote, cycle, settlement, treasurySettlements, creatorFees, referralRetry, treasuryMaintenance, leaderboard, adminCycleControls };
+  return { registration, consent, status, referrals, quote, cycle, settlement, treasurySettlements, creatorFees, referralRetry, treasuryMaintenance, leaderboard, adminCycleControls, pool, verifyAccessToken };
 }
 
 async function toRequest(incoming: IncomingMessage): Promise<Request | Response> {
@@ -418,17 +422,21 @@ async function toRequest(incoming: IncomingMessage): Promise<Request | Response>
 
 /** Vercel Node function adapter for the existing participant application handlers. */
 export async function handleVercelParticipantEndpoint(
-  endpoint: "register" | "status" | "referrals" | "quote" | "cycle" | "settlement" | "treasury-settlements" | "creator-fees" | "referral-retry" | "treasury-maintenance" | "leaderboard" | "admin-cycles",
+  endpoint: "register" | "consent" | "status" | "referrals" | "quote" | "cycle" | "settlement" | "treasury-settlements" | "creator-fees" | "referral-retry" | "treasury-maintenance" | "leaderboard" | "admin-cycles",
   incoming: IncomingMessage,
   outgoing: ServerResponse,
 ): Promise<void> {
   try {
     const request = await toRequest(incoming);
-    const countryGatedEndpoints = new Set(["register", "status", "referrals", "quote", "cycle", "settlement"]);
+    const countryGatedEndpoints = new Set(["register", "consent", "status", "referrals", "quote", "cycle", "settlement"]);
     const countryDecision = request instanceof Response || !countryGatedEndpoints.has(endpoint)
       ? null
       : checkParticipantCountry(request.headers, process.env.VERCEL_ENV === "production");
     const handlers = getHandlers();
+    const requiresConsent = new Set(["register", "quote", "cycle", "settlement"]);
+    const consentAccepted = request instanceof Response || endpoint === "consent" || !requiresConsent.has(endpoint)
+      ? true
+      : await hasCurrentParticipantConsent(handlers.pool, request, handlers.verifyAccessToken);
     const response = request instanceof Response
       ? request
       : countryDecision && !countryDecision.allowed
@@ -436,8 +444,12 @@ export async function handleVercelParticipantEndpoint(
             error: countryDecision.error,
             ...(countryDecision.countryCode ? { countryCode: countryDecision.countryCode } : {}),
           }), { status: countryDecision.status, headers: { "content-type": "application/json", "cache-control": "no-store" } })
+      : !consentAccepted
+        ? new Response(JSON.stringify({ error: "CURRENT_PARTICIPANT_CONSENT_REQUIRED" }), { status: 428, headers: { "content-type": "application/json", "cache-control": "no-store" } })
       : endpoint === "register"
         ? await handlers.registration(request)
+        : endpoint === "consent"
+          ? await handlers.consent(request)
         : endpoint === "status"
           ? await handlers.status(request)
           : endpoint === "referrals"
