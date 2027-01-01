@@ -1,47 +1,113 @@
 # ABC backend and launch-control status
 
-## Verified integration-candidate capabilities
+**Last verified:** 2027-01-01  
+**Production site:** https://arbitrage-coin.vercel.app  
+**Repository branch:** `main`  
+**Production safety release:** `0ced336bfbe7b2ce77ead7f92d091e7020173388`  
+**Vercel deployment:** `dpl_77gsEt5iepRSEWir6uHsKMsBENWG` — READY  
+**GitHub Actions:** run `53142992412` — completed successfully
 
-The integration candidate is ABC-only and targets Robinhood Chain (4663). It includes:
+This document supersedes older launch notes. It distinguishes implemented and tested capabilities from production evidence, legal readiness, and authorization. Do not reopen completed implementation tasks unless a new failure is demonstrated.
 
-- Server-side Supabase Auth token verification for participant registration, status, referrals, quote requests, and settlement verification.
-- Wallet identity taken from the verified Supabase Web3 identity; caller-supplied trader IDs and wallet addresses are not trusted.
-- Participant-scoped database lookups and private/no-store API responses.
-- Private PostgreSQL ledger tables for traders, queue entries, quotes, quote reservations, treasury, creator-fee receipts, settlements, settlement intents, and referrals.
-- RLS on all private ledger tables, explicit deny policies for anon and authenticated, and no browser-role schema usage or table grants.
-- Quote issuance is fail-closed unless the bounded policy is explicitly enabled and trusted market evidence plus sufficient verified treasury reserve are available.
-- Read-only Pons v4 market verification, including chain/token/pool/hook identity, state and quote simulation pinned to one block.
-- Settlement verification of participant purchase, ABC transfer, and already-broadcast treasury payout receipts. The API verifies evidence and records accounting; it does not sign or broadcast.
+## 1. Implemented and tested
+
+The ABC-only application targets Robinhood Chain (chain ID 4663) and includes:
+
+- Wallet-based Supabase Web3 authentication and server-side session verification for participant registration, status, referral and settlement operations.
+- Participant identity resolved from the verified session; caller-supplied trader IDs and wallet addresses are not trusted.
+- Participant-scoped records and private/no-store API responses.
+- Queue lifecycle and participant review states. `ANALYSIS` means review only; it is not an offer or guarantee.
+- Optional referral attribution during registration and referral-code/link functionality.
+- Private PostgreSQL records for participants, queue entries, quotes/reservations, treasury, creator-fee receipts, settlements, settlement intents, referrals and administrative audit events.
+- Read-only Pons v4 market verification, including chain, token, quote asset, pool ID, PoolManager, hook, active liquidity, fee configuration, block-pinned quote simulation, depth, slippage and execution-cost checks.
+- Fail-closed quote policy and settlement verification for participant purchase, ABC transfer and finalized USDG payout evidence.
 - Creator-fee scanning against finalized Pons hook events, idempotent receipt recording, and separate verification of an already-finalized fee-escrow claim transfer.
-- Creator-fee split and allocation: 3.00% total eligible trade fee, 2.70% project share, 0.30% PonsFamily share; 80% of project receipts to buyback reserve and 20% to operations.
-- CI checks for TypeScript, unit tests, isolated PostgreSQL schema/concurrency tests, and read-only chain verification.
+- Treasury reconciliation and accrued buyback accounting. The buyback budget is based on 80% of finalized project fee receipts, less accrued commitments and completed accrued-budget spend; the 20% operations allocation is accounted separately.
+- Referral accrual for completed, verified, profitable settlements, with idempotency and separate referral accounting.
+- PostgreSQL schema/concurrency tests, application integration tests, read-only market checks and settlement/quote rehearsal tests.
 
-## Security and administrative controls
+These capabilities are implemented and tested. They are not evidence that a live participant payout has completed.
 
-- Participant sessions are validated server-side against Supabase Auth. A participant's trader record is resolved by authenticated user ID and linked wallet; browser-supplied ownership identifiers are ignored.
-- All 15 private ledger tables, including admin_audit_events, have RLS and explicit browser-role deny policies. The live Supabase project has no anon/authenticated schema usage or table grants in abc_private. The service_role least-privilege migration is applied and verified: settlement_intents has SELECT/INSERT/UPDATE only; creator_fee_claim_receipts has SELECT/INSERT only; creator_fee_scan_state has SELECT/UPDATE only.
-- The creator-fee cron bearer secret is compared in constant time and is authorized for scanning only. It cannot request treasury status or claim recording.
-- Treasury status and claim-recording requests require the exact authenticated central-treasury wallet identity. Claim recording verifies an already-finalized transaction; it does not submit a claim transaction.
-- The append-only abc_private.admin_audit_events table is live. It records requested/succeeded/failed authenticated privileged actions and denied actions from verified non-central participants, without logging bearer secrets or persisting unauthenticated noise. Live verification confirmed one browser-deny policy and two immutability triggers; service_role can SELECT/INSERT but cannot UPDATE/DELETE.
-- The current Supabase Security Advisor warning is Leaked Password Protection Disabled. The live Auth snapshot contains one Web3 identity and zero password-backed users, so no compromised-password credential was observed in use. Keep password-based sign-in disabled; if it is ever enabled, enable breached-password protection first. Supabase identifies that control as a paid-plan feature; no paid upgrade has been requested or made.
+## 2. Production accounting evidence — checked 2027-01-01
 
-## Current release posture
+The production Supabase project was queried read-only.
 
-- The integration candidate, including PR #7 security/audit changes, is merged on integration/pons-v4-readonly-quotes-verify at 9c7d368309bbc0624eabd10d41938d23fcb76caf. The production main branch and live site remain on the earlier release. Production release is approved by the project owner but currently blocked by Vercel's documented free-plan deployment rate limit; no paid upgrade has been made.
-- The quote policy remains disabled in production. No live quote issuance, trading, signing, broadcasting, swaps, approvals, transfers, participant payouts, or automated fee claims are enabled.
-- The latest successful read-only CI observation (Robinhood Chain block 147240786, 2026-12-26 19:39:31 UTC) verified the ABC/USDG v4 pool and hook, active liquidity, fee configuration, quote simulations and 2x depth probe. It observed 29 hook-fee events, 26.255820 USDG claimable in Pons fee escrow, 0.500173 USDG in the central wallet, and zero creator-fee transfers to the central wallet. These are observation-block values, not a current balance guarantee. Escrow claimable funds are not treasury cash. A 10 USDG buy-then-sell quote returned 9.351318 USDG expected and 9.258089 USDG minimum, before any project-funded participant premium.
-- The current live ledger had no finalized creator-fee claim receipts, settlement intents, finalized participant settlements, or referral rewards at the time of the last database snapshot.
+### Finalized Pons fee events and treasury claim
 
-## Remaining launch gates
+- Finalized fee events recorded: **52**, total **30.776900 USDG**.
+- Finalized fee-escrow claim receipts recorded: **1**, total **26.255820 USDG**.
+- The finalized claim receipt is on Robinhood Chain block **147249933**, transaction `0xfc03914638521027b9c1d38a97696eeba317c44e1de48d4bd77a20d60c9200b8`.
+- The corresponding `CREATOR_FEES_RECEIVED` ledger entry is **26.255820 USDG**.
+- The corresponding buyback allocation is **21.004656 USDG** (80%).
+- The corresponding operations allocation is **5.251164 USDG** (20%).
+- Treasury state reports zero accrued buyback commitments and zero accrued buyback spend at this snapshot.
+- The 4.521080 USDG difference between scanned finalized fee events and the recorded claim is not treated as cash received by the treasury. It remains unclaimed fee-escrow value until a finalized claim transfer is independently verified and recorded.
 
-1. Review and merge the integration/security candidate only after CI passes and code review is complete.
-2. Apply the append-only audit and service-role least-privilege migrations to production only with separate explicit database-change approval; verify the audit table, role grants, RLS, and immutability after application.
-3. Publish no participant terms from the current draft. Obtain written legal/compliance approval for the terms, privacy notice, fee wording, eligibility restrictions, referral programme, and jurisdictional obligations.
-4. Implement approved terms-version acceptance and evidence retention before allowing enrollment or offer acceptance.
-5. Re-run current-block read-only token, pool, hook, fee, treasury-wallet, and central-wallet USDG checks; reconcile actual treasury cash against finalized claim receipts and the ledger.
-6. Complete an end-to-end read-only/dry-run rehearsal and independent review of auth isolation, queue lifecycle, quote reservations, settlement proofs, audit events, recovery, and failure handling.
-7. Obtain separate explicit approval before any production deployment, enabling live execution, signing, broadcasting, swaps, transfers, or payouts.
+**Result:** the one recorded finalized claim receipt matches the treasury ledger exactly, and its 80/20 allocation reconciles. This verifies the recorded claim, not that all scanned fee events have been claimed.
 
-## Safety boundary
+The fee scanner checkpoint was block **150819768**, last updated **2027-01-01 00:00:39 UTC**. A scan checkpoint is not a guarantee of current chain state or treasury cash.
 
-A green build, a successful read-only quote simulation, fee-escrow claimable balance, or a queued participant does not authorize launch or prove that the treasury can pay participants. All live financial actions remain disabled until the relevant technical, treasury, legal, and approval gates are satisfied.
+## 3. Current production participant evidence — checked 2027-01-01
+
+At the time of the live database snapshot:
+
+- Registered participant records: **2**.
+- Queue records: **2**; one participant was in `ANALYSIS` and one in `WAITING`.
+- Participant cycles: **1**.
+- Purchase-verified cycles: **1**.
+- Finalized settlements: **0**.
+- Referral rewards: **0**.
+
+The purchase-verified cycle is not a completed settlement. No production payout is evidenced by this snapshot. The queue is operational, but queue position or review status does not guarantee an offer.
+
+The optional referral-code registration capability is implemented. Referral accrual is implemented, but there are no production referral rewards evidenced yet.
+
+## 4. Security and production configuration
+
+The current production release is a safety release. Its financial controls remain disabled:
+
+- `ABC_PARTICIPANT_PURCHASE_ENABLED=false`
+- `ABC_PARTICIPANT_RETURN_ENABLED=false`
+- `ABC_EXECUTION_ENABLED=false`
+- `ABC_SIGNING_ENABLED=false`
+- `ABC_BROADCASTING_ENABLED=false`
+- `ABC_EMERGENCY_PAUSED=true`
+- `ABC_QUOTE_POLICY_ENABLED=false`
+- `ABC_REFERRALS_ENABLED=true`
+
+The participant trading desk is visibly disabled. Return offers are unavailable; quote requests are blocked. No wallet approval, signing, swap, broadcast, ABC transfer or USDG payout is enabled by this release. Referral display/accounting availability does not enable participant financial execution.
+
+Live database checks on 2027-01-01 found:
+- All tables in the `abc_private` schema had row-level security enabled.
+- No table grants to `anon` or `authenticated` were found in that schema.
+- No terms/consent/acceptance table was present.
+- The production CI run completed successfully, including dependency audit, JavaScript syntax checks, `npm run check`, PostgreSQL schema/concurrency tests, the full application integration suite, Robinhood Chain/DelegationManager checks, read-only ABC/USDG market verification, participant USDG purchase verification, read-only buyback quote rehearsal and Pons USDG purchase preparation.
+
+The current Supabase Security Advisor warning is **Leaked Password Protection Disabled**. The configured sign-in path is wallet/Web3 authentication; the live Auth snapshot previously showed one Web3 identity and no password-backed users. Keep password sign-in disabled unless breached-password protection is addressed. No paid Supabase upgrade has been approved or made.
+
+A successful CI run and read-only rehearsal validate the locked-down release and tested paths; they do not prove live execution or a completed payout.
+
+## 5. Participant terms and consent — outstanding launch blocker
+
+`docs/participant-terms-and-risk-disclosures-draft.md` remains explicitly marked **DRAFT — NOT APPROVED FOR PUBLICATION OR PARTICIPANT ACCEPTANCE**.
+
+Before accepting participants into a live offer programme:
+1. Obtain written legal/compliance approval for the final programme terms, privacy notice, fee wording, referral conditions, eligibility/geographic restrictions, marketing and jurisdictional obligations.
+2. Replace the draft with the approved version and immutable version identifier/content hash.
+3. Implement the participant-facing terms display and affirmative acceptance capture against the authenticated participant and exact terms version, with evidence retention and a participant copy.
+4. Verify that acceptance is enforced before the relevant live enrollment/offer-acceptance step.
+
+The production database currently has no terms/consent/acceptance table. Do not claim participant consent has been captured. Do not invent the operator's legal identity, address, governing law or support details.
+
+## 6. Actual remaining launch gates
+
+1. **Terms and participant readiness:** complete legal review, publish approved terms/privacy notice, implement and verify recorded acceptance, and complete final participant-flow checks.
+2. **Production settlement evidence:** the existing production cycle is purchase-verified but not settled. A complete finalized participant ABC transfer and USDG payout record has not yet been evidenced. Do not create a live test transaction merely to satisfy this evidence gate while execution is disabled.
+3. **Final integrated release review:** retain the successful CI evidence and perform final review of the locked-down production configuration, auth isolation, queue lifecycle, quote reservations, settlement verification, referral eligibility, audit trail, recovery and failure handling. Do not describe read-only tests as a live settlement.
+4. **Separate activation authorization:** obtain explicit approval before changing any production financial-execution controls or enabling quotes, signing, swaps, broadcasts, transfers or payouts. The existing approval for the safety deployment does not authorize financial activation.
+
+## 7. Safety boundary
+
+A queued participant, finalized fee event, fee-escrow claimable balance, successful build, read-only quote or test rehearsal does not constitute a live offer or completed payout. Keep financial execution disabled until participant/legal readiness and all required release checks are satisfied and the project owner separately authorizes activation.
+
+Do not require proof of a live treasury USDG wallet balance as a substitute for the accrued-fee buyback budget calculation. Continue to account for verified receipts, accrued commitments and completed accrued-budget spend; actual settlement must still pass the transaction and finality safeguards when execution is separately authorized.
