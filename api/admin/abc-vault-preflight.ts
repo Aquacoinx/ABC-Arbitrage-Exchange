@@ -12,10 +12,10 @@ function equalSecret(a: string, b: string): boolean {
   return left.length === right.length && timingSafeEqual(left, right);
 }
 export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
-  if (req.method !== "POST") return reply(res, 405, { error: "METHOD_NOT_ALLOWED" });
+  if (req.method !== "GET") return reply(res, 405, { error: "METHOD_NOT_ALLOWED" });
   const expected = process.env.ABC_VAULT_PREFLIGHT_TOKEN ?? "";
-  const header = req.headers.authorization;
-  const supplied = typeof header === "string" ? /^Bearer (.+)$/i.exec(header)?.[1] ?? "" : "";
+  const requestUrl = new URL(req.url ?? "/", "https://preflight.invalid");
+  const supplied = requestUrl.searchParams.get("key") ?? "";
   if (!expected || !supplied || !equalSecret(supplied, expected)) return reply(res, 401, { error: "UNAUTHORIZED" });
   try {
     const result = runAbcVaultDeploymentPreflight({
