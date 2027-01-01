@@ -19,10 +19,10 @@ export function checkParticipantCountry(
   }
   if (production) {
     const schedule = approvedCountryCodes.split(",").map((value) => value.trim().toUpperCase()).filter(Boolean);
-    if (schedule.length === 0 || schedule.some((value) => !/^[A-Z]{2}$/.test(value))) {
+    if (schedule.length === 0 || (schedule.includes("*") ? schedule.length !== 1 : schedule.some((value) => !/^[A-Z]{2}$/.test(value)))) {
       return { allowed: false, status: 451, error: "PARTICIPANT_COUNTRY_SCHEDULE_NOT_CONFIGURED" };
     }
-    if (!countryCode || !schedule.includes(countryCode)) {
+    if (!countryCode || (!schedule.includes("*") && !schedule.includes(countryCode))) {
       return { allowed: false, status: 403, error: "PARTICIPANT_COUNTRY_NOT_APPROVED", ...(countryCode ? { countryCode } : {}) };
     }
   }
