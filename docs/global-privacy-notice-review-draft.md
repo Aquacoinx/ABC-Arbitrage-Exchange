@@ -1,0 +1,106 @@
+# ABC global privacy notice — legal review draft
+
+**Status: DRAFT — NOT APPROVED FOR PUBLICATION**  
+**Version:** 0.1-global-review-draft  
+**Scope:** ABC participant portal and related programme services.
+
+> This is a drafting template, not legal advice or a representation that the operator has completed its data-protection obligations. Complete all bracketed items and obtain privacy/legal review before publication. Do not invent the controller's identity or contact information.
+
+## 1. Who is responsible for your data?
+
+**Data controller:** [Insert verified full legal entity name]  
+**Registered address:** [Insert verified address]  
+**Privacy contact:** [Insert monitored email/contact channel]  
+**Data protection officer or representative, where required:** [Insert details or state the legally reviewed basis for not appointing one]
+
+The product name ABC / Arbitrage Coin is not a substitute for the controller's legal identity.
+
+## 2. Information processed
+
+Depending on the features used, the service may process:
+- EVM wallet address and wallet-authentication/session identifiers;
+- participant registration details and optional referral code;
+- queue status, review events and participant support communications;
+- transaction hashes, chain identifiers, token/pool references and public blockchain transaction data;
+- quote requests, offer records, transaction verification and settlement records;
+- referral attribution, reward and withdrawal records;
+- security, fraud-prevention, audit and service diagnostic logs; and
+- information required to meet legal, sanctions, AML/CFT or regulatory obligations, where applicable.
+
+Do not collect identity documents, sensitive personal data or additional personal details unless there is a documented lawful need, a defined retention period and appropriate safeguards.
+
+## 3. Purposes and legal bases
+
+The controller must map each purpose to a lawful basis under every applicable privacy law. Potential purposes include:
+- authenticating wallet ownership and securing accounts;
+- registering participants and administering queue/review workflows;
+- issuing and administering quotes only when the programme is lawfully enabled;
+- verifying blockchain transactions and maintaining settlement/accounting evidence;
+- administering referral attribution and rewards;
+- preventing fraud, abuse, duplicate accounts and security incidents;
+- responding to support requests and complaints;
+- complying with legal, regulatory, tax and recordkeeping obligations; and
+- measuring and improving service reliability.
+
+The controller must not rely on consent where another legal basis is required or more appropriate. Final lawful bases must be documented in a jurisdiction-specific data map.
+
+## 4. Blockchain transparency
+
+Public blockchain networks are generally transparent and may permanently expose wallet addresses, transaction details and associated activity. The controller cannot delete or alter data already recorded on a public blockchain. Avoid publishing information that directly identifies a participant alongside their wallet address unless lawfully required and appropriately disclosed.
+
+## 5. Recipients and service providers
+
+The final notice must identify relevant categories and, where required, named recipients/processors. Potential categories include:
+- cloud hosting, database and authentication providers;
+- RPC, blockchain indexing and transaction-verification providers;
+- wallet software selected and operated by the participant;
+- market/DEX and programme integration providers;
+- security, fraud-prevention and analytics providers; and
+- professional advisers, auditors, regulators and law-enforcement authorities where lawful.
+
+The controller must verify provider contracts, roles, security measures and any onward transfers before publication. Do not imply that a provider is a processor or controller without reviewing the actual relationship.
+
+## 6. International transfers
+
+The service is intended for eligible users internationally. This does not mean data may be transferred without safeguards. The controller must map data locations and remote access, identify applicable transfer restrictions, and implement required adequacy decisions, contractual safeguards, transfer assessments or other lawful mechanisms.
+
+## 7. Retention
+
+The controller must publish a retention schedule specifying periods or criteria for:
+- authentication and security logs;
+- participant and queue records;
+- quotes, offers and settlement evidence;
+- referral and financial accounting records;
+- support and complaint records; and
+- legal/compliance records.
+
+Retention must be limited to what is necessary for the stated purpose and applicable legal obligations. Do not publish arbitrary periods before the controller has approved and implemented them.
+
+## 8. Security
+
+The service uses wallet-based authentication and access controls for participant and programme records. The controller must maintain appropriate technical and organisational safeguards, including least-privilege access, private database access controls, audit logging, incident response, backup/recovery controls and supplier review. No system can guarantee absolute security.
+
+## 9. Your rights
+
+Depending on the law applicable to you, you may have rights to access, correct, delete, restrict or object to certain processing, receive a portable copy, withdraw consent where consent is the basis, or complain to a supervisory authority. These rights may be subject to legal exceptions and cannot be used to rewrite public blockchain records.
+
+Requests should be sent to [insert privacy contact]. The controller must publish identity-verification and response procedures and applicable deadlines.
+
+## 10. Children and age restrictions
+
+The programme is not intended for children and must apply the minimum age required by the laws of the participant's location. The final eligibility process and age-verification approach must be approved by counsel.
+
+## 11. Changes and contact
+
+The controller may update this notice where lawful. Material changes must be communicated as required by applicable law. Effective date, version, controller details and privacy contact must be completed before publication.
+
+## 12. Publication checklist
+
+- [ ] Verify controller legal name, address and contact.
+- [ ] Complete data inventory and purpose/lawful-basis matrix.
+- [ ] Identify processors, independent controllers and sub-processors.
+- [ ] Map hosting, access locations and international transfers.
+- [ ] Approve retention schedule and deletion workflow.
+- [ ] Approve rights-request and complaint procedures.
+- [ ] Review age/eligibility and cookie/analytics disclosures.
+- [ ] Obtain written privacy/legal approval for all intended markets.
