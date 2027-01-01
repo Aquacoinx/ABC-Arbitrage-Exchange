@@ -1,7 +1,7 @@
 # ABC global privacy notice — legal review draft
 
 **Status: DRAFT — NOT APPROVED FOR PUBLICATION**  
-**Version:** 0.2-global-review-draft  
+**Version:** 0.3-global-review-draft  
 **Scope:** ABC participant portal and related programme services.
 
 > This is a drafting template, not legal advice or a representation that the operator has completed its data-protection obligations. Complete all bracketed items and obtain privacy/legal review before publication. Do not invent the controller's identity or contact information.
@@ -10,7 +10,7 @@
 
 **Programme/operator name:** Arbitragecoin  
 **Registered address:** [Insert verified address]  
-**Privacy contact:** [Insert monitored email/contact channel]  
+**Privacy contact:** X @arbitrage_coin (https://x.com/arbitrage_coin) and Telegram @arbitragecoin1 (https://t.me/arbitragecoin1). These channels must be monitored for privacy requests.  
 **Data protection officer or representative, where required:** [Insert details or state the legally reviewed basis for not appointing one]
 
 Arbitragecoin is the programme's stated operating name. The controller's legally required identity, address and contact particulars must be confirmed and added where applicable before publication; this notice does not imply a corporate form or registration that has not been verified.
@@ -84,7 +84,7 @@ The service uses wallet-based authentication and access controls for participant
 
 Depending on the law applicable to you, you may have rights to access, correct, delete, restrict or object to certain processing, receive a portable copy, withdraw consent where consent is the basis, or complain to a supervisory authority. These rights may be subject to legal exceptions and cannot be used to rewrite public blockchain records.
 
-Requests should be sent to [insert privacy contact]. The controller must publish identity-verification and response procedures and applicable deadlines.
+Privacy requests may be submitted through X @arbitrage_coin (https://x.com/arbitrage_coin) or Telegram @arbitragecoin1 (https://t.me/arbitragecoin1). These channels must be monitored. The controller must still publish identity-verification and response procedures and applicable legal deadlines.
 
 ## 10. Children and age restrictions
 
@@ -96,7 +96,7 @@ The controller may update this notice where lawful. Material changes must be com
 
 ## 12. Publication checklist
 
-- [ ] Verify controller legal name, address and contact.
+- [ ] Verify controller legal name and address; confirm X and Telegram privacy channels are monitored and establish identity-verification and response procedures.
 - [ ] Complete data inventory and purpose/lawful-basis matrix.
 - [ ] Identify processors, independent controllers and sub-processors.
 - [ ] Map hosting, access locations and international transfers.
