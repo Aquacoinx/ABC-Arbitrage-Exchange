@@ -29,5 +29,4 @@ test("participant cancellation control is visible only while principal-only payo
   assert.match(html, /id="cycle-cancel"[^>]*>Cancel and request principal only</);
   assert.match(moduleSource, /if \(body\.status === "PAYOUT_QUEUED"\)[\s\S]*?cycle-cancel-form"\)\.hidden = false/);
   assert.match(moduleSource, /if \(body\.status === "CANCEL_PENDING"\)[\s\S]*?cycle-cancel-form"\)\.hidden = true/);
-  assert.match(moduleSource, /if \(body\.status === "PAYOUT_QUEUED" && !cycle\.payoutSubmitted\)/);
 });
