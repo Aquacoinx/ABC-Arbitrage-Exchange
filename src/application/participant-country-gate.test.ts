@@ -39,5 +39,5 @@ test("worldwide approved schedule allows non-restricted countries", () => {
 });
 
 test("worldwide approved schedule still denies restricted countries", () => {
-  assert.deepEqual(checkParticipantCountry(new Headers({ "x-vercel-ip-country": "KP" }), true, "*"), { allowed: false, status: 403, error: "PARTICIPANT_COUNTRY_RESTRICTED", countryCode: "KP" });
+  assert.deepEqual(checkParticipantCountry(new Headers({ "x-vercel-ip-country": "CN" }), true, "*"), { allowed: false, status: 403, error: "PARTICIPANT_COUNTRY_RESTRICTED", countryCode: "CN" });
 });
