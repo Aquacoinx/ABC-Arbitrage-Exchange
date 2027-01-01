@@ -27,8 +27,8 @@ const evidence: TrustedCycleQuoteEvidence = {
   inputUsdGAtomic: 100n,
   expectedAbcOutputAtomic: 1_000n,
   minimumAbcOutputAtomic: 990n,
-  expectedUsdGReturnAtomic: 95n,
-  minimumUsdGReturnAtomic: 90n,
+  expectedUsdGReturnAtomic: 106n,
+  minimumUsdGReturnAtomic: 105n,
   executionCostsUsdGAtomic: 2n,
   priceImpactBps: 50n,
   availableDepthUsdGAtomic: 1_000n,
@@ -166,21 +166,37 @@ test("ignores caller-supplied market values and derives all quote terms from the
   }));
   assert.equal(response.status, 200);
   assert.equal(calls.issued.length, 1);
-  assert.equal(calls.issued[0]!.buybackAmountUsdG, 104n);
+  assert.equal(calls.issued[0]!.buybackAmountUsdG, 105n);
   assert.equal(calls.issued[0]!.abcQuantityAtomic, 990n);
   assert.equal(calls.issued[0]!.executionCostsUsdG, 2n);
   assert.equal(calls.issued[0]!.purchaseCostUsdG, 100n);
   assert.equal(calls.issued[0]!.wallet, "0x00000000000000000000000000000000000000ab");
   assert.equal(calls.issued[0]!.analysisEvidence.source, "PONS_FAMILY");
-  assert.equal(calls.issued[0]!.analysisEvidence.marketSellValueUsdGAtomic, "95");
-  assert.equal(calls.issued[0]!.analysisEvidence.minimumMarketSellValueUsdGAtomic, "90");
-  assert.equal(calls.issued[0]!.analysisEvidence.projectBuybackOfferUsdGAtomic, "104");
+  assert.equal(calls.issued[0]!.analysisEvidence.marketSellValueUsdGAtomic, "106");
+  assert.equal(calls.issued[0]!.analysisEvidence.minimumMarketSellValueUsdGAtomic, "105");
+  assert.equal(calls.issued[0]!.analysisEvidence.projectBuybackOfferUsdGAtomic, "105");
   const responseBody = await response.json() as Record<string, unknown>;
-  assert.equal(responseBody.projectBuybackOfferUsdGAtomic, "104");
-  assert.equal(responseBody.marketSellValueUsdGAtomic, "95");
+  assert.equal(responseBody.projectBuybackOfferUsdGAtomic, "105");
+  assert.equal(responseBody.marketSellValueUsdGAtomic, "106");
   assert.equal(responseBody.targetReturnBps, "200");
 });
 
+
+test("rejects a market value that cannot cover the minimum participant return and execution costs", async () => {
+  const belowRequired = { ...evidence, expectedUsdGReturnAtomic: 95n, minimumUsdGReturnAtomic: 90n };
+  const { value, calls } = dependencies({
+    provider: { readCycleEvidence: async () => belowRequired },
+  });
+  const response = await createParticipantQuoteHandler(value)(request());
+  assert.equal(response.status, 409);
+  const body = await response.json() as Record<string, unknown>;
+  assert.equal(body.error, "MARKET_VALUE_BELOW_REQUIRED_BUYBACK");
+  assert.equal(body.minimumMarketSellValueUsdGAtomic, "90");
+  assert.equal(body.requiredMarketSellValueUsdGAtomic, "104");
+  assert.equal(body.shortfallUsdGAtomic, "14");
+  assert.equal(body.retryWhenMarketImproves, true);
+  assert.equal(calls.issued.length, 0);
+});
 
 test("uses market sell value as a floor but rejects an offer above the 5 percent ceiling", async () => {
   const aboveTarget = { ...evidence, expectedUsdGReturnAtomic: 106n, minimumUsdGReturnAtomic: 105n };
