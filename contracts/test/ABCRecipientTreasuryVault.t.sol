@@ -49,7 +49,7 @@ contract ABCRecipientTreasuryVaultTest {
     VmVault private constant vm = VmVault(address(uint160(uint256(keccak256("hevm cheat code")))));
     uint256 private constant SIGNER_KEY = 0xA11CE;
     uint256 private constant NOW = 2_000_000_000;
-    uint256 private constant MAX_PAYOUT = 100_000_000;
+    uint256 private constant MAX_PAYOUT = 105_000_000;
     address private constant RECIPIENT = address(0xABC);
     address private constant OTHER_RECIPIENT = address(0xBAD);
     address private constant USDG_TOKEN = 0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168;
@@ -178,6 +178,12 @@ contract ABCRecipientTreasuryVaultTest {
             vault.executePayout, (RECIPIENT, 100, keccak256("payout-5"), 5, NOW + 100, signature)
         ));
         require(!ok, "payout passed while paused");
+    }
+
+    function testAcceptsPayoutAtConfiguredMaximum() public {
+        uint256 beforeBalance = token.balanceOf(RECIPIENT);
+        _execute(RECIPIENT, MAX_PAYOUT, keccak256("payout-at-limit"), 60, NOW + 100);
+        require(token.balanceOf(RECIPIENT) == beforeBalance + MAX_PAYOUT, "maximum payout not exact");
     }
 
     function testRejectsAmountsAboveConfiguredMaximum() public {
