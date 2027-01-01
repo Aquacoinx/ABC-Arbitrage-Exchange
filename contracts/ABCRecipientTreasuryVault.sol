@@ -68,6 +68,7 @@ contract ABCRecipientTreasuryVault {
         if (
             block.chainid != 4663 || usdgToken != USDG_TOKEN || usdgToken.code.length == 0 || owner_ == address(0) ||
             payoutExecutor_ == address(0) || payoutSigner_ == address(0) ||
+            owner_ == payoutExecutor_ || owner_ == payoutSigner_ || payoutExecutor_ == payoutSigner_ ||
             maxPayoutAmount_ == 0
         ) revert InvalidConfiguration();
 
