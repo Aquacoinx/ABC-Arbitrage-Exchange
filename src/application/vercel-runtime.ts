@@ -428,10 +428,10 @@ export async function handleVercelParticipantEndpoint(
 ): Promise<void> {
   try {
     const request = await toRequest(incoming);
-    const countryGatedEndpoints = new Set(["register", "consent", "status", "referrals", "quote", "cycle", "settlement"]);
+    const countryGatedEndpoints = new Set(["register", "consent", "referrals", "quote", "cycle", "settlement"]);
     const countryDecision = request instanceof Response || !countryGatedEndpoints.has(endpoint)
       ? null
-      : checkParticipantCountry(request.headers, process.env.VERCEL_ENV === "production");
+      : checkParticipantCountry(request.headers, process.env.VERCEL_ENV === "production", process.env.ABC_ALLOWED_COUNTRY_CODES ?? "");
     const handlers = getHandlers();
     const requiresConsent = new Set(["register", "referrals", "quote", "cycle", "settlement"]);
     const consentAccepted = request instanceof Response || endpoint === "consent" || !requiresConsent.has(endpoint) || !request.headers.has("authorization")
