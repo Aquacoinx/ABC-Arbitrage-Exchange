@@ -31,13 +31,13 @@ The participant's ABC transfer and the operator's USDG payout are separate block
 
 ## 4. Fees and costs
 
-The current configured PonsFamily fee schedule is 3.00% total per eligible ABC trade, currently described as 2.70% project allocation and 0.30% PonsFamily allocation. This description is not a substitute for a transaction-specific fee display. Before a participant commits to a trade or offer, the application must disclose the exact fee base, amount, timing, rounding, network costs, slippage assumptions and any other applicable charges confirmed against the live market implementation.
+The PonsFamily market may charge a trading fee. Before a participant commits to a trade or offer, the application must disclose the exact participant-facing fee rate and amount, fee base, timing, rounding, network costs, slippage assumptions and any other applicable charges confirmed against the live market implementation. No fee split, internal treasury balance or internal allocation is represented as a participant entitlement.
 
 The participant must not rely on a headline rate as a representation of total cost or net return. Fees may materially affect the outcome, including where a cycle is not profitable.
 
 ## 5. Treasury and referral programme
 
-The project's fee accounting currently allocates 80% of finalized project fee receipts to the buyback/arbitrage allocation and 20% to operations. This is internal allocation policy, not a promise that funds will be available for a participant offer. Fee events and claimable escrow balances are not equivalent to finalized treasury receipts. Offers remain subject to the approved reserve, commitment, market, transaction and safety policies.
+Any internal treasury or operating allocation is an internal programme control and does not create a participant entitlement or guarantee that an offer will be available. Offers remain subject to the approved reserve, commitment, market, transaction and safety policies.
 
 If the referral programme is enabled, an eligible referrer may accrue a reward equal to 10% of a referred participant's realized additional return from a completed, independently verified, profitable cycle. Rewards are denominated in USDG and are funded only from the operations allocation, not participant principal or the buyback allocation. The minimum withdrawal request is 10 USDG; smaller eligible balances may carry forward, subject to final approved terms. Accrual does not guarantee immediate payment. Rewards may remain pending where operational allocation or compliance checks are insufficient. Self-referrals, duplicate identities, manipulation, fraud and attempts to obtain multiple rewards for one cycle are prohibited.
 
