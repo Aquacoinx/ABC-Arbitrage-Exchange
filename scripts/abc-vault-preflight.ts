@@ -1,18 +1,24 @@
+import { privateKeyToAccount } from "viem/accounts";
+import type { Address, Hex } from "viem";
 import { runAbcVaultDeploymentPreflight } from "../src/application/abc-vault-deployment-preflight.js";
-import type { Address } from "viem";
 
 const required = (name: string): string => {
   const value = process.env[name]?.trim();
-  if (!value) throw new Error(name + " is required");
+  if (!value || value === "[SENSITIVE]") throw new Error(name + " is unavailable in this runtime");
   return value;
 };
 
 async function main() {
+  const policyPrivateKey = required("ABC_PAYOUT_POLICY_PRIVATE_KEY") as Hex;
+  const executorPrivateKey = required("ABC_PAYOUT_EXECUTOR_PRIVATE_KEY") as Hex;
+  const policyAddress = privateKeyToAccount(policyPrivateKey).address;
+  const executorAddress = privateKeyToAccount(executorPrivateKey).address;
+
   const result = runAbcVaultDeploymentPreflight({
-    policyPrivateKey: required("ABC_PAYOUT_POLICY_PRIVATE_KEY"),
-    executorPrivateKey: required("ABC_PAYOUT_EXECUTOR_PRIVATE_KEY"),
-    policyAddress: required("ABC_PAYOUT_POLICY_SIGNER_ADDRESS") as Address,
-    executorAddress: required("ABC_PAYOUT_EXECUTOR_ADDRESS") as Address,
+    policyPrivateKey,
+    executorPrivateKey,
+    policyAddress,
+    executorAddress,
     ownerAddress: required("ABC_EXECUTION_TREASURY_WALLET") as Address,
     chainId: Number(required("ABC_PAYOUT_CHAIN_ID")),
     usdgTokenAddress: required("ABC_PAYOUT_USDG_TOKEN_ADDRESS") as Address,
