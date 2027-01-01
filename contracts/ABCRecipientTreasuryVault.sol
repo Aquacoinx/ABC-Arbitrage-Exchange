@@ -29,7 +29,7 @@ contract ABCRecipientTreasuryVault {
     address public immutable payoutSigner;
     uint256 public immutable maxPayoutAmount;
 
-    bool public paused;
+    bool public paused = true;
     bool private _entered;
     mapping(uint256 nonce => bool used) public usedNonce;
     mapping(bytes32 payoutId => bool used) public usedPayoutId;
