@@ -27,7 +27,8 @@ function quoteEvidence(target:bigint,amount:bigint,now:number):TrustedCycleQuote
   executionCostEvidence:{gasUnits:"150000",gasPriceWei:"1000000000",ethUsdAnswer:"200000000000",usdgUsdAnswer:"100000000",safetyMultiplier:"2"}};
 }
 
-test("manual funding -> exact reservation -> finalized return -> settlement lifecycle",async()=>{
+test("integrated quote -> ABC reservation -> submitted ABC return -> finalized receipt -> participant sale",async()=>{
+ const now=Date.now();
  let cursor="0",credits=0n,reserved=0n,status="DEPOSIT_VERIFIED",returnHashStored:string|null=null,returnBlock="0",saleStored=false;
  let returnAmount="0",reservationStatus="NONE";
  const fundingLog={address:market.tokenAddress,topics:[topic,
@@ -85,13 +86,14 @@ test("manual funding -> exact reservation -> finalized return -> settlement life
  };
  const scan=await scanManualAbcReturnWalletFunding({pool,rpc:rpc as never,confirmations:1});
  assert.equal(scan.credited,1);assert.equal(credits,900n);
- const reservation=await reserveTreasuryAbcInventory({pool,cycleId,returnAmountAbcAtomic:850n,now:new Date(1),
-   quoteEvidence:{source:"PONS_FAMILY"},targetUsdGAtomic:50n,returnBps:200n});
- assert.equal(reservation.reservedAbcAtomic,"850");assert.equal(status,"RETURN_QUEUED");
+ const provider:TrustedCycleQuoteProvider={readCycleEvidence:async(_configuration,target,_wallet,amount)=>quoteEvidence(target,amount??1n,now)};
+ const quote=await processDueAbcReturnQuotes({pool,provider,configuration:quoteConfig,now:()=>now});
+ assert.equal(quote.scanned,1);assert.equal(quote.queued,1);assert.equal(quote.failed,0);
+ assert.ok(BigInt(returnAmount)>800n);assert.equal(status,"RETURN_QUEUED");
  await markAbcReturnSubmitted({pool,cycleId,transactionHash:returnHash});
  assert.equal(status,"RETURN_SUBMITTED");
  await recordFinalizedParticipantAbcReturn({pool,cycleId,transactionHash:returnHash,logIndex:7,
-   blockNumber:90n,blockTimestamp:new Date(90_000),actualAmountAbcAtomic:850n});
+   blockNumber:90n,blockTimestamp:new Date(90_000),actualAmountAbcAtomic:BigInt(returnAmount)});
  assert.equal(status,"SETTLED");assert.equal(reservationStatus,"CONSUMED");assert.equal(reserved,0n);
  await recordFinalizedParticipantAbcSale({pool,cycleId,walletAddress:participant,transactionHash:"0x"+"93".repeat(32),
    saleLogIndex:12,abcSpentAtomic:BigInt(returnAmount),usdGReceivedAtomic:55_000_000n,executionCostUsdGAtomic:100_000n,
