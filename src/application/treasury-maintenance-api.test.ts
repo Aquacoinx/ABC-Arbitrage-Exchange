@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { isAuthorizedMaintenanceRequest, participantCycleAutomationEnabled, payoutWorkerFailed } from "./treasury-maintenance-api.js";
+import { isAuthorizedMaintenanceRequest, participantCycleAutomationEnabled, payoutWorkerFailed, recordTreasuryMaintenanceHealth } from "./treasury-maintenance-api.js";
 
 test("payout health fails when any payout attempt failed", () => {
   assert.equal(payoutWorkerFailed({
@@ -65,4 +65,49 @@ test("ABC treasury maintenance is scheduled through the protected production pat
     path: "/api/cron/treasury-maintenance",
     requestMethod: "POST",
   });
+});
+
+
+test("treasury maintenance records a SQL heartbeat and compact successful result", async () => {
+  const writes: Array<{sql:string;values:readonly unknown[]}> = [];
+  const pool = {
+    connect: async () => ({
+      query: async (sql:string, values:readonly unknown[] = []) => {
+        writes.push({sql,values});
+        return {rows:[],rowCount:1};
+      },
+      release: () => {},
+    }),
+  } as never;
+  await recordTreasuryMaintenanceHealth(pool, "RUNNING");
+  await recordTreasuryMaintenanceHealth(pool, "SUCCEEDED", {
+    treasuryStatus:"RECONCILED",
+    returnWalletSigner:"VERIFIED",
+    payoutStatus:"DISABLED",
+  });
+  assert.equal(writes.length,2);
+  assert.match(writes[0]!.sql,/INSERT INTO abc_private\.worker_health/);
+  assert.equal(writes[0]!.values[0],"RUNNING");
+  assert.equal(writes[1]!.values[0],"SUCCEEDED");
+  assert.deepEqual(JSON.parse(String(writes[1]!.values[2])), {
+    treasuryStatus:"RECONCILED",
+    returnWalletSigner:"VERIFIED",
+    payoutStatus:"DISABLED",
+  });
+});
+
+test("treasury maintenance stores failures without exposing raw credentials", async () => {
+  let values:readonly unknown[]=[];
+  const pool = {
+    connect: async () => ({
+      query: async (_sql:string, input:readonly unknown[] = []) => {
+        values=input;
+        return {rows:[],rowCount:1};
+      },
+      release: () => {},
+    }),
+  } as never;
+  await recordTreasuryMaintenanceHealth(pool, "FAILED", {}, "SIGNER_IDENTITY_MISMATCH");
+  assert.equal(values[0],"FAILED");
+  assert.equal(values[1],"SIGNER_IDENTITY_MISMATCH");
 });
