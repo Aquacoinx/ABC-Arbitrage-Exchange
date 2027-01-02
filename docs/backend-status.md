@@ -1,11 +1,11 @@
 # ABC backend and launch-control status
 
-**Last verified:** 2027-01-01  
+**Last verified:** 2027-01-02 (repository code and CI review; production database evidence below remains the 2027-01-01 snapshot)  
 **Production site:** https://arbitrage-coin.vercel.app  
 **Repository branch:** `main`  
 **Production safety release:** `0ced336bfbe7b2ce77ead7f92d091e7020173388`  
 **Vercel deployment:** `dpl_77gsEt5iepRSEWir6uHsKMsBENWG` — READY  
-**GitHub Actions:** run `53142992412` — completed successfully
+**GitHub Actions:** commit `f7c4bbf` run `53308756501` — passed; wallet-correction run `53319480191` — failed only in the read-only ABC/USDG diagnostic because a stale property name remained. `npm run check`, PostgreSQL tests and the complete application integration suite passed in that run.
 
 This document supersedes older launch notes. It distinguishes implemented and tested capabilities from production evidence, legal readiness, and authorization. Do not reopen completed implementation tasks unless a new failure is demonstrated.
 
@@ -20,7 +20,7 @@ The ABC-only application targets Robinhood Chain (chain ID 4663) and includes:
 - Optional referral attribution during registration and referral-code/link functionality.
 - Private PostgreSQL records for participants, queue entries, quotes/reservations, treasury, creator-fee receipts, settlements, settlement intents, referrals and administrative audit events.
 - Read-only Pons v4 market verification, including chain, token, quote asset, pool ID, PoolManager, hook, active liquidity, fee configuration, block-pinned quote simulation, depth, slippage and execution-cost checks.
-- Fail-closed quote policy and settlement verification for participant purchase, ABC transfer and finalized USDG payout evidence.
+- Fail-closed quote policy and settlement verification for participant purchase, participant ABC deposit, quote-linked ABC return transfer from the approved ABC Treasury wallet, and the matching finalized ABC receipt. The participant's later ABC-to-USDG market sale is separately verified before realized-return referral accrual.
 - Creator-fee scanning against finalized Pons hook events, idempotent receipt recording, and separate verification of an already-finalized fee-escrow claim transfer.
 - Treasury reconciliation and accrued buyback accounting. The buyback budget is based on 80% of finalized project fee receipts, less accrued commitments and completed accrued-budget spend; the 20% operations allocation is accounted separately.
 - Referral accrual for completed, verified, profitable settlements, with idempotency and separate referral accounting.
@@ -58,7 +58,7 @@ At the time of the live database snapshot:
 - Finalized settlements: **0**.
 - Referral rewards: **0**.
 
-The purchase-verified cycle is not a completed settlement. No production payout is evidenced by this snapshot. The queue is operational, but queue position or review status does not guarantee an offer.
+The purchase-verified cycle is not a completed settlement. No production ABC return transfer or completed participant settlement is evidenced by this snapshot. The queue is operational, but queue position or review status does not guarantee an offer.
 
 The optional referral-code registration capability is implemented. Referral accrual is implemented, but there are no production referral rewards evidenced yet.
 
@@ -75,13 +75,13 @@ The current production release is a safety release. Its financial controls remai
 - `ABC_QUOTE_POLICY_ENABLED=false`
 - `ABC_REFERRALS_ENABLED=true`
 
-The participant trading desk is visibly disabled. Return offers are unavailable; quote requests are blocked. No wallet approval, signing, swap, broadcast, ABC transfer or USDG payout is enabled by this release. Referral display/accounting availability does not enable participant financial execution.
+The participant trading desk is visibly disabled. Return offers are unavailable; quote requests are blocked. No wallet approval, signing, swap, broadcast or participant ABC transfer is enabled by this release. The operator does not pay participant returns in USDG; the participant receives ABC back and may independently sell it on the market. Referral display/accounting availability does not enable participant financial execution.
 
 Live database checks on 2027-01-01 found:
 - All tables in the `abc_private` schema had row-level security enabled.
 - No table grants to `anon` or `authenticated` were found in that schema.
 - No terms/consent/acceptance table was present.
-- The production CI run completed successfully, including dependency audit, JavaScript syntax checks, `npm run check`, PostgreSQL schema/concurrency tests, the full application integration suite, Robinhood Chain/DelegationManager checks, read-only ABC/USDG market verification, participant USDG purchase verification, read-only buyback quote rehearsal and Pons USDG purchase preparation.
+- The production CI run completed successfully, including dependency audit, JavaScript syntax checks, `npm run check`, PostgreSQL schema/concurrency tests, the full application integration suite, Robinhood Chain/DelegationManager checks, read-only ABC/USDG market verification, participant USDG purchase verification, read-only ABC return quote rehearsal and Pons USDG purchase preparation. The 2027-01-02 wallet-correction CI rerun must pass before treating that diagnostic as current.
 
 The current Supabase Security Advisor warning is **Leaked Password Protection Disabled**. The configured sign-in path is wallet/Web3 authentication; the live Auth snapshot previously showed one Web3 identity and no password-backed users. Keep password sign-in disabled unless breached-password protection is addressed. No paid Supabase upgrade has been approved or made.
 
@@ -111,7 +111,7 @@ The production database currently has no terms/consent/acceptance table. Do not 
 ## 6. Actual remaining launch gates
 
 1. **Terms and participant readiness:** review drafts exist and consent capture/enforcement is implemented. The single existing record is tied to draft versions and is not launch consent. Obtain written legal/privacy approval, finalise document hashes and versions, and configure the counsel-approved country allowlist. The application now fails closed until those items are configured.
-2. **Production settlement evidence:** the existing production cycle is purchase-verified but not settled. A complete finalized participant ABC transfer and USDG payout record has not yet been evidenced. Do not create a live test transaction merely to satisfy this evidence gate while execution is disabled.
+2. **Production settlement evidence:** the existing production cycle is purchase-verified but not settled. A complete finalized participant ABC return transfer and matching ABC receipt record has not yet been evidenced. Do not create a live test transaction merely to satisfy this evidence gate while execution is disabled.
 3. **Final integrated release review:** retain the successful CI evidence and perform final review of the locked-down production configuration, auth isolation, queue lifecycle, quote reservations, settlement verification, referral eligibility, audit trail, recovery and failure handling. Do not describe read-only tests as a live settlement.
 4. **Separate activation authorization:** obtain explicit approval before changing any production financial-execution controls or enabling quotes, signing, swaps, broadcasts, transfers or payouts. The existing approval for the safety deployment does not authorize financial activation.
 
