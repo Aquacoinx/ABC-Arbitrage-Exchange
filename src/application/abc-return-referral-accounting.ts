@@ -81,7 +81,8 @@ export async function retryUnaccruedAbcReturnReferralRewards(pool:SqlPool,limit=
       JOIN abc_private.traders t ON t.id=c.trader_id
      WHERE s.status='SETTLED' AND s.return_transaction_hash IS NOT NULL
        AND t.referred_by_trader_id IS NOT NULL AND t.referred_by_trader_id<>c.trader_id
-       AND s.sale_verified_at IS NOT NULL AND s.sale_transaction_hash IS NOT NULL
+       AND NULLIF(to_jsonb(s)->>'sale_verified_at','') IS NOT NULL
+       AND NULLIF(to_jsonb(s)->>'sale_transaction_hash','') IS NOT NULL
        AND NOT EXISTS(SELECT 1 FROM abc_private.referral_rewards rr WHERE rr.participant_cycle_id=s.cycle_id)
      ORDER BY s.settled_at,s.cycle_id LIMIT $1`,[limit]);
   ids=r.rows.map(x=>x.id);
