@@ -16,7 +16,8 @@ function fixture(options:{referrer?:string|null;status?:string;rewardInserted?:b
     if(sql.includes("FROM abc_private.participant_abc_cycle_state s")){
      return {rows:[{id:cycleId,trader_id:traderId,referrer_trader_id:options.referrer===undefined?referrerId:options.referrer,
       status:options.status??"SETTLED",return_transaction_hash:"0x"+"a".repeat(64),settled_at:new Date(),
-      return_quote_evidence:{minimumUsdGReturnAtomic:"53000000",executionCostsUsdGAtomic:"100000"},
+      sale_transaction_hash:"0x"+"b".repeat(64),sale_verified_at:new Date(),
+      sale_usdg_received_atomic:"53000000",sale_execution_cost_usdg_atomic:"100000",
       purchase_cost_usdg_atomic:"50000000",purchase_execution_cost_usdg_atomic:"100000"}] as Row[],rowCount:1};
     }
     if(sql.includes("INSERT INTO abc_private.referral_rewards")){
