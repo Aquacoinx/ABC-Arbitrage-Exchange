@@ -18,6 +18,7 @@ import { createParticipantReferralHandler } from "./referral-api.js";
 import { createReferralAccrualRetryHandler } from "./referral-retry-api.js";
 import { createTreasuryMaintenanceHandler } from "./treasury-maintenance-api.js";
 import { createPrivateKeyDigestSigner } from "./private-key-digest-signer.js";
+import { verifyAbcReturnWalletSigner } from "./abc-return-wallet-signer-preflight.js";
 import { createTransactionSigner } from "./transaction-signer.js";
 import { processDueAbcTreasuryTransfers } from "./abc-treasury-transfer-worker.js";
 import {
@@ -269,13 +270,20 @@ function getHandlers() {
         "ABC_PARTICIPANT_TRANSFER_MAX_FEE_PER_GAS_WEI",
         "ABC_PARTICIPANT_TRANSFER_MAX_PRIORITY_FEE_PER_GAS_WEI",
       ]) if (!process.env[name]) missing.push(name);
+      const returnSignerPreflight = verifyAbcReturnWalletSigner(
+        process.env.ABC_MARKET_BUYBACK_PRIVATE_KEY,
+        ABC_PONS_V4_MARKET.marketBuybackWallet as `0x${string}`,
+      );
       const signerConfiguration = {
-        abcReturnWalletSigner: process.env.ABC_MARKET_BUYBACK_PRIVATE_KEY ? "CONFIGURED" : "NOT_CONFIGURED",
+        abcReturnWalletSigner: returnSignerPreflight.status,
         abcReturnWalletAddress: ABC_PONS_V4_MARKET.marketBuybackWallet,
         centralTreasuryRefundSigner: process.env.ABC_CENTRAL_TREASURY_PRIVATE_KEY ? "CONFIGURED" : "NOT_CONFIGURED",
         centralTreasuryAddress: ABC_PONS_V4_MARKET.centralWallet, transfersEnabled: enabled,
       };
       if (missing.length) return { status: "CONFIGURATION_INCOMPLETE", missing, signerConfiguration, executionEnabled: enabled };
+      if (enabled && returnSignerPreflight.status !== "VERIFIED") {
+        return { status: "CONFIGURATION_INCOMPLETE", missing: ["ABC_RETURN_WALLET_SIGNER_IDENTITY"], signerConfiguration, executionEnabled: enabled };
+      }
       try {
         const result = await runAutomatedParticipantPayouts(pool!, rpcTransport!);
         return { ...result, signerConfiguration };
