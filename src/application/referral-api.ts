@@ -14,6 +14,7 @@ function json(status: number, body: Record<string, unknown>): Response {
 /** Authenticated referral summary and withdrawal-request endpoint. No transfer is initiated. */
 export function createParticipantReferralHandler(
   pool: SqlPool, verifyAccessToken: AccessTokenVerifier, enabled: boolean,
+  verifyOperationsLiquidity: () => Promise<boolean> = async () => false,
 ) {
   return async (request: Request): Promise<Response> => {
     if (!enabled) return json(503, { error: "REFERRALS_NOT_ENABLED" });
@@ -67,6 +68,9 @@ export function createParticipantReferralHandler(
       const key = request.headers.get("idempotency-key") ?? "";
       if (!key.trim() || key.length > 200) return json(400, { error: "VALID_IDEMPOTENCY_KEY_REQUIRED" });
       try {
+        let liquid = false;
+        try { liquid = await verifyOperationsLiquidity(); } catch { liquid = false; }
+        if (!liquid) return json(409, { error: "OPERATIONS_LIQUIDITY_NOT_VERIFIED" });
         const result = await requestReferralWithdrawal(pool, traderId, key);
         return json(200, {
           requested: true, withdrawalId: result.withdrawalId,
@@ -103,6 +107,8 @@ export function createParticipantReferralHandler(
       if (!row) return json(403, { error: "PARTICIPANT_PROFILE_NOT_PROVISIONED" });
       const balance = BigInt(row.balance);
       const code = row.referral_code;
+      let liveLiquidity = false;
+      try { liveLiquidity = await verifyOperationsLiquidity(); } catch { liveLiquidity = false; }
       return json(200, {
         referralCode: code,
         referralPath: code ? "/?ref=" + encodeURIComponent(code) : null,
@@ -112,7 +118,7 @@ export function createParticipantReferralHandler(
         pendingBalanceUsdGAtomic: balance.toString(),
         minimumWithdrawalUsdGAtomic: MINIMUM.toString(),
         withdrawalEligible: balance >= MINIMUM,
-        operationsFundsSufficient: row.operations_sufficient === true,
+        operationsFundsSufficient: row.operations_sufficient === true && liveLiquidity,
         latestWithdrawal: row.latest_status ? {
           status: row.latest_status, amountUsdGAtomic: row.latest_amount,
         } : null,
