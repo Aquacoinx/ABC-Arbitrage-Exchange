@@ -68,7 +68,7 @@ test("ABC return quote worker increases the ABC amount until conservative net se
  assert.equal(reserved,calls[1]!.toString());
 });
 
-test("ABC return quote worker skips cycles when verified return-wallet inventory is insufficient",async()=>{
+test("ABC return quote worker skips cycles when verified ABC Treasury inventory is insufficient",async()=>{
  const now=Date.now();
  const pool={connect:async()=>({query:async<Row=Record<string,unknown>>(q:string):Promise<{rows:Row[];rowCount:number}>=>{
   if(q.includes("SELECT s.cycle_id::text"))return{rows:[{cycle_id:cycleId,wallet_address:wallet,expires_at:new Date(now-1),
