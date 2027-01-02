@@ -1,7 +1,6 @@
 import { Pool } from "pg";
 import { checkParticipantCountry } from "./participant-country-gate.js";
 import { createParticipantConsentHandler, hasCurrentParticipantConsent } from "./participant-consent-api.js";
-import { keccak256, toFunctionSelector } from "viem";
 import { SUPABASE_ROOT_CA_PEM } from "./supabase-root-ca.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createParticipantStatusHandler, createSupabaseAccessTokenVerifier } from "./participant-api.js";
@@ -20,9 +19,7 @@ import { createReferralAccrualRetryHandler } from "./referral-retry-api.js";
 import { createTreasuryMaintenanceHandler } from "./treasury-maintenance-api.js";
 import { createPrivateKeyDigestSigner } from "./private-key-digest-signer.js";
 import { createTransactionSigner } from "./transaction-signer.js";
-import { createVaultPolicySigner } from "./vault-policy-signer.js";
-import { createPostgresControlledExecutor } from "./execution-runtime.js";
-import { processDueParticipantCyclePayouts, reconcileSubmittedVaultPayouts } from "./participant-cycle-payout-worker.js";
+import { processDueAbcTreasuryTransfers } from "./abc-treasury-transfer-worker.js";
 import {
   createParticipantRegistrationHandler,
   createSupabaseParticipantIdentityVerifier,
@@ -51,126 +48,41 @@ function requiredAtomicEnvironment(name: string): bigint {
   return BigInt(value);
 }
 
-/** Lazy, explicitly gated automation using two separate protected runtime signing keys. */
+/** ABC-native participant transfers. Reconciliation remains active while new transfers are disabled. */
 async function runAutomatedParticipantPayouts(pool: Pool, rpc: ReturnType<typeof createRobinhoodRpcTransport>) {
-  const rpcChainId = await rpc("eth_chainId", []);
-  if (BigInt(String(rpcChainId)) !== 4663n) throw new Error("Automated payout RPC is not connected to Robinhood Chain 4663");
-  const executorAddress = process.env.ABC_PAYOUT_EXECUTOR_ADDRESS || "";
-  const vaultAddress = process.env.ABC_PAYOUT_VAULT_ADDRESS || "";
-  if (!/^0x[0-9a-f]{40}$/i.test(executorAddress) || !/^0x[0-9a-f]{40}$/i.test(vaultAddress)) {
-    throw new Error("Vault executor and address are required to reconcile submitted payouts");
-  }
-  // Receipt recovery remains active even when new signing and broadcasting are paused.
-  const reconciliation = await reconcileSubmittedVaultPayouts({
-    pool, rpc, executorAddress, vaultAddress, limit: 25,
-  });
-  const enabled = process.env.ABC_AUTOMATED_PAYOUTS_ENABLED === "true" &&
+  const enabled = process.env.ABC_PARTICIPANT_ABC_TRANSFERS_ENABLED === "true" &&
     process.env.ABC_EXECUTION_ENABLED === "true" &&
     process.env.ABC_SIGNING_ENABLED === "true" &&
     process.env.ABC_BROADCASTING_ENABLED === "true" &&
     process.env.ABC_EMERGENCY_PAUSED === "false";
-  if (!enabled) return { status: "DISABLED", reconciliation };
-  const policySignerAddress = process.env.ABC_PAYOUT_POLICY_SIGNER_ADDRESS || "";
-  const executorPrivateKey = process.env.ABC_PAYOUT_EXECUTOR_PRIVATE_KEY || "";
-  const policyPrivateKey = process.env.ABC_PAYOUT_POLICY_PRIVATE_KEY || "";
-  const approvedTreasuryOwner = "0xDD9bf2400F154f5fE67eA0C553652BeB53b478b1";
-  if (ABC_PONS_V4_MARKET.treasuryOwnerWallet.toLowerCase() !== approvedTreasuryOwner.toLowerCase()) {
-    throw new Error("Treasury owner address differs from the approved ABC owner wallet");
-  }
-  if (!/^0x[0-9a-f]{40}$/i.test(executorAddress) ||
-      !/^0x[0-9a-f]{40}$/i.test(vaultAddress) ||
-      !/^0x[0-9a-f]{40}$/i.test(policySignerAddress) ||
-      !/^0x[0-9a-f]{64}$/i.test(executorPrivateKey) ||
-      !/^0x[0-9a-f]{64}$/i.test(policyPrivateKey) ||
-      executorAddress.toLowerCase() === policySignerAddress.toLowerCase() ||
-      executorAddress.toLowerCase() === ABC_PONS_V4_MARKET.treasuryOwnerWallet.toLowerCase() ||
-      policySignerAddress.toLowerCase() === ABC_PONS_V4_MARKET.treasuryOwnerWallet.toLowerCase()) {
-    throw new Error("Automated payout requires separate executor and policy private keys and three distinct wallet identities");
-  }
-  const vaultCode = await rpc("eth_getCode", [vaultAddress, "latest"]);
-  const expectedVaultCodeHash = process.env.ABC_PAYOUT_VAULT_RUNTIME_CODE_HASH || "";
-  if (typeof vaultCode !== "string" || !/^0x[0-9a-f]+$/i.test(vaultCode) || vaultCode === "0x" ||
-      !/^0x[0-9a-f]{64}$/i.test(expectedVaultCodeHash) ||
-      keccak256(vaultCode as `0x${string}`).toLowerCase() !== expectedVaultCodeHash.toLowerCase()) {
-    throw new Error("Recipient treasury vault runtime bytecode does not match the pinned deployed artifact");
-  }
-  const readVaultWord = async (signature: string): Promise<bigint> => {
-    const data = toFunctionSelector(signature);
-    const result = await rpc("eth_call", [{ to: vaultAddress, data }, "latest"]);
-    if (typeof result !== "string" || !/^0x[0-9a-f]{64}$/i.test(result)) {
-      throw new Error("Vault configuration getter returned invalid data: " + signature);
+  let signer: ReturnType<typeof createTransactionSigner> | undefined;
+  let maxGasLimit: bigint | undefined;
+  let maxFeePerGasWei: bigint | undefined;
+  let maxPriorityFeePerGasWei: bigint | undefined;
+  if (enabled) {
+    const privateKey = process.env.ABC_CENTRAL_TREASURY_PRIVATE_KEY || "";
+    if (!/^0x[0-9a-f]{64}$/i.test(privateKey)) throw new Error("ABC_CENTRAL_TREASURY_PRIVATE_KEY must be configured in the production secret store");
+    const digestSigner = createPrivateKeyDigestSigner({
+      privateKey, expectedAddress: ABC_PONS_V4_MARKET.centralWallet as `0x${string}`,
+    });
+    signer = createTransactionSigner({ digestSigner });
+    maxGasLimit = requiredAtomicEnvironment("ABC_PARTICIPANT_TRANSFER_MAX_GAS_LIMIT");
+    maxFeePerGasWei = requiredAtomicEnvironment("ABC_PARTICIPANT_TRANSFER_MAX_FEE_PER_GAS_WEI");
+    maxPriorityFeePerGasWei = requiredAtomicEnvironment("ABC_PARTICIPANT_TRANSFER_MAX_PRIORITY_FEE_PER_GAS_WEI");
+    if (maxGasLimit > 150_000n || maxFeePerGasWei > 100_000_000_000n ||
+        maxPriorityFeePerGasWei > 10_000_000_000n || maxPriorityFeePerGasWei > maxFeePerGasWei) {
+      throw new Error("ABC participant transfer gas caps exceed the configured safety ceiling");
     }
-    return BigInt(result);
-  };
-  const [ownerWord, executorWord, policySignerWord, tokenWord, maxPayout, pausedWord] = await Promise.all([
-    readVaultWord("owner()"), readVaultWord("payoutExecutor()"),
-    readVaultWord("payoutSigner()"), readVaultWord("usdg()"),
-    readVaultWord("maxPayoutAmount()"), readVaultWord("paused()"),
-  ]);
-  const wordAddress = (word: bigint) => "0x" + word.toString(16).padStart(64, "0").slice(-40);
-  if (wordAddress(ownerWord).toLowerCase() !== ABC_PONS_V4_MARKET.treasuryOwnerWallet.toLowerCase() ||
-      wordAddress(executorWord).toLowerCase() !== executorAddress.toLowerCase() ||
-      wordAddress(policySignerWord).toLowerCase() !== policySignerAddress.toLowerCase() ||
-      wordAddress(tokenWord).toLowerCase() !== ABC_PONS_V4_MARKET.quoteAssetAddress.toLowerCase() ||
-      maxPayout < 105_000_000n || pausedWord !== 0n) {
-    throw new Error("Deployed recipient treasury vault configuration does not match the approved ABC policy");
   }
-  const executorDigestSigner = createPrivateKeyDigestSigner({
-    privateKey: executorPrivateKey,
-    expectedAddress: executorAddress as `0x${string}`,
+  const result = await processDueAbcTreasuryTransfers({
+    pool, rpc, sourceWallet: ABC_PONS_V4_MARKET.centralWallet,
+    ...(signer ? { signer } : {}), enabled,
+    ...(maxGasLimit !== undefined ? { maxGasLimit } : {}),
+    ...(maxFeePerGasWei !== undefined ? { maxFeePerGasWei } : {}),
+    ...(maxPriorityFeePerGasWei !== undefined ? { maxPriorityFeePerGasWei } : {}),
+    limit: 10,
   });
-  const policyDigestSigner = createPrivateKeyDigestSigner({
-    privateKey: policyPrivateKey,
-    expectedAddress: policySignerAddress as `0x${string}`,
-  });
-  if (executorDigestSigner.address.toLowerCase() === policyDigestSigner.address.toLowerCase()) {
-    throw new Error("Executor and policy signing keys must derive different wallet addresses");
-  }
-  const signer = createTransactionSigner({ digestSigner: executorDigestSigner });
-  const policySigner = createVaultPolicySigner({
-    digestSigner: policyDigestSigner,
-    usdgTokenAddress: ABC_PONS_V4_MARKET.quoteAssetAddress as `0x${string}`,
-  });
-  const maxGasLimit = requiredAtomicEnvironment("ABC_PAYOUT_MAX_GAS_LIMIT");
-  const maxFeePerGasWei = requiredAtomicEnvironment("ABC_PAYOUT_MAX_FEE_PER_GAS_WEI");
-  const maxPriorityFeePerGasWei = requiredAtomicEnvironment("ABC_PAYOUT_MAX_PRIORITY_FEE_PER_GAS_WEI");
-  if (maxGasLimit > 250_000n || maxFeePerGasWei > 100_000_000_000n ||
-      maxPriorityFeePerGasWei > 10_000_000_000n || maxPriorityFeePerGasWei > maxFeePerGasWei) {
-    throw new Error("Automated payout fee and gas caps exceed the server-side treasury policy");
-  }
-  const getPolicy = async () => ({
-    environment: process.env.VERCEL_ENV === "production" ? "production" as const : "test" as const,
-    chainId: 4663,
-    executionEnabled: process.env.ABC_EXECUTION_ENABLED === "true",
-    signingEnabled: process.env.ABC_SIGNING_ENABLED === "true",
-    broadcastingEnabled: process.env.ABC_BROADCASTING_ENABLED === "true",
-    quoteIssuanceEnabled: process.env.ABC_QUOTE_POLICY_ENABLED === "true",
-    emergencyPaused: process.env.ABC_EMERGENCY_PAUSED !== "false",
-    maxGasLimit,
-    maxFeePerGasWei,
-    maxPriorityFeePerGasWei,
-    maxUsdGPerTransactionAtomic: 105_000_000n,
-    allowedTargets: [vaultAddress],
-    allowedFunctionSelectors: [toFunctionSelector("executePayout(address,uint256,bytes32,uint256,uint256,bytes)")],
-  });
-  const executor = createPostgresControlledExecutor({
-    pool,
-    getPolicy,
-    signer,
-    broadcaster: {
-      async broadcastRawTransaction(rawTransaction: string) {
-        const result = await rpc("eth_sendRawTransaction", [rawTransaction]);
-        if (typeof result !== "string" || !/^0x[0-9a-f]{64}$/i.test(result)) {
-          throw new Error("Robinhood RPC returned an invalid transaction hash");
-        }
-        return result;
-      },
-    },
-  });
-  const execution = await processDueParticipantCyclePayouts({
-    pool, rpc, executor, policySigner, executorAddress, vaultAddress, limit: 10,
-  });
-  return { status: "AUTOMATED", reconciliation, execution };
+  return { status: enabled ? "AUTOMATED" : "DISABLED", execution: result };
 }
 
 
@@ -337,47 +249,27 @@ function getHandlers() {
   if (!treasuryMaintenance) treasuryMaintenance = createTreasuryMaintenanceHandler(
     pool, process.env.CRON_SECRET ?? null, rpcTransport,
     async () => {
+      const enabled = process.env.ABC_PARTICIPANT_ABC_TRANSFERS_ENABLED === "true" &&
+        process.env.ABC_EXECUTION_ENABLED === "true" && process.env.ABC_SIGNING_ENABLED === "true" &&
+        process.env.ABC_BROADCASTING_ENABLED === "true" && process.env.ABC_EMERGENCY_PAUSED === "false";
       const missing: string[] = [];
       if (!rpcTransport) missing.push("ABC_ROBINHOOD_RPC_URL");
-      if (!process.env.ABC_PAYOUT_VAULT_ADDRESS) missing.push("ABC_PAYOUT_VAULT_ADDRESS");
-      if (!process.env.ABC_PAYOUT_EXECUTOR_ADDRESS) missing.push("ABC_PAYOUT_EXECUTOR_ADDRESS");
-      const executionEnabled = process.env.ABC_AUTOMATED_PAYOUTS_ENABLED === "true" &&
-        process.env.ABC_EXECUTION_ENABLED === "true" &&
-        process.env.ABC_SIGNING_ENABLED === "true" &&
-        process.env.ABC_BROADCASTING_ENABLED === "true" &&
-        process.env.ABC_EMERGENCY_PAUSED === "false";
+      if (enabled) for (const name of [
+        "ABC_CENTRAL_TREASURY_PRIVATE_KEY",
+        "ABC_PARTICIPANT_TRANSFER_MAX_GAS_LIMIT",
+        "ABC_PARTICIPANT_TRANSFER_MAX_FEE_PER_GAS_WEI",
+        "ABC_PARTICIPANT_TRANSFER_MAX_PRIORITY_FEE_PER_GAS_WEI",
+      ]) if (!process.env[name]) missing.push(name);
       const signerConfiguration = {
-        executor: process.env.ABC_PAYOUT_EXECUTOR_PRIVATE_KEY ? "CONFIGURED" : "NOT_CONFIGURED",
-        policy: process.env.ABC_PAYOUT_POLICY_PRIVATE_KEY ? "CONFIGURED" : "NOT_CONFIGURED",
-        executorAddress: process.env.ABC_PAYOUT_EXECUTOR_ADDRESS ? "CONFIGURED" : "NOT_CONFIGURED",
-        policyAddress: process.env.ABC_PAYOUT_POLICY_SIGNER_ADDRESS ? "CONFIGURED" : "NOT_CONFIGURED",
+        centralTreasury: process.env.ABC_CENTRAL_TREASURY_PRIVATE_KEY ? "CONFIGURED" : "NOT_CONFIGURED",
+        centralTreasuryAddress: ABC_PONS_V4_MARKET.centralWallet, transfersEnabled: enabled,
       };
-      if (executionEnabled) {
-        if (signerConfiguration.executor === "NOT_CONFIGURED") missing.push("ABC_PAYOUT_EXECUTOR_PRIVATE_KEY");
-        if (signerConfiguration.policy === "NOT_CONFIGURED") missing.push("ABC_PAYOUT_POLICY_PRIVATE_KEY");
-        if (!process.env.ABC_PAYOUT_POLICY_SIGNER_ADDRESS) missing.push("ABC_PAYOUT_POLICY_SIGNER_ADDRESS");
-      }
-      if (missing.length) return {
-        status: "CONFIGURATION_INCOMPLETE",
-        missing,
-        signerConfiguration,
-        executionEnabled,
-      };
-      if (!rpcTransport) return {
-        status: "CONFIGURATION_INCOMPLETE",
-        missing: ["ABC_ROBINHOOD_RPC_URL"],
-        signerConfiguration,
-        executionEnabled,
-      };
+      if (missing.length) return { status: "CONFIGURATION_INCOMPLETE", missing, signerConfiguration, executionEnabled: enabled };
       try {
-        const result = await runAutomatedParticipantPayouts(pool!, rpcTransport);
+        const result = await runAutomatedParticipantPayouts(pool!, rpcTransport!);
         return { ...result, signerConfiguration };
       } catch (error) {
-        return {
-          status: "FAILED",
-          reason: error instanceof Error ? error.message : "PAYOUT_AUTOMATION_FAILED",
-          signerConfiguration,
-        };
+        return { status: "FAILED", reason: error instanceof Error ? error.message : "ABC_TRANSFER_AUTOMATION_FAILED", signerConfiguration };
       }
     },
   );
