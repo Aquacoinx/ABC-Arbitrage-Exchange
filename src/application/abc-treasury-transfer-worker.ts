@@ -5,7 +5,7 @@ import type { RpcTransport } from "./pons-v4-readonly-provider.js";
 import type { SignerAdapter } from "./execution-controller.js";
 import { ABC_PONS_V4_MARKET as market } from "./abc-pons-v4-market.js";
 import { createSettlementVerifier } from "./settlement-verifier.js";
-import { recordFinalizedParticipantAbcReturn } from "./abc-inventory-lifecycle.js";
+import { recordFinalizedParticipantAbcReturn, requestDueAbcDeposits } from "./abc-inventory-lifecycle.js";
 
 const transferAbi = [{
   type: "function", name: "transfer", stateMutability: "nonpayable",
@@ -51,6 +51,9 @@ export async function processDueAbcTreasuryTransfers(input: {
   if (BigInt(String(await input.rpc("eth_chainId", []))) !== 4663n) throw new Error("ABC transfer RPC must be Robinhood Chain 4663");
 
   const verifier = createSettlementVerifier(input.rpc);
+  // Automatically open the participant deposit window one hour before each selected expiry.
+  // The website reads DEPOSIT_REQUESTED and presents the exact unsigned ABC transfer.
+  const dueDeposits = await requestDueAbcDeposits(input.pool, 100, new Date());
   let finalized = 0, pending = 0, submitted = 0, skipped = 0, failed = 0;
 
   // Reconcile every previously submitted ABC transfer, even while new execution is disabled.
@@ -115,7 +118,7 @@ export async function processDueAbcTreasuryTransfers(input: {
     }
   }
 
-  if (!input.enabled) return { scanned: submittedRows.length, submitted, finalized, pending, skipped, failed, status: "DISABLED" };
+  if (!input.enabled) return { scanned: submittedRows.length, depositRequests: dueDeposits.length, submitted, finalized, pending, skipped, failed, status: "DISABLED" };
   if (!input.signer || !input.maxGasLimit || !input.maxFeePerGasWei || input.maxPriorityFeePerGasWei === undefined) {
     throw new Error("ABC central Treasury signer and transaction fee caps are required when transfers are enabled");
   }
@@ -214,5 +217,5 @@ export async function processDueAbcTreasuryTransfers(input: {
     if (lockHeld) { try { await lock.query("SELECT pg_advisory_unlock(hashtextextended('abc-central-treasury-participant-transfers',0))"); } catch {} }
     lock.release();
   }
-  return { scanned: submittedRows.length + rows.length, submitted, finalized, pending, skipped, failed, status: "AUTOMATED" };
+  return { scanned: submittedRows.length + rows.length, depositRequests: dueDeposits.length, submitted, finalized, pending, skipped, failed, status: "AUTOMATED" };
 }

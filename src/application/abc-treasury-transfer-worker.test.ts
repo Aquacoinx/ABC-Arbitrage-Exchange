@@ -10,6 +10,8 @@ function poolWithRows(rows: unknown[] = []): SqlPool {
       return {
         async query<Row = Record<string, unknown>>(sql: string) {
           if (sql.includes("execution_journal")) return { rows: rows as Row[], rowCount: rows.length };
+          if (/^(BEGIN|COMMIT|ROLLBACK)/.test(sql.trim())) return { rows: [] as Row[], rowCount: 0 };
+          if (sql.includes("WITH due AS")) return { rows: [] as Row[], rowCount: 0 };
           throw new Error("Unexpected SQL in isolated worker test: " + sql.slice(0,80));
         },
         release() {},
