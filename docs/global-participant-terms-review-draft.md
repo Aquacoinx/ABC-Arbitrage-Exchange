@@ -1,11 +1,11 @@
-# ABC global participant terms — documented operator compliance review copy
+# ABC global participant terms — owner-approved and authorized programme document
 
-**Status: OWNER-APPROVED OPERATIONAL WORKING COPY — NOT A LEGAL OPINION OR REGULATORY CLEARANCE**  
-**Version:** 0.8-owner-approved-counsel-review  
+**Status: OWNER-APPROVED AND AUTHORIZED PROGRAMME DOCUMENT — NOT A LEGAL OPINION OR REGULATORY CLEARANCE**  
+**Version:** 0.8-owner-approved-authorized  
 **Programme:** ABC / USDG on Robinhood Chain (chain ID 4663)  
 **Intended audience:** International crypto-asset participants, subject to mandatory law, sanctions and service-provider restrictions.
 
-> This is an operational drafting aid, not legal advice, a legal opinion, an offer document, or confirmation that the programme may lawfully operate in any country. Use it with the global-intent consent model and mandatory legal, sanctions and provider controls. The programme operator is identified publicly as **Arbitragecoin**. This name is used as the programme's operating name and does not assert a particular corporate form, licence, registration or jurisdiction.
+> This is the owner-approved and authorized programme-terms document. It is not legal advice, a legal opinion, an offer document, or confirmation that the programme may lawfully operate in every country. Use it with the global-intent consent model and mandatory legal, sanctions and provider controls. The programme operator is identified publicly as **Arbitragecoin**. This name is used as the programme's operating name and does not assert a particular corporate form, licence, registration or jurisdiction.
 
 ## 1. Operator and scope
 
@@ -43,7 +43,7 @@ If the referral programme is enabled, an eligible referrer may accrue a reward e
 
 ## 6. Eligibility, geography and restricted persons
 
-The owner has approved the global-intent product policy; that owner approval is complete. In production, the application requires a verified country code from the hosting platform and a configured `ABC_ALLOWED_COUNTRY_CODES` schedule. A schedule of `*` permits all verifiable country codes except the application's hard-coded restricted-country checks for AF, DZ, BD, CN, EG, KW and NP. Missing country evidence, an unconfigured schedule or a country outside a configured schedule fails closed. This is a description of the software gate, not a legal conclusion that the programme is lawful in every country. Before serving a country, the operator must obtain and retain written sign-off from qualified counsel for that country, including the operator's home/base jurisdiction. The wildcard must not be used to serve countries for which that sign-off has not been obtained.
+The owner has approved the global-intent product policy; that owner approval is complete. In production, the application requires a verified country code from the hosting platform and a configured `ABC_ALLOWED_COUNTRY_CODES` schedule. A schedule of `*` permits all verifiable country codes except the application's hard-coded restricted-country checks for AF, DZ, BD, CN, EG, KW and NP. Missing country evidence, an unconfigured schedule or a country outside a configured schedule fails closed. This is a description of the software gate, not a legal conclusion that the programme is lawful in every country. The owner authorizes the programme's global-intent access policy, with affirmative participant consent and the implemented country gate. This authorization does not override mandatory law, sanctions, regulator orders, required authorisations, or service-provider restrictions; the operator must refuse any prohibited person, location or transaction.
 
 A person must not participate where doing so would cause the operator or a service provider to breach applicable law, sanctions, licensing, registration, financial-promotion, consumer-protection, AML/CFT or other regulatory requirements. The operator may refuse, suspend or restrict access where required by law, sanctions controls, credible fraud indicators, wallet-risk checks or a documented compliance policy.
 
@@ -90,7 +90,7 @@ Participants may contact Arbitragecoin for support or complaints through X @arbi
 Before these terms may be published or accepted:
 1. Confirm the Arbitragecoin operating-name details, monitor the published X and Telegram support channels, and provide any legally required entity/address disclosures.
 2. Document and implement mandatory legal, sanctions, fee, referral, eligibility and marketing controls. A participant's consent does not replace a required licence or authorisation.
-3. Complete the privacy notice with verified operator and data-handling details. Obtain and retain written counsel sign-off for every country to be served, including the operator's home/base jurisdiction. Configure `ABC_ALLOWED_COUNTRY_CODES` only for the countries actually cleared; use `*` only if counsel sign-off covers every country it would admit, while retaining the hard-coded restrictions. Do not describe this as universal legal clearance.
+3. Complete the factual privacy and operator details that remain as placeholders. The authorized product-access policy is global-intent access using affirmative participant consent and the implemented country gate. Keep mandatory law, sanctions, regulator orders, required authorisations and provider restrictions in force; do not describe participant consent as a waiver of those requirements.
 4. Confirm the exact live fee disclosure and transaction flow.
 5. Implement versioned terms, affirmative acceptance, immutable content hash and a participant-accessible copy.
 6. Enforce acceptance before any legally relevant enrollment, quote acceptance or transaction step.
