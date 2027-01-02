@@ -43,7 +43,7 @@ export async function processDueAbcTreasuryTransfers(input: {
   pool: SqlPool; rpc: RpcTransport; sourceWallet: string; signer?: SignerAdapter;
   enabled: boolean; maxGasLimit?: bigint; maxFeePerGasWei?: bigint; maxPriorityFeePerGasWei?: bigint;
   limit?: number;
-}): Promise<{ scanned: number; submitted: number; finalized: number; pending: number; skipped: number; failed: number; status: string }> {
+}): Promise<{ scanned: number; depositRequests: number; submitted: number; finalized: number; pending: number; skipped: number; failed: number; status: string }> {
   const limit = input.limit ?? 10;
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) throw new Error("Invalid ABC transfer batch size");
   if (!ADDRESS.test(input.sourceWallet) || input.sourceWallet.toLowerCase() !== market.centralWallet.toLowerCase()) {
