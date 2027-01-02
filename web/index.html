@@ -283,6 +283,15 @@
       <p class="quote-note">You may cancel before the Treasury return is submitted. If ABC has already been deposited, cancellation returns exactly that ABC principal; no additional return is included.</p>
       <button class="btn btn-ghost" id="cycle-cancel" type="button">Cancel this ABC cycle</button>
      </div>
+     <div id="cycle-sale-form" hidden>
+      <h4>Step 4 · Verify your ABC sale</h4>
+      <p class="quote-note">After the returned ABC reaches your wallet, sell the exact returned amount on the configured Pons market. Paste the finalized sale transaction hash below. The system verifies the actual USDG proceeds and execution costs before any referral reward can be accrued.</p>
+      <div class="quote-form-row">
+       <div class="field"><label for="cycle-sale-tx">Pons ABC-to-USDG sale transaction hash</label><input id="cycle-sale-tx" type="text" maxlength="66" placeholder="0x…" autocomplete="off"></div>
+       <button class="btn btn-main" id="verify-cycle-sale" type="button">Verify sale →</button>
+      </div>
+      <div class="quote-note" id="cycle-sale-status" role="status" aria-live="polite"></div>
+     </div>
     </div>
     <div class="quote-form-row" hidden>
     <div class="field"><label for="quote-amount">Market purchase amount (USDG)</label><input id="quote-amount" type="number" min="0.000001" step="0.000001" value="10" inputmode="decimal"></div>
