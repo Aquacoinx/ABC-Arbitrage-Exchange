@@ -1,7 +1,7 @@
-# ABC global privacy notice — documented operator compliance review draft
+# ABC global privacy notice — documented operator compliance review copy
 
 **Status: OWNER-APPROVED OPERATIONAL WORKING COPY — NOT A LEGAL OPINION OR REGULATORY CLEARANCE**  
-**Version:** 0.3-global-review-draft  
+**Version:** 0.4-owner-approved-counsel-review  
 **Scope:** ABC participant portal and related programme services.
 
 > This is an operational working template, not legal advice or a representation that the operator has completed its data-protection obligations. Complete and verify all applicable items before publication; do not invent missing facts. Do not invent the controller's identity or contact information.
