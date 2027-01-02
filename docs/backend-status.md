@@ -1,13 +1,13 @@
 # ABC backend and launch-control status
 
-**Last verified:** 2027-01-02 (main-branch code review, read-only chain diagnostic and read-only production database snapshot)  
+**Updated:** 2027-01-02 (repository review; production/chain figures below are the previously recorded read-only snapshot, not a fresh live query)  
 **Production site:** https://arbitrage-coin.vercel.app  
-**Repository branch:** `main`  
-**Production safety release:** `0ced336bfbe7b2ce77ead7f92d091e7020173388`  
-**Vercel deployment:** `dpl_77gsEt5iepRSEWir6uHsKMsBENWG` — READY  
-**GitHub Actions:** `f7c4bbf` run `53308756501` — passed. The wallet-correction failure in `53319480191` was fixed. Integrated code/route run `53322057819` — passed. EIP-7702 classification and transfer-gas diagnostic run `53322795677` — passed. Latest code CI includes the full PostgreSQL integration suite and read-only chain checks.
+**Repository branch:** `main` only  
+**Latest reviewed code:** `ed1a555348ba7cae251f582b226d8155bb61a7ef` before the follow-up test-fixture correction and document updates.  
+**CI correction:** run `53338237760` failed only in `npm run check`: 272/273 tests passed and the integrated lifecycle fixture failed because it returned the launch receipt for the funding transaction. The test fixture was corrected on `main` in `71e061c87aa004eeda04e379417e9aa64e513fb4`; subsequent document commits followed. A new CI run must pass before this revision is considered verified. Later workflow stages in run `53338237760` were skipped.  
+**Deployment:** no deployment was made or authorized during this work. The existing production release is not evidence that the latest `main` code is deployed.
 
-This document supersedes older launch notes. It distinguishes implemented and tested capabilities from production evidence, legal readiness, and authorization. Do not reopen completed implementation tasks unless a new failure is demonstrated.
+This document is the current operational status record. The newest CI result and the explicit safety boundary below take precedence over historical run summaries and snapshots. Do not treat a mocked integration test or historical production snapshot as proof of a live transfer.
 
 ## 1. Implemented and tested
 
@@ -100,9 +100,9 @@ A successful CI run, mock integration test and read-only market rehearsal do not
 
 ## 5. Legal readiness — phases 1–4 complete; global-intent consent policy
 
-The owner has approved proceeding with legal-readiness phases 1–4 and directed a global-intent access policy with affirmative participant consent. That owner approval is complete and will not be requested again. No separate lawyer-review task is required to mark the internal phases complete. The four existing legal documents are owner-approved operational working copies.
+The owner has approved and authorized legal-readiness phases 1–4, the global-intent access policy, affirmative participant consent and the four programme documents. That owner approval is complete and will not be requested again. The documents are approved and authorized programme documents, not drafts. No separate lawyer-review task is carried as an internal project prerequisite. This owner authorization is not a legal opinion or regulator approval.
 
-The owner-approved product policy is global-intent access. The production country gate requires a verified `x-vercel-ip-country` header and a configured `ABC_ALLOWED_COUNTRY_CODES` schedule. With `*`, all verifiable country codes pass the schedule except the hard-coded restricted checks AF, DZ, BD, CN, EG, KW and NP; missing country evidence or an unconfigured schedule fails closed. This technical gate does not itself verify country-specific counsel sign-off; the owner/legal process must retain written sign-off for every country served, including the operator's home/base jurisdiction, before opening service there. The participant consent API requires operator-approved terms/privacy versions and exact SHA-256 hashes, an authenticated wallet session and affirmative acceptance. Current working-copy versions are participant terms `0.8`, privacy notice `0.5`, referral terms `0.7` and participant risk disclosures `0.5`. The existing production consent record is for older versions and does not satisfy the current document hashes.
+The owner-approved product policy is global-intent access with affirmative participant consent. The production country gate requires a verified `x-vercel-ip-country` header and a configured `ABC_ALLOWED_COUNTRY_CODES` schedule. With `*`, all verifiable country codes pass the schedule except hard-coded restricted checks AF, DZ, BD, CN, EG, KW and NP; missing country evidence or an unconfigured schedule fails closed. This is the owner's authorized product-access policy, not a waiver of mandatory law, sanctions, regulator orders, required authorisations or service-provider restrictions. The participant consent API requires the configured terms/privacy versions and exact SHA-256 hashes, an authenticated wallet session and affirmative acceptance. Approved document versions are participant terms `0.8`, privacy notice `0.5`, referral terms `0.7` and participant risk disclosures `0.5`. The historical production consent record described below is for older versions and does not satisfy the current document hashes.
 
 **Consent does not override mandatory law.** The global-intent software policy is not a legal finding that every jurisdiction is cleared. The operator must still refuse a person, location or transaction where binding law, sanctions, regulator orders, required authorisations or provider restrictions apply.
 
@@ -124,7 +124,7 @@ The legal documents still contain factual placeholders that must not be invented
 
 1. The consent API and runtime enforcement are implemented: register, referral, quote and cycle endpoints require current wallet-authenticated consent to exact terms/privacy versions and SHA-256 hashes; the consent endpoint records affirmative acceptance. The owner must later configure the approved versions/hashes and verify current-version acceptance. The existing production consent row is for older versions; no new consent feature is needed.
 2. Complete verified operator identity/contact details and the privacy data map, lawful bases, retention schedule, processor list and international-transfer safeguards; do not invent missing facts.
-3. Retain the implemented country gate and hard-coded restricted-country checks. The owner-approved global-intent policy uses `ABC_ALLOWED_COUNTRY_CODES=*`, but the software does not verify counsel sign-off; use the wildcard only once written counsel sign-off covers every country it would admit. Otherwise keep service closed for countries without sign-off. Missing country evidence or an unconfigured schedule must continue to fail closed. Mandatory law, sanctions, regulator orders and provider restrictions override the global-intent policy. No production environment change was made in this review.
+3. Retain the implemented global-intent country gate and hard-coded restricted-country checks. The owner has authorized `ABC_ALLOWED_COUNTRY_CODES=*` as the intended all-country schedule, subject to verified country evidence and the hard-coded restrictions. Missing country evidence or an unconfigured schedule must continue to fail closed. Mandatory law, sanctions, regulator orders, required authorisations and provider restrictions override the global-intent policy; refuse prohibited persons, locations or transactions. No production environment change was made in this review.
 4. In Vercel encrypted secrets only, configure the Treasury EOA private key, bounded gas parameters and scheduler secret. Never place the private key in chat, source control or logs.
 5. Manually ensure the approved ABC Treasury has enough ABC and native ETH for the exact reserved returns and maximum gas cost. Manual market buying and wallet funding remain owner operations.
 6. Complete the final code/configuration review. Activation requires a separate explicit owner approval; no quote, signing, swap, broadcast, ABC transfer or payout control is to be enabled before that approval.
