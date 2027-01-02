@@ -62,7 +62,7 @@ The controller must verify provider contracts, roles, security measures and any 
 
 ## 6. International transfers
 
-The service has an international intent, but availability in each country requires written counsel sign-off for that jurisdiction, including the operator's home/base jurisdiction. This does not mean data may be transferred without safeguards. The controller must map data locations and remote access, identify applicable transfer restrictions, and implement required adequacy decisions, contractual safeguards, transfer assessments or other lawful mechanisms.
+The service is intended for users internationally, subject to mandatory law, sanctions and service-provider restrictions. This does not mean data may be transferred without safeguards. The controller must map data locations and remote access, identify applicable transfer restrictions, and implement required adequacy decisions, contractual safeguards, transfer assessments or other lawful mechanisms.
 
 ## 7. Retention
 
@@ -103,7 +103,7 @@ The controller may update this notice where lawful. Material changes must be com
 - [ ] Approve retention schedule and deletion workflow.
 - [ ] Approve rights-request and complaint procedures.
 - [ ] Review age/eligibility and cookie/analytics disclosures.
-- [ ] Obtain and retain written counsel sign-off for each intended market, including the operator's home/base jurisdiction; complete the jurisdiction-specific lawful-basis and data-transfer review.
+- [ ] Complete and implement the privacy data map, lawful-basis assessment, retention schedule, processor list, transfer safeguards and rights-request process.
 
 
 ## Global access and privacy acknowledgement
