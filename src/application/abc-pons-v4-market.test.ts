@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { ABC_PONS_V4_MARKET as market } from "./abc-pons-v4-market.js";
 
-test("ABC uses exactly the central treasury wallet and one dedicated return wallet", () => {
-  assert.equal(market.marketBuybackWallet, "0x5ca7c5b4c8a6bb1b9944578cf754ade16dedf5d5");
+test("ABC uses exactly the approved central wallet and ABC Treasury wallet", () => {
+  assert.equal(market.marketBuybackWallet, "0xdd9bf2400f154f5fe67ea0c553652beb53b478b1");
   assert.match(market.marketBuybackWallet, /^0x[0-9a-f]{40}$/);
   assert.equal(market.treasuryOwnerWallet, market.centralWallet);
   assert.notEqual(market.marketBuybackWallet, market.centralWallet.toLowerCase());
