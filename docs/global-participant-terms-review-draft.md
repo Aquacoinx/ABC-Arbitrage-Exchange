@@ -1,7 +1,7 @@
 # ABC global participant terms — documented operator compliance review copy
 
 **Status: OWNER-APPROVED OPERATIONAL WORKING COPY — NOT A LEGAL OPINION OR REGULATORY CLEARANCE**  
-**Version:** 0.6-owner-approved-counsel-review  
+**Version:** 0.7-owner-approved-counsel-review  
 **Programme:** ABC / USDG on Robinhood Chain (chain ID 4663)  
 **Intended audience:** International crypto-asset participants, subject to mandatory law, sanctions and service-provider restrictions.
 
@@ -43,11 +43,11 @@ If the referral programme is enabled, an eligible referrer may accrue a reward e
 
 ## 6. Eligibility, geography and restricted persons
 
-The programme is intended for eligible crypto traders internationally, but it is not automatically available worldwide. Before accepting a participant, the operator must apply a positive country/territory allowlist containing only countries for which written sign-off from qualified counsel has been obtained and retained, including the operator's home/base jurisdiction, and all required permissions are in place. The owner has approved proceeding with this legal review; no repeat owner approval is required.
+The owner-approved product policy is global-intent access. In production, the application requires a verified country code from the hosting platform and a configured `ABC_ALLOWED_COUNTRY_CODES` schedule. A schedule of `*` permits all verifiable country codes except the application's hard-coded restricted-country checks for AF, DZ, BD, CN, EG, KW and NP. Missing country evidence, an unconfigured schedule or a country outside a configured schedule fails closed. This is a description of the software gate, not a legal conclusion that the programme is lawful in every country.
 
 A person must not participate where doing so would cause the operator or a service provider to breach applicable law, sanctions, licensing, registration, financial-promotion, consumer-protection, AML/CFT or other regulatory requirements. The operator may refuse, suspend or restrict access where required by law, sanctions controls, credible fraud indicators, wallet-risk checks or a documented compliance policy.
 
-The programme does not use a project-created blanket country allowlist as its intended access policy. Do not assume that a person is eligible merely because they can access the website or connect a wallet. The operator must refuse service where a binding legal, sanctions, regulator or provider restriction applies. No person under the legally required minimum age may participate.
+The global-intent schedule does not override mandatory law. The operator must refuse a person, location or transaction where binding law, sanctions, regulator orders, required authorisations or provider restrictions prohibit service. Do not assume that website access or wallet connection establishes eligibility. No person under the legally required minimum age may participate.
 
 ## 7. Participant responsibilities and prohibited conduct
 
@@ -89,8 +89,8 @@ Participants may contact Arbitragecoin for support or complaints through X @arbi
 
 Before these terms may be published or accepted:
 1. Confirm the Arbitragecoin operating-name details, monitor the published X and Telegram support channels, and provide any legally required entity/address disclosures.
-2. Document and implement mandatory legal, sanctions, fee, referral, eligibility and marketing controls. A participant's consent does not replace a required licence or authorisation. A participant's consent does not replace a required licence or authorisation.
-3. Publish the counsel-reviewed privacy notice and a positive country eligibility list containing only signed-off countries.
+2. Document and implement mandatory legal, sanctions, fee, referral, eligibility and marketing controls. A participant's consent does not replace a required licence or authorisation.
+3. Publish the privacy notice with verified operator and data-handling details. Configure the global country schedule as `*` only where the owner has directed, while retaining the hard-coded restricted-country checks and mandatory-law/provider restrictions; do not describe this as universal legal clearance.
 4. Confirm the exact live fee disclosure and transaction flow.
 5. Implement versioned terms, affirmative acceptance, immutable content hash and a participant-accessible copy.
 6. Enforce acceptance before any legally relevant enrollment, quote acceptance or transaction step.
