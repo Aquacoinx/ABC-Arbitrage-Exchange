@@ -258,17 +258,22 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
       if(!deps.verifier) return json(503,{error:"READ_ONLY_CHAIN_VERIFIER_UNAVAILABLE"});
       const client=await deps.pool.connect();
       try {
-        const owned=await client.query<{wallet_address:string}>(
-          `SELECT lower(s.wallet_address) AS wallet_address
+        const owned=await client.query<{wallet_address:string;status:string;return_transaction_hash:string|null;return_amount_abc_atomic:string|null}>(
+          `SELECT lower(s.wallet_address) AS wallet_address,s.status,s.return_transaction_hash,s.return_amount_abc_atomic::text
              FROM abc_private.participant_abc_cycle_state s
              JOIN abc_private.participant_cycles c ON c.id=s.cycle_id
              JOIN abc_private.traders t ON t.id=c.trader_id
             WHERE s.cycle_id=$1 AND t.auth_user_id=$2 AND t.status='ACTIVE'`,
           [input.cycleId,identity.id]);
-        const wallet=owned.rows[0]?.wallet_address;
-        if(!wallet) return json(404,{error:"ABC_CYCLE_NOT_FOUND"});
+        const cycle=owned.rows[0];
+        if(!cycle) return json(404,{error:"ABC_CYCLE_NOT_FOUND"});
+        if(cycle.status!=="SETTLED"||!cycle.return_transaction_hash||!cycle.return_amount_abc_atomic)
+          return json(409,{error:"ABC_RETURN_NOT_SETTLED"});
+        const wallet=cycle.wallet_address;
         const verified=await deps.verifier.verifyParticipantAbcSale({
           participantWallet:wallet,transactionHash:input.transactionHash,
+          returnTransactionHash:cycle.return_transaction_hash,
+          expectedReturnAmountAbcAtomic:BigInt(cycle.return_amount_abc_atomic),
         });
         await recordFinalizedParticipantAbcSale({
           pool:deps.pool,cycleId:input.cycleId,walletAddress:wallet,
