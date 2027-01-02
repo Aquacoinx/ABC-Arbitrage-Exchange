@@ -227,13 +227,17 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
           status:string;expires_at:Date;deposit_requested_at:Date|null;
           deposit_amount_abc_atomic:string|null;return_amount_abc_atomic:string|null;
           deposit_transaction_hash:string|null;return_transaction_hash:string|null;
-          sale_transaction_hash:string|null;sale_verified_at:Date|null;
+          sale_transaction_hash:string|null;sale_verified_at:Date|null;sale_schema_ready:boolean;
           return_target_usdg_atomic:string|null;return_bps:number|null;
           cancellation_requested_at:Date|null;settled_at:Date|null;cancelled_at:Date|null;
         }>(
           `SELECT s.status,s.expires_at,s.deposit_requested_at,s.deposit_amount_abc_atomic::text,
                   s.return_amount_abc_atomic::text,s.deposit_transaction_hash,s.return_transaction_hash,
-                  s.sale_transaction_hash,s.sale_verified_at,s.return_target_usdg_atomic::text,s.return_bps,
+                  to_jsonb(s)->>'sale_transaction_hash' AS sale_transaction_hash,
+                  NULLIF(to_jsonb(s)->>'sale_verified_at','')::timestamptz AS sale_verified_at,
+                  EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='abc_private'
+                    AND table_name='participant_abc_cycle_state' AND column_name='sale_verified_at') AS sale_schema_ready,
+                  s.return_target_usdg_atomic::text,s.return_bps,
                   s.cancellation_requested_at,s.settled_at,s.cancelled_at
              FROM abc_private.participant_abc_cycle_state s
              JOIN abc_private.participant_cycles c ON c.id=s.cycle_id
@@ -246,6 +250,7 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
           depositAmountAbcAtomic:row.deposit_amount_abc_atomic,returnAmountAbcAtomic:row.return_amount_abc_atomic,
           depositTransactionHash:row.deposit_transaction_hash,returnTransactionHash:row.return_transaction_hash,
           saleTransactionHash:row.sale_transaction_hash,saleVerifiedAt:row.sale_verified_at?.toISOString()??null,
+          saleVerificationAvailable:row.sale_schema_ready,
           returnTargetUsdGAtomic:row.return_target_usdg_atomic,returnBps:row.return_bps,
           cancellationRequestedAt:row.cancellation_requested_at?.toISOString()??null,
           settledAt:row.settled_at?.toISOString()??null,cancelledAt:row.cancelled_at?.toISOString()??null});
@@ -260,8 +265,10 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
       if(!deps.verifier) return json(503,{error:"READ_ONLY_CHAIN_VERIFIER_UNAVAILABLE"});
       const client=await deps.pool.connect();
       try {
-        const owned=await client.query<{wallet_address:string;status:string;return_transaction_hash:string|null;return_amount_abc_atomic:string|null}>(
-          `SELECT lower(s.wallet_address) AS wallet_address,s.status,s.return_transaction_hash,s.return_amount_abc_atomic::text
+        const owned=await client.query<{wallet_address:string;status:string;return_transaction_hash:string|null;return_amount_abc_atomic:string|null;sale_schema_ready:boolean}>(
+          `SELECT lower(s.wallet_address) AS wallet_address,s.status,s.return_transaction_hash,s.return_amount_abc_atomic::text,
+                  EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='abc_private'
+                    AND table_name='participant_abc_cycle_state' AND column_name='sale_verified_at') AS sale_schema_ready
              FROM abc_private.participant_abc_cycle_state s
              JOIN abc_private.participant_cycles c ON c.id=s.cycle_id
              JOIN abc_private.traders t ON t.id=c.trader_id
@@ -271,6 +278,7 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
         if(!cycle) return json(404,{error:"ABC_CYCLE_NOT_FOUND"});
         if(cycle.status!=="SETTLED"||!cycle.return_transaction_hash||!cycle.return_amount_abc_atomic)
           return json(409,{error:"ABC_RETURN_NOT_SETTLED"});
+        if(!cycle.sale_schema_ready) return json(423,{error:"ABC_SALE_VERIFICATION_NOT_ENABLED"});
         const wallet=cycle.wallet_address;
         const verified=await deps.verifier.verifyParticipantAbcSale({
           participantWallet:wallet,transactionHash:input.transactionHash,
