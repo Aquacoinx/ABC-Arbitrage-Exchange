@@ -4,7 +4,6 @@ const market = {
   usdg: "0x5fc5360d0400a0fd4f2af552add042d716f1d168",
   central: "0x7d2fdbd9d99287c866f97fa161469ce828f52dfa",
   buybackExecutor: "0x5ca7c5b4c8a6bb1b9944578cf754ade16dedf5d5",
-  executionTreasury: "0xdd9bf2400f154f5fe67ea0c553652beb53b478b1",
   poolId: "0xd37ed2da511a5254d49980ffc7ed2337b02e6bb5a79588d4838cd1a05fb3361a",
   manager: "0x8366a39cc670b4001a1121b8f6a443a643e40951",
   stateView: "0xf3334192d15450cdd385c8b70e03f9a6bd9e673b",
@@ -238,7 +237,6 @@ const treasuryAbcInventory = {};
 for (const [role, wallet] of Object.entries({
   centralFeeWallet: market.central,
   marketBuybackExecutor: market.buybackExecutor,
-  executionTreasury: market.executionTreasury,
 })) {
   const raw = await rpc("eth_call", [{
     to: market.token,
