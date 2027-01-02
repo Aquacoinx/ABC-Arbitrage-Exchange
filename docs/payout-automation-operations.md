@@ -36,12 +36,13 @@ The scheduled Treasury-maintenance endpoint runs the ABC worker:
 1. Opens the participant deposit window one hour before the selected expiry by moving eligible cycles from `HOLDING` to `DEPOSIT_REQUESTED`.
 2. The website presents the exact unsigned ABC transfer from the participant to the central Treasury. The participant wallet signs and broadcasts it.
 3. The website submits the transaction hash. The server verifies the finalized Robinhood Chain receipt, ABC token contract, participant sender, Treasury recipient, exact amount, and transfer event before crediting participant custody.
-4. At expiry, a cycle with a verified Treasury ABC inventory reservation can enter `RETURN_QUEUED`; the worker sends the reserved ABC amount to the participant.
-5. A cancellation in custody enters `CANCEL_REFUND_QUEUED`; the worker sends exactly the verified deposited ABC principal, without profit.
-6. Before broadcasting, the worker stores the signed raw transaction and its deterministic hash in the private execution journal and records the cycle's submitted state. Ambiguous RPC outcomes are retried only by rebroadcasting that same raw transaction.
-7. The worker reconciles only finalized receipts. It verifies the exact source, ABC token, recipient, amount and transfer event before recording settlement. Receipt reconciliation is idempotent.
+4. At expiry, the scheduled ABC return-quote worker reads the participant's persisted selected wait duration and computes the 2–5% USDG net-return target. It iteratively obtains fresh, pinned Pons v4 sell evidence for candidate ABC quantities, including the live 3% hook fee, slippage, price impact and conservative execution costs. It accepts only evidence that clears the net target, records the quote evidence, and atomically reserves the exact ABC amount from Treasury-owned inventory while moving the cycle to `RETURN_QUEUED`.
+5. The ABC transfer worker then sends the exact reserved ABC amount to the participant. It never derives or guesses the return amount.
+6. A cancellation in custody enters `CANCEL_REFUND_QUEUED`; the worker sends exactly the verified deposited ABC principal, without profit.
+7. Before broadcasting, the worker stores the signed raw transaction and its deterministic hash in the private execution journal and records the cycle's submitted state. Ambiguous RPC outcomes are retried only by rebroadcasting that same raw transaction.
+8. The worker reconciles only finalized receipts. It verifies the exact source, ABC token, recipient, amount and transfer event before recording settlement. Receipt reconciliation is idempotent.
 
-The transfer worker does not invent a return amount. A normal participant return must already be `RETURN_QUEUED` with an active reservation whose amount matches the cycle's quoted ABC return. The reservation/quote path must create that state first; the worker will not guess a return rate or send an unreserved amount.
+The return-quote worker does not broadcast or sign. It calculates the exact candidate return from fresh market evidence, requires the conservative minimum USDG sell proceeds less execution costs to meet the selected return target, and calls the inventory lifecycle transaction to reserve the amount. The transfer worker only consumes a matching active reservation. If evidence is stale, depth or impact is insufficient, the net target is not met, or Treasury-owned ABC inventory is insufficient, the cycle remains unqueued and no transfer is sent.
 
 ## Activation boundary
 
