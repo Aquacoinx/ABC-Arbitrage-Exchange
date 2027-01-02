@@ -23,7 +23,7 @@ function evidence(target:bigint,amount:bigint,now:number):TrustedCycleQuoteEvide
 }
 
 test("due ABC return cycles obtain a fresh trusted quote and reserve exact ABC inventory",async()=>{
- const now=Date.now();const sql:string[]=[];let reserved:string|null=null;let quoteEvidence:unknown;
+ const now=Date.now();const sql:string[]=[];const updates:unknown[][]=[];let reserved:string|null=null;let quoteEvidence:unknown;
  const pool={connect:async()=>({query:async<Row=Record<string,unknown>>(q:string,values:readonly unknown[]=[]):Promise<{rows:Row[];rowCount:number}>=>{
   sql.push(q);
   if(q.includes("SELECT s.cycle_id::text"))return{rows:[{cycle_id:cycleId,wallet_address:wallet,expires_at:new Date(now-1),
@@ -33,14 +33,14 @@ test("due ABC return cycles obtain a fresh trusted quote and reserve exact ABC i
    deposit_amount_abc_atomic:"1000000000000000000",expires_at:new Date(now-1)}] as Row[],rowCount:1};
   if(q.includes("SELECT COALESCE(sum(amount_abc_atomic)"))return{rows:[{credits:"5000000000000000000",debits:"0",reserved:"0"}] as Row[],rowCount:1};
   if(q.includes("INSERT INTO abc_private.participant_abc_inventory_reservations")){reserved=String(values[1]);return{rows:[],rowCount:1};}
-  if(q.includes("UPDATE abc_private.participant_abc_cycle_state SET status=$6")){quoteEvidence=JSON.parse(String(values[4]));return{rows:[],rowCount:1};}
+  if(q.includes("UPDATE abc_private.participant_abc_cycle_state SET status=$6")){updates.push([...values]);quoteEvidence=JSON.parse(String(values[4]));return{rows:[],rowCount:1};}
   return{rows:[],rowCount:1};
  },release:()=>{}})} as unknown as SqlPool;
  const provider:TrustedCycleQuoteProvider={readCycleEvidence:async(_c,_target,_wallet,amount)=>evidence(_target,amount??1n,now)};
  const result=await processDueAbcReturnQuotes({pool,provider,configuration:config,now:()=>now});
  assert.equal(result.queued,1);assert.equal(result.failed,0);assert.ok(reserved);assert.ok(BigInt(reserved!)>1_000_000_000_000_000_000n);
  assert.equal((quoteEvidence as {source:string}).source,"PONS_FAMILY");
- assert.ok(sql.some(q=>q.includes("RETURN_QUEUED")));
+ assert.ok(sql.some(q=>q.includes("UPDATE abc_private.participant_abc_cycle_state SET status=$6")));\n assert.equal(updates[0]?.[5],"RETURN_QUEUED");
 });
 
 test("ABC return quote worker skips cycles when verified return-wallet inventory is insufficient",async()=>{
