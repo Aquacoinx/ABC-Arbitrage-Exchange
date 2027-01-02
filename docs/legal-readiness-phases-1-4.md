@@ -37,32 +37,47 @@ The current production safety controls remain unchanged. This document does not 
 
 **Phase 1 status: INTERNAL ASSESSMENT COMPLETE — preliminary classification recorded.** This is not counsel sign-off or a binding legal determination.
 
-## Phase 2 — global access and participant-consent model
+## Phase 2 — country schedule and written counsel sign-off
 
-The owner has selected a global-intent access policy: the programme is intended to be accessible to participants internationally, and participants must affirmatively accept the programme terms, risk disclosures and privacy notice.
+The owner has selected an international market intent. This is a statement of intended reach, **not** a global legal clearance and not an instruction to open all countries. The owner has already approved proceeding with legal review; do not ask for that approval again.
 
-**Consent is not a legal override.** A participant's acceptance cannot make a prohibited activity lawful, waive sanctions, create a missing licence or registration, or remove mandatory consumer/privacy rights. The programme must not knowingly serve a person or location where applicable law or sanctions prohibit the service, or where a mandatory authorisation is absent. These are legal limits, not a project-created country allowlist.
+**Each country remains closed until written sign-off from qualified counsel is obtained and retained for that specific country.** The operator's actual home/base jurisdiction must be included explicitly. If the operator is based in Nigeria, counsel must expressly assess Nigeria's SEC and NRS regimes rather than assuming a foreign approval is sufficient.
 
-### Consent and eligibility conditions
+### Required country-by-country sign-off
+
+For every country proposed for the allowed-country list, counsel must provide a written determination addressing:
+1. Whether the ABC token and the participant programme, including its 2–5% additional-return design, are permitted and how they are classified.
+2. Whether the operator's receipt and return of participant ABC, market interaction, quote generation, buyback activity or referrals require licensing, registration, local representation or other permission.
+3. Financial-promotion, advertising, referral/affiliate and consumer-disclosure restrictions.
+4. AML/CFT, KYC/customer due diligence, sanctions, wallet screening, reporting and recordkeeping obligations.
+5. Privacy/data-protection, cross-border transfer, retention and complaint-handling requirements.
+6. Any country-specific product, investor, age, residency or marketing restrictions.
+
+A general global opinion is not a substitute for the country-specific sign-off where local law requires separate analysis. If counsel says a country is prohibited, permission-dependent or not yet assessed, it must remain unavailable.
+
+### Allowed-country rule
+
+- Use a **positive, server-side allowlist** containing only countries with documented written counsel sign-off and all required permissions in place.
+- The operator's home/base jurisdiction must be explicitly included in the counsel review and allowlist decision.
+- Countries without written sign-off remain closed, even if the website is technically reachable or a participant accepts the terms.
+- Maintain separate mandatory sanctions, prohibited-person and provider restrictions. Participant consent cannot override them.
+- Reassess a country when law, regulator guidance, the product design, marketing, service providers or the programme's return mechanics change.
+- Record the counsel decision, date, scope, conditions, responsible legal entity and review trigger for each allowed country.
+
+The prior internal country risk notes (including the six high-risk prohibition examples and the Nigeria/EU/UK/US permission-dependent examples) may be used as prompts for counsel, but they are **not** a substitute for a complete list of countries intended to be served or written sign-off for each one.
+
+### Participant consent
 
 Before registration is completed, and again before any offer is accepted, the participant must:
-1. Confirm they are legally permitted to use the programme from their location.
+1. Confirm their country of residence/location and that they are legally permitted to use the programme there.
 2. Confirm they are not a sanctioned or otherwise prohibited person and are not acting for one.
 3. Confirm they meet the applicable minimum age.
-4. Confirm they have read and affirmatively accepted the displayed version of the participant terms, risk disclosures and privacy notice.
+4. Read and affirmatively accept the current participant terms, risk disclosures and privacy notice.
 5. Acknowledge that the queue is not an offer, returns are not guaranteed, transfers may be irreversible, and participation can result in partial or total loss.
 
-The system must record the authenticated wallet identity, exact document versions, immutable content hashes, acceptance timestamp, and the participant's affirmative action. A participant must be able to retrieve a copy. Acceptance must be enforced before legally relevant enrollment and offer acceptance.
+The system must record the authenticated wallet identity, exact document versions, immutable content hashes, acceptance timestamp and affirmative action, and provide a participant-accessible copy. **Consent is an additional safeguard, not a replacement for counsel sign-off, licensing, sanctions screening or other mandatory requirements.**
 
-### Global access operating rule
-
-- Do not implement the previous six-country deny list or NG/EU/GB/US restricted list as a blanket product-access schedule.
-- Do not claim that all countries have been legally cleared or that consent overrides mandatory local law.
-- Preserve mandatory sanctions, legal prohibitions, regulator orders and service-provider restrictions. If a concrete mandatory restriction applies, refuse or suspend that affected transaction/person/location and record the reason.
-- Use participant declarations as one part of eligibility, not as a substitute for required AML/KYC, sanctions screening, licensing or regulatory compliance.
-- The operator must be able to suspend access if a new legal restriction or provider rule applies.
-
-**Phase 2 status: COMPLETE — global-intent access and affirmative consent model documented.** This records the owner's product policy; it is not a legal opinion or a finding that the service is lawful in every jurisdiction.
+**Phase 2 status: INTERNAL WORKFLOW DOCUMENTED — country approvals remain outstanding until written counsel sign-off is retained for each country.** This document does not change production configuration.
 
 ## Phase 3 — licensing, AML/KYC, sanctions, tax, privacy and marketing assessment
 
@@ -116,7 +131,7 @@ The following existing documents are the programme's working legal documents, as
 6. **Risk disclosures cover:** volatility, liquidity, slippage, chain/RPC failure, smart-contract/security risk, irreversible transfers, treasury/manual operational delay, wallet compromise, regulatory change and possible total loss.
 7. **Privacy notice remains factual:** it does not invent the controller's legal entity, registered address, lawful bases, retention periods, processors or transfer safeguards.
 8. **Operator identity remains limited to “Arbitragecoin” as an operating name.** No corporate status, registered address or governing law has been invented.
-9. **Geography follows the owner's global-intent policy.** Participant consent records eligibility representations but does not override mandatory law, sanctions, licensing or service-provider restrictions.
+9. **Geography follows a positive country allowlist.** Only countries with written counsel sign-off and all required permissions may be enabled; participant consent does not replace that sign-off or override mandatory law, sanctions, licensing or service-provider restrictions.
 10. **Early-sale / missing-deposit handling:** the queue does not lock participant ABC. The terms must not imply that ABC is reserved or continuously held in the participant wallet. A cycle cannot proceed to a return unless the required ABC deposit is received and finalized by the published deadline. The programme must publish its cancellation/expiry and any recovery rule before live offers are enabled.
 
 ### Document status decision
@@ -145,7 +160,7 @@ The owner has approved these documents as operational working copies. That owner
 ## Final status and boundaries
 
 - Phase 1: COMPLETE.
-- Phase 2: COMPLETE as a global-intent access and affirmative-consent model, subject to mandatory legal restrictions.
+- Phase 2: INTERNAL WORKFLOW DOCUMENTED; no country is cleared until written counsel sign-off is retained for that country, including the operator's home/base jurisdiction.
 - Phase 3: COMPLETE as a compliance-risk assessment; registrations and operational controls are not claimed complete.
 - Phase 4: COMPLETE as an internal review of the existing working documents.
 - Written counsel sign-off is required for every intended service country, including the operator's home/base jurisdiction. The owner's approval to proceed is already confirmed; do not ask for owner re-approval.
