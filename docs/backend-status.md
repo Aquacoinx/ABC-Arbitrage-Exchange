@@ -1,10 +1,10 @@
 # ABC backend and launch-control status
 
-**Updated:** 2027-01-02 (repository review; production/chain figures below are the previously recorded read-only snapshot, not a fresh live query)  
+**Updated:** 2027-01-02 (repository review; production/chain figures below remain the previously recorded read-only snapshot, not a fresh live query)  
 **Production site:** https://arbitrage-coin.vercel.app  
 **Repository branch:** `main` only  
-**Latest reviewed code:** `ed1a555348ba7cae251f582b226d8155bb61a7ef` before the follow-up test-fixture correction and document updates.  
-**CI correction:** run `53338237760` failed only in `npm run check`: 272/273 tests passed and the integrated lifecycle fixture failed because it returned the launch receipt for the funding transaction. The test fixture was corrected on `main` in `71e061c87aa004eeda04e379417e9aa64e513fb4`; subsequent document commits followed. A new CI run must pass before this revision is considered verified. Later workflow stages in run `53338237760` were skipped.  
+**Code correction:** `71e061c87aa004eeda04e379417e9aa64e513fb4` fixes the integrated lifecycle test's mocked RPC receipts by returning the correct launch receipt and Treasury-funding receipt for their respective transaction hashes.  
+**CI:** run `53339427693` on commit `eb5580aad86dfafa42a8c2b600296b8969cb12de` — **SUCCESS**. `npm run check`, the complete PostgreSQL application integration suite, read-only ABC/USDG market verification, finalized participant-purchase verification and read-only quote rehearsal all passed. The later commits through `d68bedc5cffa5afcb9c0633468371b044a5bdbc9` are documentation-only changes; they do not alter application code.  
 **Deployment:** no deployment was made or authorized during this work. The existing production release is not evidence that the latest `main` code is deployed.
 
 This document is the current operational status record. The newest CI result and the explicit safety boundary below take precedence over historical run summaries and snapshots. Do not treat a mocked integration test or historical production snapshot as proof of a live transfer.
