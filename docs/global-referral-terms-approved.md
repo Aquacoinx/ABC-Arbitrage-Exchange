@@ -39,7 +39,7 @@ Unless a separate written agreement says otherwise, referral participation does 
 
 ## 7. Owner approval and authorization
 
-Participants may contact Arbitragecoin about referral support or complaints through X @arbitrage_coin (https://x.com/arbitrage_coin) or Telegram @arbitragecoin1 (https://t.me/arbitragecoin1); these channels must be monitored. The final document must still confirm governing law, applicable mandatory restrictions, reward calculation details, expiry/adjustment rules and applicable tax treatment. These items require documented operator compliance review. This owner-approved operational working copy is intended for the programme's referral consent flow. It is not a legal opinion or regulatory clearance; mandatory local rules and sanctions still apply.
+Participants may contact Arbitragecoin about referral support or complaints through X @arbitrage_coin (https://x.com/arbitrage_coin) or Telegram @arbitragecoin1 (https://t.me/arbitragecoin1); these channels must be monitored. The final document must still confirm governing law, applicable mandatory restrictions, reward calculation details, expiry/adjustment rules and applicable tax treatment. These items require documented operator compliance review. This owner-approved and authorized document is intended for the programme's referral consent flow. It is not a legal opinion or regulatory clearance; mandatory local rules and sanctions still apply.
 
 
 ## Global access and participant consent
