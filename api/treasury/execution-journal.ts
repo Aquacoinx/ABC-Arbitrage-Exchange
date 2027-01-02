@@ -50,7 +50,7 @@ export default async function handler(request: IncomingMessage, response: Server
       const executionEnabled = process.env.ABC_EXECUTION_ENABLED === "true";
       const signingEnabled = process.env.ABC_SIGNING_ENABLED === "true";
       const broadcastingEnabled = process.env.ABC_BROADCASTING_ENABLED === "true";
-      const emergencyPaused = process.env.ABC_EMERGENCY_PAUSED === "true";
+      const emergencyPaused = process.env.ABC_EMERGENCY_PAUSED !== "false";
       return send(response, 200, {
         quoteIssuanceEnabled,
         executionEnabled,
@@ -67,7 +67,7 @@ export default async function handler(request: IncomingMessage, response: Server
       const signingEnabled = process.env.ABC_SIGNING_ENABLED === "true";
       const broadcastingEnabled = process.env.ABC_BROADCASTING_ENABLED === "true";
       const quoteEnabled = process.env.ABC_QUOTE_POLICY_ENABLED === "true";
-      const emergencyPaused = process.env.ABC_EMERGENCY_PAUSED === "true";
+      const emergencyPaused = process.env.ABC_EMERGENCY_PAUSED !== "false";
       if (!executionEnabled || !signingEnabled || !broadcastingEnabled || !quoteEnabled || emergencyPaused) {
         return send(response, 423, { error: "ABC_EXECUTION_DISABLED" });
       }
