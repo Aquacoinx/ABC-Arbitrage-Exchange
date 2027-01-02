@@ -196,6 +196,7 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
     // Private participant market execution preparation. This returns unsigned calldata only;
     // the connected participant wallet remains responsible for approvals, signing and broadcast.
     if (action === "prepare-market-swap") {
+      if (deps.purchaseEnabled !== true) return json(423, { error: "ABC_MARKET_SWAPS_DISABLED" });
       const side = input.side;
       const amountRaw = input.amountAtomic;
       if ((side !== "BUY" && side !== "SELL") || typeof amountRaw !== "string" || !/^\d{1,38}$/.test(amountRaw)) {
