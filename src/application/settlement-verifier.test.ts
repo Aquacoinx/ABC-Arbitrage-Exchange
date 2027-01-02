@@ -34,7 +34,7 @@ function fixture(overrides: {
   payoutTransactionTo?: string; payoutRecipient?: string; payoutValue?: string;
   outgoingDuringHold?: boolean; transferTimestamp?: bigint; returnAmount?: bigint; historicalOracleUnavailable?: boolean;
 } = {}) {
-  const buyHash = "0x" + "11".repeat(32), transferHash = "0x" + "22".repeat(32), payoutHash = "0x" + "33".repeat(32);
+  const buyHash = "0x" + "11".repeat(32), transferHash = "0x" + "22".repeat(32), payoutHash = "0x" + "33".repeat(32), saleHash = "0x" + "55".repeat(32);
   const buyTimestamp = overrides.buyTimestamp ?? baseTime + 5n;
   const transferTimestamp = overrides.transferTimestamp ?? buyTimestamp + 3_600n, payoutTimestamp = transferTimestamp + 4n;
   const swapLog = {
@@ -61,11 +61,20 @@ function fixture(overrides: {
     transfer(overrides.payoutToken ?? market.quoteAssetAddress, overrides.payoutFrom ?? market.centralWallet, participant, overrides.payoutAmount ?? 102n, 6),
   ], overrides.payoutIndex ?? 2);
   transferReceipt.logs.forEach((log: any) => { log.transactionHash = transferHash; });
-  const receipts = new Map([[buyHash, buyReceipt], [transferHash, transferReceipt], [payoutHash, payoutReceipt]]);
+  const saleReceipt = receipt(saleHash, participant, 19, [
+    { address: market.poolManagerAddress, topics: [SWAP, market.poolId, topicAddress(router)],
+      data: "0x" + [signed(-100n), signed(53n), word(1n), word(1n), word(0n), word(0n)].join(""), logIndex: "0x7" },
+    { address: market.hookAddress, topics: [HOOK_FEE, market.poolId],
+      data: "0x" + [addressWord(market.quoteAssetAddress), word(1n), word(2n)].join(""), logIndex: "0x8" },
+    transfer(market.tokenAddress, participant, router, 100n, 9),
+    transfer(market.quoteAssetAddress, router, participant, 53n, 10),
+  ]);
+  const receipts = new Map([[buyHash, buyReceipt], [transferHash, transferReceipt], [payoutHash, payoutReceipt], [saleHash, saleReceipt]]);
   const blocks = new Map([
     ["0x10", { number: "0x10", timestamp: "0x" + buyTimestamp.toString(16) }],
     ["0x11", { number: "0x11", timestamp: "0x" + transferTimestamp.toString(16) }],
     ["0x12", { number: "0x12", timestamp: "0x" + payoutTimestamp.toString(16) }],
+    ["0x13", { number: "0x13", timestamp: "0x" + (payoutTimestamp+4n).toString(16) }],
   ]);
   const rpc: RpcTransport = async (method, params) => {
     if (method === "eth_chainId") return overrides.chainId ?? "0x1237";
@@ -98,6 +107,10 @@ function fixture(overrides: {
     }
     if (method === "eth_getTransactionByHash") {
       const txHash = String(params[0]).toLowerCase();
+      if (txHash === saleHash.toLowerCase()) return {
+        hash:saleHash,from:participant,to:market.universalRouterAddress,input:"0x1234",value:"0x0",
+        nonce:"0x2",gasPrice:"0x1312d00",
+      };
       if (txHash === payoutHash.toLowerCase()) {
         const amount = overrides.payoutAmount ?? 102n;
         return {
@@ -126,7 +139,7 @@ function fixture(overrides: {
     }
     return null;
   };
-  return { rpc, buyHash, transferHash, payoutHash };
+  return { rpc, buyHash, transferHash, payoutHash, saleHash };
 }
 function addressWord(address: string) { return address.slice(2).toLowerCase().padStart(64, "0"); }
 
@@ -395,3 +408,15 @@ test("rejects an ABC return mined after its reserved quote expiry", async () => 
     returnTxHash: f.transferHash,
   }), /after the reserved quote expiry/);
 });
+
+
+test("verifies finalized participant ABC sale and measures actual USDG proceeds", async () => {
+  const f=fixture();
+  const verified=await createSettlementVerifier(f.rpc).verifyParticipantAbcSale({
+    participantWallet:participant,transactionHash:f.saleHash,
+  });
+  assert.equal(verified.abcSpentAtomic,100n);
+  assert.equal(verified.usdGReceivedAtomic,53n);
+  assert.ok(verified.executionCostUsdGAtomic>0n);
+});
+
