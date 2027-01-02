@@ -69,12 +69,16 @@ function fixture(overrides: {
     transfer(market.tokenAddress, participant, router, 100n, 9),
     transfer(market.quoteAssetAddress, router, participant, 53n, 10),
   ]);
-  const receipts = new Map([[buyHash, buyReceipt], [transferHash, transferReceipt], [payoutHash, payoutReceipt], [saleHash, saleReceipt]]);
+  const treasuryReturnReceipt=receipt(treasuryReturnHash,market.marketBuybackWallet,20,[
+    transfer(market.tokenAddress,market.marketBuybackWallet,participant,150n,11),
+  ]);
+  const receipts = new Map([[buyHash, buyReceipt], [transferHash, transferReceipt], [payoutHash, payoutReceipt], [saleHash, saleReceipt], [treasuryReturnHash,treasuryReturnReceipt]]);
   const blocks = new Map([
     ["0x10", { number: "0x10", timestamp: "0x" + buyTimestamp.toString(16) }],
     ["0x11", { number: "0x11", timestamp: "0x" + transferTimestamp.toString(16) }],
     ["0x12", { number: "0x12", timestamp: "0x" + payoutTimestamp.toString(16) }],
     ["0x13", { number: "0x13", timestamp: "0x" + (payoutTimestamp+4n).toString(16) }],
+    ["0x14", { number: "0x14", timestamp: "0x" + (payoutTimestamp+8n).toString(16) }],
   ]);
   const rpc: RpcTransport = async (method, params) => {
     if (method === "eth_chainId") return overrides.chainId ?? "0x1237";
@@ -107,6 +111,10 @@ function fixture(overrides: {
     }
     if (method === "eth_getTransactionByHash") {
       const txHash = String(params[0]).toLowerCase();
+      if (txHash === treasuryReturnHash.toLowerCase()) return {
+        hash:treasuryReturnHash,from:market.marketBuybackWallet,to:market.tokenAddress,
+        input:"0xa9059cbb"+addressWord(participant)+word(150n),value:"0x0",nonce:"0x3",gasPrice:"0x1312d00",
+      };
       if (txHash === saleHash.toLowerCase()) return {
         hash:saleHash,from:participant,to:market.universalRouterAddress,input:"0x1234",value:"0x0",
         nonce:"0x2",gasPrice:"0x1312d00",
@@ -139,7 +147,7 @@ function fixture(overrides: {
     }
     return null;
   };
-  return { rpc, buyHash, transferHash, payoutHash, saleHash };
+  return { rpc, buyHash, transferHash, payoutHash, saleHash, treasuryReturnHash };
 }
 function addressWord(address: string) { return address.slice(2).toLowerCase().padStart(64, "0"); }
 
@@ -420,3 +428,14 @@ test("verifies finalized participant ABC sale and measures actual USDG proceeds"
   assert.ok(verified.executionCostUsdGAtomic>0n);
 });
 
+
+
+test("verifies finalized ABC return from the dedicated return wallet to the exact participant",async()=>{
+ const f=fixture();
+ const verified=await createSettlementVerifier(f.rpc).verifyTreasuryAbcTransfer({
+  sourceWallet:market.marketBuybackWallet,participantWallet:participant,
+  amountAbcAtomic:150n,transactionHash:f.treasuryReturnHash,
+ });
+ assert.equal(verified.amountAbcAtomic,150n);
+ assert.equal(verified.logIndex,11);
+});
