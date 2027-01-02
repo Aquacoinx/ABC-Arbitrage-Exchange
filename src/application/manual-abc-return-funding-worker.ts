@@ -77,15 +77,22 @@ export async function scanManualAbcReturnWalletFunding(input: {
       if (!ADDRESS.test(sender) || amount <= 0n || !Number.isSafeInteger(logIndex) || blockNumber > toBlock) {
         throw new Error("INVALID_MANUAL_ABC_FUNDING_EVENT");
       }
-      const receipt = await input.rpc("eth_getTransactionReceipt", [log.transactionHash]) as Receipt | null;
+      const [receipt, block] = await Promise.all([
+        input.rpc("eth_getTransactionReceipt", [log.transactionHash]) as Promise<Receipt | null>,
+        input.rpc("eth_getBlockByNumber", [log.blockNumber, false]) as Promise<{timestamp?: string} | null>,
+      ]);
       if (!receipt || quantity(receipt.status, "RECEIPT_STATUS") !== 1n ||
           quantity(receipt.blockNumber, "RECEIPT_BLOCK") !== blockNumber ||
           !Array.isArray(receipt.logs) ||
           !receipt.logs.some((entry) => entry.transactionHash?.toLowerCase() === log.transactionHash!.toLowerCase() &&
             entry.logIndex?.toLowerCase() === log.logIndex!.toLowerCase() &&
-            entry.address?.toLowerCase() === market.tokenAddress.toLowerCase())) {
+            entry.address?.toLowerCase() === market.tokenAddress.toLowerCase() &&
+            entry.data?.toLowerCase() === log.data!.toLowerCase() &&
+            entry.topics?.map((topic) => topic.toLowerCase()).join(",") === log.topics!.map((topic) => topic.toLowerCase()).join(",")) ||
+          !block || typeof block.timestamp !== "string") {
         throw new Error("MANUAL_ABC_FUNDING_RECEIPT_NOT_FINALIZED_OR_MISMATCHED");
       }
+      const blockTimestamp = quantity(block.timestamp, "BLOCK_TIMESTAMP");
       const participantSender = await client.query(
         "SELECT 1 FROM abc_private.participant_cycles WHERE lower(wallet_address)=lower($1) LIMIT 1", [sender]);
       if (sender.toLowerCase() === market.centralWallet.toLowerCase() || participantSender.rowCount) {
@@ -101,7 +108,7 @@ export async function scanManualAbcReturnWalletFunding(input: {
           to_timestamp($6))
          ON CONFLICT(event_key) DO NOTHING`,
         [eventKey, amount.toString(), log.transactionHash.toLowerCase(), logIndex, blockNumber.toString(),
-          Math.floor(Date.now() / 1000)]);
+          Number(blockTimestamp)]);
       credited += inserted.rowCount ?? 0;
       if (!inserted.rowCount) ignored++;
     }
