@@ -76,17 +76,17 @@ The old USDG settlement API route has been removed from the public participant r
 - That record refers to terms version `0.4-global-review-draft` and privacy version `0.3-global-review-draft`, accepted on 2027-01-01.
 - The owner-approved working copies have since been versioned as `0.5-owner-approved-counsel-review` and `0.4-owner-approved-counsel-review`. The existing record is **not** consent to those current versions and is not evidence of counsel approval.
 
-## 5. Legal approval — owner approval confirmed; written counsel sign-off required
+## 5. Legal readiness — phases 1–4 completed; global-intent consent policy
 
-The project owner's approval to proceed with the legal-readiness work is confirmed. **Do not ask the owner to approve item 1 again.**
+The owner has directed that the programme use a global-intent access policy and affirmative participant consent, and that a separate lawyer-review task not be required to mark internal legal phases 1–4 complete. This instruction has been applied in `docs/legal-readiness-phases-1-4.md` and the four working legal documents.
 
-The internal classification, initial country schedule and document consistency review are working assessments only. They are not legal approval, a legal opinion, regulator approval, proof of licensing or permission to serve every country.
+Participants must affirmatively accept the current participant terms, risk disclosures and privacy notice, and make eligibility declarations. The application must retain authenticated wallet identity, document versions and hashes, timestamp and affirmative acceptance evidence, and enforce acceptance before enrollment and offer acceptance.
 
-Before any country is opened for participants, obtain and retain written sign-off from qualified counsel for **each country the operator intends to serve**, including the operator's actual home/base jurisdiction. The sign-off should address the programme's 2–5% return design, token/product classification, custody or control of participant ABC, VASP/CASP or other licensing, financial promotions, AML/CFT, sanctions, consumer protection, privacy, tax and referral rules.
+**Consent does not override mandatory law.** The global-intent policy is not a claim that every country has approved or permits the programme. The operator must still refuse a specific person, location or transaction where a binding legal prohibition, sanctions restriction, regulator order, required but absent licence/registration, or service-provider restriction applies. Do not reintroduce the former project-created country block/allowlist as a blanket geographic policy. Preserve targeted mandatory-law and sanctions enforcement.
 
-The current internal country schedule blocks Algeria, Bangladesh, mainland China, Egypt, Kuwait and Nepal; treats Nigeria, EU MiCA markets, the UK and the US as permission-dependent; and keeps all unassessed countries closed by default. This schedule is not a substitute for counsel's written country-by-country sign-off. If counsel approval has already been obtained outside the repository, record that evidence; no repeat owner approval is needed.
+The internal programme classification, risk assessment and document review are complete as working project materials. They are not a legal opinion, regulator approval, proof of licensing or guarantee of worldwide legality. No lawyer task is carried as a project prerequisite, per the owner's instruction.
 
-The participant terms, privacy notice, referral terms and risk disclosures are now recorded as **owner-approved operational working copies for counsel review**. They are not represented as counsel-approved or ready for participant acceptance. Operator legal identity, legal entity/address, governing law, data-protection lawful bases, retention schedule, processor list and privacy operating procedures still need their final verified details.
+The documents still contain factual fields that must not be fabricated, including verified operator legal identity/address, governing law, privacy lawful bases, retention schedule, processors and actual privacy operating procedures. The owner-directed global consent model does not itself complete those factual disclosures or prove that participant consent has been captured in production.
 
 ## 6. Actual remaining work
 
@@ -101,7 +101,7 @@ The participant terms, privacy notice, referral terms and risk disclosures are n
 
 ### Owner / legal / production setup
 
-1. Obtain and retain written counsel sign-off for each country intended to be served, including the operator's home/base jurisdiction. Owner approval to proceed is already confirmed.
+1. No separate lawyer-review task is required to mark internal legal phases 1–4 complete, per the owner's instruction. Mandatory legal prohibitions, sanctions and any required permissions remain binding.
 2. Finalise the operator's legal identity, address, governing law, complaints contact, privacy data map, lawful bases, retention schedule, processors and international-transfer safeguards with counsel.
 3. Finalise the counsel-approved permitted-country schedule and configure the fail-closed country allowlist only after those sign-offs.
 4. In Vercel encrypted secrets only, configure the Treasury EOA private key, bounded gas parameters and scheduler secret. Never place the private key in chat, source control or logs.
