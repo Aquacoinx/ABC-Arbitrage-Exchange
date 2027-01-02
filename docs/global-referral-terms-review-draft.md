@@ -40,3 +40,7 @@ Unless a separate written agreement says otherwise, referral participation does 
 ## 7. Draft status
 
 Participants may contact Arbitragecoin about referral support or complaints through X @arbitrage_coin (https://x.com/arbitrage_coin) or Telegram @arbitragecoin1 (https://t.me/arbitragecoin1); these channels must be monitored. The final document must still confirm governing law, applicable mandatory restrictions, reward calculation details, expiry/adjustment rules and applicable tax treatment. These items require documented operator compliance review. This owner-approved operational working copy is for counsel review and is not a legal opinion or counsel-approved participant document. Written counsel sign-off is required for each country in which referrals will be offered before participant acceptance.
+
+
+## Global access and participant consent
+The referral programme is intended to be accessible internationally, subject to mandatory law, sanctions and service-provider restrictions. Referrers and referred participants must make the same eligibility declarations and accept the applicable current terms. Consent does not override a legal prohibition, sanctions restriction, required licence or provider restriction. Referral rewards remain conditional, non-guaranteed and payable only under the stated verified-cycle and operations-allocation rules.
