@@ -41,13 +41,13 @@ export async function processDueAbcReturnQuotes(input:{
  try{
   await lock.query("SELECT pg_advisory_lock(hashtextextended('abc-participant-return-quote-reservations',0))");held=true;
   const due=await lock.query<DueCycle>(
-   "SELECT s.cycle_id::text,s.wallet_address,s.expires_at,s.created_at,s.deposit_amount_abc_atomic::text,c.purchase_cost_usdg_atomic::text "+
+   "SELECT s.cycle_id::text,s.wallet_address,s.expires_at,s.created_at,s.selected_wait_ms,s.deposit_amount_abc_atomic::text,c.purchase_cost_usdg_atomic::text "+
    "FROM abc_private.participant_abc_cycle_state s JOIN abc_private.participant_cycles c ON c.id=s.cycle_id "+
    "WHERE s.status='DEPOSIT_VERIFIED' AND s.expires_at<=clock_timestamp() AND s.deposit_amount_abc_atomic IS NOT NULL "+
    "AND c.purchase_cost_usdg_atomic>0 AND NOT EXISTS(SELECT 1 FROM abc_private.participant_abc_inventory_reservations r "+
    "WHERE r.cycle_id=s.cycle_id AND r.status='ACTIVE') ORDER BY s.expires_at,s.cycle_id LIMIT $1",[limit]);
   for(const row of due.rows){scanned++;try{
-   const bps=returnBpsForWait(row.expires_at.getTime()-row.created_at.getTime());
+   const bps=returnBpsForWait(row.selected_wait_ms ?? row.expires_at.getTime()-row.created_at.getTime());
    const principal=BigInt(row.purchase_cost_usdg_atomic),deposit=BigInt(row.deposit_amount_abc_atomic);
    const target=(principal*(10000n+bps)+9999n)/10000n;
    if(principal<=0n||deposit<=0n||target<=principal)throw new Error("INVALID_VERIFIED_PARTICIPANT_CYCLE_ECONOMICS");
