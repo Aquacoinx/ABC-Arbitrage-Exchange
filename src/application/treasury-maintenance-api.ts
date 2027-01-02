@@ -37,6 +37,33 @@ export function payoutWorkerFailed(result: Record<string, unknown>): boolean {
     hasPositiveCount(result.receiptReconciliation, "rejected");
 }
 
+export async function recordTreasuryMaintenanceHealth(
+  pool: SqlPool,
+  status: "RUNNING" | "SUCCEEDED" | "FAILED",
+  result: Record<string, unknown> = {},
+  error: string | null = null,
+): Promise<void> {
+  const client = await pool.connect();
+  try {
+    await client.query(
+      `INSERT INTO abc_private.worker_health
+         (worker_name,status,started_at,completed_at,last_error,result,updated_at)
+       VALUES ('treasury-maintenance',$1,clock_timestamp(),
+               CASE WHEN $1='RUNNING' THEN NULL ELSE clock_timestamp() END,
+               $2,$3::jsonb,clock_timestamp())
+       ON CONFLICT(worker_name) DO UPDATE SET
+         status=EXCLUDED.status,
+         started_at=CASE WHEN EXCLUDED.status='RUNNING' THEN clock_timestamp()
+                         ELSE abc_private.worker_health.started_at END,
+         completed_at=EXCLUDED.completed_at,
+         last_error=EXCLUDED.last_error,
+         result=EXCLUDED.result,
+         updated_at=clock_timestamp()`,
+      [status, error, JSON.stringify(result)],
+    );
+  } finally { client.release(); }
+}
+
 /** Scheduled, secret-protected maintenance. Payout health is part of the worker result. */
 export function createTreasuryMaintenanceHandler(
   pool: SqlPool, secret: string | null, rpc: RpcTransport | null,
@@ -54,6 +81,7 @@ export function createTreasuryMaintenanceHandler(
       });
     }
     try {
+      await recordTreasuryMaintenanceHealth(pool, "RUNNING");
       const expiry = await releaseExpiredQuoteReservations(pool, 100);
       const cycleExpiry = await releaseExpiredParticipantCycleQuotes(pool, 100);
       // Manual ABC top-ups are independently verified and credited even while
@@ -110,12 +138,31 @@ export function createTreasuryMaintenanceHandler(
         automatedPayoutReconciliation,
         reconciliation,
       }, (_key, value) => typeof value === "bigint" ? value.toString() : value);
+      const responseStatus = payoutFailed ? 503 : reconciliation.reconciled ? 200 : 409;
+      await recordTreasuryMaintenanceHealth(
+        pool,
+        responseStatus === 200 ? "SUCCEEDED" : "FAILED",
+        {
+          treasuryStatus: reconciliation.reconciled ? "RECONCILED" : "MISMATCH",
+          returnQuotes: {
+            scanned: Number((abcReturnQuotes as {scanned?:number}).scanned ?? 0),
+            queued: Number((abcReturnQuotes as {queued?:number}).queued ?? 0),
+            failed: Number((abcReturnQuotes as {failed?:number}).failed ?? 0),
+          },
+          returnWalletSigner: (automatedPayoutReconciliation as {signerConfiguration?:{abcReturnWalletSigner?:string}}).signerConfiguration?.abcReturnWalletSigner ?? "UNREPORTED",
+          payoutStatus: String((automatedPayoutReconciliation as {status?:unknown}).status ?? "UNKNOWN"),
+          referralRetriesFailed: abcReturnReferralReconciliation.failed,
+          receiptReconciliationStatus: String((receiptReconciliation as {status?:unknown}).status ?? "UNKNOWN"),
+        },
+      );
       return new Response(body, {
-        status: payoutFailed ? 503 : reconciliation.reconciled ? 200 : 409,
+        status: responseStatus,
         headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
       });
     } catch (error) {
-      console.error("[treasury-maintenance] failed", error instanceof Error ? error.message : "unknown error");
+      const reason = error instanceof Error ? error.message.slice(0,160) : "UNKNOWN";
+      try { await recordTreasuryMaintenanceHealth(pool, "FAILED", {}, reason); } catch { /* preserve original failure */ }
+      console.error("[treasury-maintenance] failed", reason);
       return new Response(JSON.stringify({ error: "TREASURY_MAINTENANCE_FAILED" }), {
         status: 503, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
       });
