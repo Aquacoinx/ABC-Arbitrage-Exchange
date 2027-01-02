@@ -13,7 +13,8 @@
     "abc:vault-preflight": "tsx scripts/abc-vault-preflight.ts",
     "abc:generate-payout-signers": "tsx scripts/generate-abc-payout-signers.ts",
     "abc:verify-usdg-decimals": "tsx scripts/abc-verify-usdg-decimals.ts",
-    "abc:verify-vault": "tsx scripts/abc-verify-vault-readonly.ts"
+    "abc:verify-vault": "tsx scripts/abc-verify-vault-readonly.ts",
+    "abc:vault-build": "tsx scripts/abc-vault-build.ts"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
