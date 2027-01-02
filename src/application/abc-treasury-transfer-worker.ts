@@ -161,6 +161,7 @@ export async function processDueAbcTreasuryTransfers(input: {
       rows = r.rows;
     } finally { client.release(); }
 
+    const reservedGasByWallet = new Map<string, bigint>();
     for (const row of rows) {
       try {
         if (!UUID.test(row.cycle_id) || !ADDRESS.test(row.wallet_address)) { skipped++; continue; }
@@ -197,6 +198,15 @@ export async function processDueAbcTreasuryTransfers(input: {
         const maxFee = baseFee * 2n + priority;
         if (gasLimit > input.maxGasLimit || maxFee > input.maxFeePerGasWei ||
             priority > input.maxPriorityFeePerGasWei || priority > maxFee) throw new Error("ABC transfer gas terms exceed configured caps");
+        const sourceWalletKey = sourceWallet.toLowerCase();
+        const alreadyReservedGas = reservedGasByWallet.get(sourceWalletKey) ?? 0n;
+        const nativeBalance = word(await input.rpc("eth_getBalance", [sourceWallet, "latest"]), "ABC source-wallet native balance");
+        const maximumGasCost = gasLimit * maxFee;
+        if (nativeBalance < alreadyReservedGas + maximumGasCost) {
+          throw new Error("Configured ABC source wallet has insufficient native ETH for the maximum transaction gas cost");
+        }
+        // Reserve the worst-case gas locally for this batch so multiple queued transfers cannot overcommit one wallet.
+        reservedGasByWallet.set(sourceWalletKey, alreadyReservedGas + maximumGasCost);
         const raw = await signer.signTransaction({
           chainId: 4663, to: market.tokenAddress, data, valueWei: 0n, gasLimit,
           maxFeePerGasWei: maxFee, maxPriorityFeePerGasWei: priority, nonce: word(nonceRaw, "pending nonce"),
