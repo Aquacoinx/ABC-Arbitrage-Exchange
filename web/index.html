@@ -1254,15 +1254,11 @@ function renderTreasuryPendingSettlements(pending) {
   }
 }
 async function loadTreasuryPendingSettlements() {
-  $("treasury-settlement-feedback").textContent = "Loading pending participant settlements…";
-  try {
-    const body = await treasurySettlementRequest();
-    renderTreasuryPendingSettlements(Array.isArray(body.pending) ? body.pending : []);
-    $("treasury-settlement-feedback").textContent = "Pending settlement list refreshed. Use the connected EVM wallet for an authorized payout, or verify an existing payout hash.";
-  } catch (error) {
-    $("treasury-settlement-feedback").textContent = error instanceof Error ? error.message : "Pending settlement list unavailable.";
-  }
+  renderTreasuryPendingSettlements([]);
+  $("treasury-settlement-feedback").textContent =
+    "Legacy USDG participant payouts are retired. Participant returns are ABC transfers from the approved ABC Treasury wallet.";
 }
+$("treasury-settlement-refresh").disabled = true;
 $("treasury-settlement-refresh").addEventListener("click", () => void loadTreasuryPendingSettlements());
 
 async function treasuryExecutionPolicyStatus() {
@@ -1367,16 +1363,10 @@ $("treasury-record-claim").addEventListener("click", async () => {
   } finally { button.disabled = false; }
 });
 
-function renderLatestSettlement(settlement) {
-  const card = $("latest-settlement-card");
-  if (!settlement) { card.hidden = true; return; }
-  card.hidden = false;
-  const bps = Number(settlement.realizedReturnBps || 0);
-  $("latest-settlement-return").textContent = usdG(settlement.realizedReturnUsdGAtomic || "0") + " USDG (" + (bps / 100).toFixed(2) + "%)";
-  $("latest-settlement-paid").textContent = usdG(settlement.projectPaidUsdGAtomic || "0") + " USDG";
-  $("latest-settlement-abc").textContent = formatAbc(settlement.projectReceivedAbcAtomic || "0") + " ABC";
-  $("latest-settlement-date").textContent = new Date(settlement.settledAt).toLocaleString();
-  $("latest-settlement-tx").textContent = "Verified treasury payout transaction: " + settlement.payoutTransactionHash;
+function renderLatestSettlement(_settlement) {
+  // The legacy USDG settlement record is not the ABC-native participant return.
+  // Current cycle status and its finalized ABC receipt are shown in the ABC cycle panel.
+  $("latest-settlement-card").hidden = true;
 }
 
 function quoteFeedback(message, state = "info") {
@@ -1397,6 +1387,13 @@ function formatAbc(atomic) {
 }
 function renderActiveQuote(quote) {
   const panel = $("quote-result");
+  // The old USDG payout quote/settlement flow is retired; the ABC cycle flow is authoritative.
+  if (quote) {
+    panel.hidden = true;
+    $("settlement-buy-form").hidden = true;
+    $("settlement-payout-form").hidden = true;
+    return;
+  }
   if (!quote) {
     panel.hidden = true; lastQuoteView = null; activeQuoteId = "";
     $("settlement-buy-form").hidden = true;
