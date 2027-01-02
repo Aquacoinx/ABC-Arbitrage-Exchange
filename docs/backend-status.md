@@ -89,7 +89,7 @@ A successful CI run and read-only rehearsal validate the locked-down release and
 
 ## 5. Global participant terms and consent — outstanding launch blocker
 
-The project owner has specified an intended international audience of crypto traders worldwide. This is an intended market, not blanket legal permission to offer the programme in every country.
+The project owner has approved proceeding with the legal-readiness work and has specified an intended international audience of crypto traders worldwide. This is an intended market, not blanket legal permission to offer the programme in every country.
 
 Draft documents have now been prepared on `main` for professional review:
 - `docs/global-participant-terms-review-draft.md` — global participant terms and risk allocation.
@@ -97,7 +97,7 @@ Draft documents have now been prepared on `main` for professional review:
 - `docs/global-referral-terms-review-draft.md` — referral eligibility, 10% realized-return basis, operations-only funding and withdrawal rules.
 - `docs/participant-terms-and-risk-disclosures-draft.md` — original programme mechanics and risk disclosure draft.
 
-All remain explicitly **DRAFT — NOT APPROVED FOR PUBLICATION OR PARTICIPANT ACCEPTANCE**. The documents intentionally do not invent the operator's legal identity, registration, governing law, support contacts, retention periods, lawful bases or permitted-country list.
+The project owner's approval to proceed with the legal-readiness work is confirmed and is not an outstanding owner-approval task. These files are counsel-review working copies, not evidence of written legal approval for publication or participant acceptance. The repository does not contain jurisdiction-specific counsel sign-off; if that sign-off has already been obtained outside the repository, record the evidence and mark it complete rather than asking the owner to approve item 1 again. The documents intentionally do not invent the operator's legal identity, registration, governing law, support contacts, retention periods, lawful bases or permitted-country list.
 
 Before accepting participants into a live offer programme:
 1. Complete and approve the operator identity, privacy data map, retention schedule, processor list, transfer safeguards and complaint contact.
@@ -110,7 +110,7 @@ The production database currently has no terms/consent/acceptance table. Do not 
 
 ## 6. Actual remaining launch gates
 
-1. **Terms and participant readiness:** review drafts exist and consent capture/enforcement is implemented. The single existing record is tied to draft versions and is not launch consent. Obtain written legal/privacy approval, finalise document hashes and versions, and configure the counsel-approved country allowlist. The application now fails closed until those items are configured.
+1. **Terms and participant readiness:** owner approval to proceed is confirmed. Consent capture/enforcement is implemented. The single existing record is tied to review versions and is not launch consent. Record counsel's written approval (if not already held outside the repository), finalise document hashes and versions, and configure the counsel-approved country allowlist. The application now fails closed until those items are configured.
 2. **Production settlement evidence:** the existing production cycle is purchase-verified but not settled. A complete finalized participant ABC return transfer and matching ABC receipt record has not yet been evidenced. Do not create a live test transaction merely to satisfy this evidence gate while execution is disabled.
 3. **Final integrated release review:** retain the successful CI evidence and perform final review of the locked-down production configuration, auth isolation, queue lifecycle, quote reservations, settlement verification, referral eligibility, audit trail, recovery and failure handling. Do not describe read-only tests as a live settlement.
 4. **Separate activation authorization:** obtain explicit approval before changing any production financial-execution controls or enabling quotes, signing, swaps, broadcasts, transfers or payouts. The existing approval for the safety deployment does not authorize financial activation.
