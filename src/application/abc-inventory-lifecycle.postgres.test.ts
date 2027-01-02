@@ -96,6 +96,12 @@ test("ABC lifecycle records verified buyback inventory, reserves it, and cancels
       pool,cycleId:settlementCycle.cycleId,transactionHash:returnHash,logIndex:5,
       blockNumber:125n,blockTimestamp:new Date(expiry.getTime()+1000),actualAmountAbcAtomic:150n,
     });
+    // The worker may retry journal reconciliation after a crash; the same finalized
+    // receipt must not debit Treasury inventory or fail after settlement is committed.
+    await recordFinalizedParticipantAbcReturn({
+      pool,cycleId:settlementCycle.cycleId,transactionHash:returnHash,logIndex:5,
+      blockNumber:125n,blockTimestamp:new Date(expiry.getTime()+1000),actualAmountAbcAtomic:150n,
+    });
     const settled=await pool.query<{status:string;reservation_status:string}>(
       `SELECT s.status,r.status AS reservation_status FROM abc_private.participant_abc_cycle_state s
         JOIN abc_private.participant_abc_inventory_reservations r ON r.cycle_id=s.cycle_id
