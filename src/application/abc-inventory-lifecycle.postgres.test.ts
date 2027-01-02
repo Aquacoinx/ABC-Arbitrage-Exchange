@@ -229,7 +229,7 @@ test("ABC lifecycle records verified buyback inventory, reserves it, and cancels
     // Early cancellation before any deposit closes the holding cycle without creating custody.
     const earlyWallet="0x"+randomBytes(20).toString("hex");
     const earlyCycle=await createCycle(earlyWallet,now);createdIds.push(earlyCycle);
-    await createAbcParticipantCycle({pool,cycleId:earlyCycle.cycleId,walletAddress:earlyWallet,waitMs:3_600_000,now});
+    await createAbcParticipantCycle({pool,cycleId:earlyCycle.cycleId,walletAddress:earlyWallet,waitMs:3_700_000,now});
     const early=await requestAbcCycleCancellation(pool,earlyCycle.cycleId,earlyWallet,now);
     assert.equal(early.status,"CANCELLED");
     assert.equal(early.refundAmountAbcAtomic,null);
@@ -237,13 +237,13 @@ test("ABC lifecycle records verified buyback inventory, reserves it, and cancels
     // A deposit finalized after expiry must be rejected and its transaction rolled back.
     const expiredWallet="0x"+randomBytes(20).toString("hex");
     const expiredCycle=await createCycle(expiredWallet,now);createdIds.push(expiredCycle);
-    await createAbcParticipantCycle({pool,cycleId:expiredCycle.cycleId,walletAddress:expiredWallet,waitMs:3_600_000,now});
+    await createAbcParticipantCycle({pool,cycleId:expiredCycle.cycleId,walletAddress:expiredWallet,waitMs:3_700_000,now});
     const lateExpiry=new Date(now.getTime()-1000);
     await pool.query(
       `UPDATE abc_private.participant_abc_cycle_state
           SET status='DEPOSIT_REQUESTED',created_at=$2,expires_at=$3,deposit_requested_at=$4
         WHERE cycle_id=$1`,
-      [expiredCycle.cycleId,new Date(lateExpiry.getTime()-3_600_000),lateExpiry,new Date(lateExpiry.getTime()-60_000)]);
+      [expiredCycle.cycleId,new Date(lateExpiry.getTime()-3_700_000),lateExpiry,new Date(lateExpiry.getTime()-60_000)]);
     await assert.rejects(recordFinalizedParticipantAbcDeposit({
       pool,cycleId:expiredCycle.cycleId,walletAddress:expiredWallet,amountAbcAtomic:10n,
       transactionHash:hash(),logIndex:1,blockNumber:130n,blockTimestamp:new Date(lateExpiry.getTime()+1),
@@ -257,13 +257,13 @@ test("ABC lifecycle records verified buyback inventory, reserves it, and cancels
     // An otherwise valid expired deposit cannot reserve more ABC than verified Treasury inventory.
     const poorWallet="0x"+randomBytes(20).toString("hex");
     const poorCycle=await createCycle(poorWallet,now);createdIds.push(poorCycle);
-    const poorExpiry=await createAbcParticipantCycle({pool,cycleId:poorCycle.cycleId,walletAddress:poorWallet,waitMs:3_600_000,now});
+    const poorExpiry=await createAbcParticipantCycle({pool,cycleId:poorCycle.cycleId,walletAddress:poorWallet,waitMs:3_700_000,now});
     await requestDueAbcDeposits(pool,100,new Date(poorExpiry.getTime()-3_600_000));
     const poorDepositHash=hash();
     await recordFinalizedParticipantAbcDeposit({pool,cycleId:poorCycle.cycleId,walletAddress:poorWallet,
       amountAbcAtomic:100n,transactionHash:poorDepositHash,logIndex:1,blockNumber:131n,blockTimestamp:new Date(now.getTime()+1)});
     await pool.query("UPDATE abc_private.participant_abc_cycle_state SET created_at=$2,expires_at=$3,deposit_requested_at=$4 WHERE cycle_id=$1",
-      [poorCycle.cycleId,new Date(now.getTime()-3_600_000),new Date(now.getTime()-1),new Date(now.getTime()-3_600_000)]);
+      [poorCycle.cycleId,new Date(now.getTime()-3_700_000),new Date(now.getTime()-1),new Date(now.getTime()-60_000)]);
     await assert.rejects(reserveTreasuryAbcInventory({pool,cycleId:poorCycle.cycleId,returnAmountAbcAtomic:10n**30n,now:new Date()}),
       /INSUFFICIENT_VERIFIED_TREASURY_ABC/);
     const poorCheck=await pool.query<{status:string;reservations:string}>(
