@@ -76,34 +76,53 @@ The old USDG settlement API route has been removed from the public participant r
 - That record refers to terms version `0.4-global-review-draft` and privacy version `0.3-global-review-draft`, accepted on 2027-01-01.
 - The owner-approved working copies have since been versioned as `0.5-owner-approved-counsel-review` and `0.4-owner-approved-counsel-review`. The existing record is **not** consent to those current versions and is not evidence of counsel approval.
 
-## 5. Legal readiness — phases 1–4 completed; global-intent consent policy
+## 4. Security and production configuration
 
-The owner has directed that the programme use a global-intent access policy and affirmative participant consent, and that a separate lawyer-review task not be required to mark internal legal phases 1–4 complete. This instruction has been applied in `docs/legal-readiness-phases-1-4.md` and the four working legal documents.
+The deployed production release remains a locked safety release. No production environment variables were changed and no deployment was made during this work.
 
-Participants must affirmatively accept the current participant terms, risk disclosures and privacy notice, and make eligibility declarations. The application must retain authenticated wallet identity, document versions and hashes, timestamp and affirmative acceptance evidence, and enforce acceptance before enrollment and offer acceptance.
+The financial controls remain disabled:
 
-**Consent does not override mandatory law.** The global-intent policy is not a claim that every country has approved or permits the programme. The operator must still refuse a specific person, location or transaction where a binding legal prohibition, sanctions restriction, regulator order, required but absent licence/registration, or service-provider restriction applies. Do not reintroduce the former project-created country block/allowlist as a blanket geographic policy. Preserve targeted mandatory-law and sanctions enforcement.
+- `ABC_PARTICIPANT_PURCHASE_ENABLED=false`
+- `ABC_PARTICIPANT_RETURN_ENABLED=false`
+- `ABC_EXECUTION_ENABLED=false`
+- `ABC_SIGNING_ENABLED=false`
+- `ABC_BROADCASTING_ENABLED=false`
+- `ABC_EMERGENCY_PAUSED=true`
+- `ABC_QUOTE_POLICY_ENABLED=false`
 
-The internal programme classification, risk assessment and document review are complete as working project materials. They are not a legal opinion, regulator approval, proof of licensing or guarantee of worldwide legality. No lawyer task is carried as a project prerequisite, per the owner's instruction.
+The legacy USDG participant payout route is retired. The current ABC transfer worker requires all explicit transfer/execution/signing/broadcasting gates and the emergency pause to permit execution. Do not change these controls as part of code verification.
 
-The documents still contain factual fields that must not be fabricated, including verified operator legal identity/address, governing law, privacy lawful bases, retention schedule, processors and actual privacy operating procedures. The owner-directed global consent model does not itself complete those factual disclosures or prove that participant consent has been captured in production.
+The Treasury address is an EIP-7702 delegated EOA. The configured Treasury signing secret must derive the approved Treasury EOA address; it must never be shared in chat. The read-only diagnostic confirms one ABC transfer is covered at observed fees only. The worker must check actual maximum gas cost before signing and broadcasting.
+
+All listed `abc_private` tables currently have RLS enabled. The production `participant_consents` table has one record for prior document versions only; it is not acceptance of the current owner-approved working copies. The current Supabase Security Advisor warning previously observed is **Leaked Password Protection Disabled**; the configured sign-in path is wallet/Web3 authentication.
+
+A successful CI run, mock integration test and read-only market rehearsal do not prove a live participant payout or current verified ABC inventory.
+
+## 5. Legal approval — owner approval confirmed; written counsel sign-off required
+
+The project owner's approval to proceed with legal review is confirmed. **Do not ask the owner to approve item 1 again.**
+
+The owner intends the programme to be available internationally, but that product intent is not permission to serve every country. Before any country is opened for participants, obtain and retain written sign-off from qualified counsel for **each country the operator intends to serve**, including the operator's actual home/base jurisdiction. The written sign-off must address the programme's 2–5% return design, token/product classification, custody or control of participant ABC, VASP/CASP or other licensing, financial promotions, AML/CFT, sanctions, consumer protection, privacy, tax and referral rules.
+
+Participant consent is required but **does not replace legal sign-off, a licence, registration, sanctions controls or mandatory consumer/privacy rights**. Countries without documented counsel sign-off remain unavailable. The server-side allowed-country list must be a positive list of countries actually approved for service; do not infer approval from a country being absent from a block list. Include the operator's actual home/base jurisdiction explicitly (Nigeria, if that is the operator's base).
+
+The participant terms, privacy notice, referral terms and risk disclosures are recorded as **owner-approved operational working copies for counsel review**. They are not represented as counsel-approved or ready for participant acceptance. Operator legal identity, legal entity/address, governing law, complaints contact, data-protection lawful bases, retention schedule, processor list and privacy operating procedures still need their final verified details.
 
 ## 6. Actual remaining work
 
 ### Code / verification
 
 1. **Reconcile the ABC Treasury inventory ledger.** The chain shows approximately 520,488.681 ABC, but the production inventory ledger has zero credits and the scanner cursor is only at block 30,000. Verify the actual finalized inbound funding transaction(s), correct the scanner's historical catch-up/backfill starting point, and confirm the ledger credit before any reservation is allowed. Do not invent or manually fabricate a ledger credit.
-2. **Treasury signer/gas setup:** EIP-7702 classification and read-only gas estimate are complete. The owner must configure the Treasury EOA key in Vercel encrypted secrets only, verify the key derives the approved address, set conservative gas limits, and maintain gas for the intended batch. The read-only check currently covers one transfer at observed fees only.
-3. **Keep the legacy USDG settlement path retired.** The public route is removed and the Treasury endpoint returns 410; do not re-enable it. The ABC-native `/api/cycle` flow is the participant settlement path.
+2. **Reconcile creator-fee scan lag.** The live chain scan sees 62 hook-fee events / 33.112369 USDG creator accrual, while the database has 58 receipts / 32.074274 USDG. Reconcile the four missing events before treating the accrued 80% budget as fully current.
+3. **Treasury signer/gas setup:** EIP-7702 classification and read-only gas estimate are complete. The owner must configure the Treasury EOA key in Vercel encrypted secrets only, verify the key derives the approved address, set conservative gas limits, and maintain gas for the intended batch. The read-only check currently covers one transfer at observed fees only.
 4. **Retain the integrated test evidence.** The passing test covers fresh quote → exact ABC reservation → submitted ABC return → finalized ABC receipt → participant sale. The separate transfer-worker test covers signing, journaling and broadcasting the exact reserved ABC amount. Continue to require passing CI for subsequent code changes.
-5. **Reconcile creator-fee scan lag.** The live chain scan sees 62 hook-fee events / 33.112369 USDG creator accrual, while the database has 58 receipts / 32.074274 USDG. Reconcile the four missing events before treating the accrued 80% budget as fully current.
-6. **Do not infer production completion from tests.** There is currently no ABC-native production cycle state, no verified ABC inventory ledger credit and no finalized ABC return receipt.
+5. **Do not infer production completion from tests.** There is currently no ABC-native production cycle state, no verified ABC inventory ledger credit and no finalized ABC return receipt.
 
 ### Owner / legal / production setup
 
-1. No separate lawyer-review task is required to mark internal legal phases 1–4 complete, per the owner's instruction. Mandatory legal prohibitions, sanctions and any required permissions remain binding.
+1. Obtain and retain written counsel sign-off for every country intended to be served, including the operator's home/base jurisdiction. The owner's approval to proceed is already confirmed; do not ask for owner re-approval.
 2. Finalise the operator's legal identity, address, governing law, complaints contact, privacy data map, lawful bases, retention schedule, processors and international-transfer safeguards with counsel.
-3. Finalise the counsel-approved permitted-country schedule and configure the fail-closed country allowlist only after those sign-offs.
+3. Build the positive allowed-country list only from countries with documented written counsel sign-off. Keep all other countries closed.
 4. In Vercel encrypted secrets only, configure the Treasury EOA private key, bounded gas parameters and scheduler secret. Never place the private key in chat, source control or logs.
 5. Manually ensure the approved ABC Treasury has enough ABC and native ETH for the exact reserved returns and maximum gas cost. Manual market buying and wallet funding remain owner operations.
 6. Complete the final code/configuration review. Activation requires a separate explicit owner approval; no quote, signing, swap, broadcast, ABC transfer or payout control is to be enabled before that approval.
