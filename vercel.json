@@ -2,7 +2,8 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "git": {
     "deploymentEnabled": {
-      "integration/pons-v4-readonly-quotes-verify": false
+      "integration/pons-v4-readonly-quotes-verify": false,
+      "main": false
     }
   },
   "crons": [
