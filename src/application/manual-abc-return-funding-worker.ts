@@ -93,13 +93,10 @@ export async function scanManualAbcReturnWalletFunding(input: {
         throw new Error("MANUAL_ABC_FUNDING_RECEIPT_NOT_FINALIZED_OR_MISMATCHED");
       }
       const blockTimestamp = quantity(block.timestamp, "BLOCK_TIMESTAMP");
-      // Participant deposits go to Central Treasury, not this return wallet.
-      // Do not exclude a sender merely because it is also a participant wallet:
-      // a legitimate manual top-up may originate from that address.
-      if (sender.toLowerCase() === market.centralWallet.toLowerCase()) {
-        ignored++;
-        continue;
-      }
+      // Any finalized ABC transfer into the approved ABC Treasury wallet is
+      // eligible manual inventory funding, including top-ups sent by the
+      // approved central wallet. Participant deposits to the central wallet
+      // are not returned by this destination-filtered log query.
       const eventKey = "abc-manual-return-funding:" + log.transactionHash.toLowerCase() + ":" + logIndex;
       const inserted = await client.query(
         `INSERT INTO abc_private.treasury_abc_inventory_ledger
