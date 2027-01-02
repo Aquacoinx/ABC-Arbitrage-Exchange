@@ -234,4 +234,13 @@ create table if not exists abc_private.worker_health (
   )
 );
 alter table abc_private.worker_health enable row level security;
-revoke all on abc_private.worker_health from public, anon, authenticated;
+revoke all on abc_private.worker_health from public;
+do $
+begin
+  if exists (select 1 from pg_roles where rolname = 'anon') then
+    execute 'revoke all on abc_private.worker_health from anon';
+  end if;
+  if exists (select 1 from pg_roles where rolname = 'authenticated') then
+    execute 'revoke all on abc_private.worker_health from authenticated';
+  end if;
+end $;
