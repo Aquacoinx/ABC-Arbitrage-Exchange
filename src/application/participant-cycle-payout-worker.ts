@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { keccak256, toHex } from "viem";
+import { decodeFunctionData, keccak256, toFunctionSelector, toHex } from "viem";
 import type { SqlPool } from "./quote-issuer.js";
 import type { RpcTransport } from "./pons-v4-readonly-provider.js";
 import type { ExecutionRequest } from "./execution-controller.js";
 import type { VaultPayoutCall } from "./treasury-vault-call.js";
-import { encodeVaultPayoutCall } from "./treasury-vault-call.js";
+import { ABC_RECIPIENT_TREASURY_VAULT_ABI, encodeVaultPayoutCall } from "./treasury-vault-call.js";
 import { createVaultPayoutReceiptVerifier } from "./vault-payout-receipt-verifier.js";
 import { getOperatorCycle, finalizeParticipantCyclePayout } from "./settlement-api.js";
 import { accrueParticipantCycleReferralReward } from "./referral-accounting.js";
@@ -98,6 +98,54 @@ export async function processDueParticipantCyclePayouts(input:{
  return {scanned:rows.length,submitted,alreadySubmitted,skipped,failed};
 }
 
+const USED_PAYOUT_ID_SELECTOR = toFunctionSelector("usedPayoutId(bytes32)");
+
+async function markSubmittedPayoutDeadIfProven(input: {
+ pool: SqlPool; rpc: RpcTransport; journalId: string; transactionHash: string;
+ vaultAddress: string; requestData: string;
+}): Promise<boolean> {
+ const finalizedRaw = await input.rpc("eth_getBlockByNumber", ["finalized", false]);
+ if (!finalizedRaw || typeof finalizedRaw !== "object") return false;
+ const finalized = finalizedRaw as { number?: unknown; timestamp?: unknown };
+ if (typeof finalized.number !== "string" || typeof finalized.timestamp !== "string") return false;
+ const finalizedNumber = BigInt(finalized.number);
+ const finalizedTimestamp = BigInt(finalized.timestamp);
+ const decoded = decodeFunctionData({
+  abi: ABC_RECIPIENT_TREASURY_VAULT_ABI,
+  data: input.requestData as `0x${string}`,
+ });
+ if (decoded.functionName !== "executePayout") return false;
+ const payoutId = decoded.args[2];
+ const expiry = decoded.args[4];
+ const receiptRaw = await input.rpc("eth_getTransactionReceipt", [input.transactionHash]);
+ let reason: string | null = null;
+ if (receiptRaw && typeof receiptRaw === "object") {
+  const receipt = receiptRaw as { status?: unknown; blockNumber?: unknown };
+  if (receipt.status !== "0x0" || typeof receipt.blockNumber !== "string") return false;
+  if (BigInt(receipt.blockNumber) > finalizedNumber) return false;
+  reason = "FINALIZED_REVERTED_TRANSACTION";
+ } else {
+  if (finalizedTimestamp <= expiry) return false;
+  const usedRaw = await input.rpc("eth_call", [{
+   to: input.vaultAddress,
+   data: USED_PAYOUT_ID_SELECTOR + payoutId.slice(2),
+  }, finalized.number]);
+  if (typeof usedRaw !== "string" || !/^0x[0-9a-f]{64}$/i.test(usedRaw)) return false;
+  if (BigInt(usedRaw) !== 0n) return false;
+  reason = "EXPIRED_AND_UNUSED_PAYOUT_ID";
+ }
+ const client = await input.pool.connect();
+ try {
+  const updated = await client.query(
+   `UPDATE abc_private.execution_journal
+       SET status='DEAD',failure_reason=$2,updated_at=clock_timestamp()
+     WHERE id=$1 AND status='SUBMITTED'`,
+   [input.journalId, reason],
+  );
+  return updated.rowCount === 1;
+ } finally { client.release(); }
+}
+
 /** Finalizes only vault payouts whose exact call, events and chain finality have been verified. */
 export async function reconcileSubmittedVaultPayouts(input:{
  pool:SqlPool; rpc:RpcTransport; executorAddress:string; vaultAddress:string;
@@ -137,6 +185,12 @@ export async function reconcileSubmittedVaultPayouts(input:{
     maxPriorityFeePerGasWei:BigInt(p.maxPriorityFeePerGasWei as string),nonce:BigInt(p.nonce as string),
     amountUsdGAtomic:BigInt(p.amountUsdGAtomic as string),expiresAtMs:p.expiresAtMs,idempotencyKey:row.idempotency_key,
    };
+   const markedDead = await markSubmittedPayoutDeadIfProven({
+    pool: input.pool, rpc: input.rpc, journalId: row.id,
+    transactionHash: row.transaction_hash, vaultAddress: input.vaultAddress,
+    requestData: request.data,
+   });
+   if (markedDead) { rejected++; continue; }
    const cycle=await getOperatorCycle(input.pool,match[1]!);
    if(!cycle) throw new Error("Queued participant cycle not found for verified payout");
    const payout=await verifier.verify({
