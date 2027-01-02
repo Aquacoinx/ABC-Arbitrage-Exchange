@@ -35,6 +35,8 @@ for (const side of ["BUY", "SELL"] as const) {
     assert.equal(word(tx.data, tupleOffset + 5 * 32), side === "SELL" ? 1n : 0n);
     assert.equal(word(tx.data, tupleOffset + 6 * 32), amount);
     assert.equal(word(tx.data, tupleOffset + 7 * 32), minimum);
+    assert.equal(word(tx.data, tupleOffset + 9 * 32), 320n);
+    assert.equal(bytes(tx.data, tupleOffset + 320), market.hookData.toLowerCase());
     const secondParamOffset = paramsArrayOffset + 32 + Number(word(tx.data, paramsArrayOffset + 64)) + 32;
     const thirdParamOffset = paramsArrayOffset + 32 + Number(word(tx.data, paramsArrayOffset + 96)) + 32;
     const inputCurrency = side === "SELL" ? market.currency0 : market.currency1;
