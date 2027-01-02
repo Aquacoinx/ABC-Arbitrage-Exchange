@@ -10,7 +10,9 @@ import {
   recordFinalizedTreasuryAbcBuyback,
   markAbcReturnSubmitted,
   recordFinalizedParticipantAbcReturn,
+  recordFinalizedParticipantAbcSale,
 } from "./abc-inventory-lifecycle.js";
+import { accrueSettledAbcReturnReferralReward } from "./abc-return-referral-accounting.js";
 import { ABC_PONS_V4_MARKET as market } from "./abc-pons-v4-market.js";
 import { processDueAbcReturnQuotes } from "./abc-return-quote-worker.js";
 import { returnBpsForWait } from "../domain/dynamic-quote.js";
@@ -53,6 +55,14 @@ test("ABC lifecycle records verified buyback inventory, reserves it, and cancels
   const settlementCycle=await createCycle(participantWallet,now);
   const cancellationWallet="0x"+randomBytes(20).toString("hex");
   const cancellationCycle=await createCycle(cancellationWallet,now);
+  const referrerWallet="0x"+randomBytes(20).toString("hex");
+  const referrerResult=await pool.query<{id:string}>(
+    "INSERT INTO abc_private.traders(wallet_address,status) VALUES($1,'ACTIVE') RETURNING id",
+    [referrerWallet],
+  );
+  const referrerTraderId=referrerResult.rows[0]!.id;
+  await pool.query("UPDATE abc_private.traders SET referred_by_trader_id=$2 WHERE id=$1",
+    [settlementCycle.traderId,referrerTraderId]);
   const createdIds=[buybackCycle,settlementCycle,cancellationCycle];
   const buybackHash=hash();
   const buybackTime=new Date(now.getTime()+30*60_000);
@@ -126,6 +136,34 @@ test("ABC lifecycle records verified buyback inventory, reserves it, and cancels
     assert.equal(settled.rows[0]?.status,"SETTLED");
     assert.equal(settled.rows[0]?.reservation_status,"CONSUMED");
 
+    const saleHash=hash();
+    await recordFinalizedParticipantAbcSale({
+      pool,cycleId:settlementCycle.cycleId,walletAddress:participantWallet,
+      transactionHash:saleHash,saleLogIndex:8,abcSpentAtomic:returnAmount,
+      usdGReceivedAtomic:150n,executionCostUsdGAtomic:10n,
+      blockNumber:126n,blockTimestamp:new Date(expiry.getTime()+2_000),
+    });
+    const referral=await accrueSettledAbcReturnReferralReward(pool,settlementCycle.cycleId);
+    assert.equal(referral.accrued,true);
+    assert.equal(referral.rewardUsdGAtomic,4n);
+    const referralRows=await pool.query<{rewards:string;ledger:string;realized:string}>(
+      `SELECT
+        (SELECT count(*)::text FROM abc_private.referral_rewards WHERE participant_cycle_id=$1) AS rewards,
+        (SELECT count(*)::text FROM abc_private.referral_ledger WHERE referrer_trader_id=$2 AND event_type='REWARD_ACCRUAL') AS ledger,
+        (SELECT realized_additional_return_usdg_atomic::text FROM abc_private.referral_rewards WHERE participant_cycle_id=$1) AS realized`,
+      [settlementCycle.cycleId,referrerTraderId],
+    );
+    assert.equal(referralRows.rows[0]?.rewards,"1");
+    assert.equal(referralRows.rows[0]?.ledger,"1");
+    assert.equal(referralRows.rows[0]?.realized,"40");
+    const duplicateReferral=await accrueSettledAbcReturnReferralReward(pool,settlementCycle.cycleId);
+    assert.equal(duplicateReferral.accrued,false);
+    const referralCount=await pool.query<{count:string}>(
+      "SELECT count(*)::text AS count FROM abc_private.referral_rewards WHERE participant_cycle_id=$1",
+      [settlementCycle.cycleId],
+    );
+    assert.equal(referralCount.rows[0]?.count,"1");
+
     const cancelExpiry=await createAbcParticipantCycle({
       pool,cycleId:cancellationCycle.cycleId,walletAddress:cancellationWallet,waitMs:7_200_000,now,
     });
@@ -157,6 +195,8 @@ test("ABC lifecycle records verified buyback inventory, reserves it, and cancels
     assert.equal(cancelled.rows[0]?.status,"CANCELLED");
     assert.equal(cancelled.rows[0]?.amount,"0");
   } finally {
+    await pool.query("DELETE FROM abc_private.referral_ledger WHERE referrer_trader_id=$1",[referrerTraderId]).catch(()=>{});
+    await pool.query("DELETE FROM abc_private.referral_rewards WHERE participant_cycle_id=$1",[settlementCycle.cycleId]).catch(()=>{});
     for(const item of createdIds){
       await pool.query("DELETE FROM abc_private.treasury_abc_inventory_ledger WHERE cycle_id=$1 OR buyback_cycle_id=$1",[item.cycleId]);
       await pool.query("DELETE FROM abc_private.participant_abc_inventory_reservations WHERE cycle_id=$1",[item.cycleId]);
@@ -165,5 +205,6 @@ test("ABC lifecycle records verified buyback inventory, reserves it, and cancels
       await pool.query("DELETE FROM abc_private.participant_cycles WHERE id=$1",[item.cycleId]);
       await pool.query("DELETE FROM abc_private.traders WHERE id=$1",[item.traderId]);
     }
+    await pool.query("DELETE FROM abc_private.traders WHERE id=$1",[referrerTraderId]);
   }
 });
