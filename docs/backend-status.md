@@ -26,6 +26,8 @@ The ABC-only application targets Robinhood Chain (chain ID 4663) and includes:
 - Referral accrual for completed, verified, profitable settlements, with idempotency and separate referral accounting.
 - PostgreSQL schema/concurrency tests, application integration tests, read-only market checks and settlement/quote rehearsal tests.
 
+The legacy USDG participant settlement route has been removed from the public participant API, and `/api/treasury/settlements` now returns HTTP 410. The old USDG settlement handler remains only as unexposed legacy source/test code; the active participant cycle route is `/api/cycle`, with ABC return transfer/reconciliation handled by the guarded Treasury worker.
+
 These capabilities are implemented and tested. They are not evidence that a live participant payout has completed.
 
 ## 2. Production accounting evidence — checked 2027-01-01
