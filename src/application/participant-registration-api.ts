@@ -184,7 +184,7 @@ export function createParticipantRegistrationHandler(
           }
         }
         if (!generatedReferralCode) throw new Error("Could not allocate a unique referral code");
-        if (newlyCreatedTrader && suppliedReferralCode) {
+        if (suppliedReferralCode) {
           const referrer = await client.query<{ id: string }>(
             "SELECT id FROM abc_private.traders WHERE referral_code=$1 AND status='ACTIVE' FOR UPDATE",
             [suppliedReferralCode],
@@ -198,10 +198,21 @@ export function createParticipantRegistrationHandler(
             await client.query("ROLLBACK"); open = false;
             return json(400, { error: "SELF_REFERRAL_NOT_ALLOWED" });
           }
-          await client.query(
-            "UPDATE abc_private.traders SET referred_by_trader_id=$2,updated_at=clock_timestamp() WHERE id=$1 AND referred_by_trader_id IS NULL",
-            [trader.id, referrerId],
-          );
+          if (newlyCreatedTrader) {
+            await client.query(
+              "UPDATE abc_private.traders SET referred_by_trader_id=$2,updated_at=clock_timestamp() WHERE id=$1 AND referred_by_trader_id IS NULL",
+              [trader.id, referrerId],
+            );
+          } else {
+            const attribution = await client.query<{ referred_by_trader_id: string | null }>(
+              "SELECT referred_by_trader_id FROM abc_private.traders WHERE id=$1 FOR UPDATE",
+              [trader.id],
+            );
+            if (attribution.rows[0]?.referred_by_trader_id !== referrerId) {
+              await client.query("ROLLBACK"); open = false;
+              return json(409, { error: "REFERRAL_ATTRIBUTION_ALREADY_LOCKED" });
+            }
+          }
         }
       }
       await client.query("COMMIT"); open = false;
