@@ -69,6 +69,7 @@ export async function createAbcParticipantCycle(input:{
       `INSERT INTO abc_private.participant_abc_cycle_state(cycle_id,wallet_address,expires_at,selected_wait_ms)
        VALUES($1,$2,$3,$4) ON CONFLICT(cycle_id) DO NOTHING`,
       [input.cycleId,input.walletAddress.toLowerCase(),expiry,input.waitMs],
+    );
     const stored=await client.query<{expires_at:Date}>("SELECT expires_at FROM abc_private.participant_abc_cycle_state WHERE cycle_id=$1",[input.cycleId]);
     if(!stored.rows[0]) throw new Error("ABC_CYCLE_STATE_CREATE_FAILED");
     return stored.rows[0].expires_at;
