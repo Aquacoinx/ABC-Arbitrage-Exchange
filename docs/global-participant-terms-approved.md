@@ -97,7 +97,7 @@ Before these terms may be published or accepted:
 7. Complete security, operational and settlement readiness checks.
 8. Obtain separate project-owner approval before enabling quote issuance, signing, swaps, broadcasting, transfers or payouts.
 
-**This working copy is not itself participant consent. The application must obtain and retain the affirmative, versioned acceptance described below.**
+**This approved document is not itself participant consent. The application must obtain and retain the affirmative, versioned acceptance described below.**
 
 
 ## Global access and participant consent
