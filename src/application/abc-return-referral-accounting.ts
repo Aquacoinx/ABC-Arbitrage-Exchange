@@ -32,11 +32,11 @@ export async function accrueSettledAbcReturnReferralReward(pool:SqlPool,cycleId:
   const cycle=result.rows[0];
   if(!cycle||cycle.status!=="SETTLED"||!cycle.return_transaction_hash||!cycle.settled_at)
    throw new Error("ABC_REFERRAL_REQUIRES_FINALIZED_RETURN_SETTLEMENT");
-  if(!cycle.sale_transaction_hash||!cycle.sale_verified_at||!cycle.sale_usdg_received_atomic||!cycle.sale_execution_cost_usdg_atomic)
-   throw new Error("ABC_REFERRAL_REQUIRES_VERIFIED_PARTICIPANT_SALE");
   if(!cycle.referrer_trader_id||cycle.referrer_trader_id===cycle.trader_id){
    await client.query("COMMIT");open=false;return{accrued:false,rewardId:null,rewardUsdGAtomic:0n};
   }
+  if(!cycle.sale_transaction_hash||!cycle.sale_verified_at||!cycle.sale_usdg_received_atomic||!cycle.sale_execution_cost_usdg_atomic)
+   throw new Error("ABC_REFERRAL_REQUIRES_VERIFIED_PARTICIPANT_SALE");
   const saleProceeds=BigInt(cycle.sale_usdg_received_atomic);
   const saleCosts=BigInt(cycle.sale_execution_cost_usdg_atomic);
   const purchase=BigInt(cycle.purchase_cost_usdg_atomic);
