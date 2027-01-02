@@ -1,6 +1,6 @@
 # ABC backend and launch-control status
 
-**Last verified:** 2027-01-02 (repository code and CI review; production database evidence below remains the 2027-01-01 snapshot)  
+**Last verified:** 2027-01-02 (main-branch code review, read-only chain diagnostic and read-only production database snapshot)  
 **Production site:** https://arbitrage-coin.vercel.app  
 **Repository branch:** `main`  
 **Production safety release:** `0ced336bfbe7b2ce77ead7f92d091e7020173388`  
@@ -30,43 +30,55 @@ The legacy USDG participant settlement route has been removed from the public pa
 
 These capabilities are implemented and tested. They are not evidence that a live participant payout has completed.
 
-## 2. Production accounting evidence — checked 2027-01-01
+## 2. Production accounting evidence — checked 2027-01-02
 
-The production Supabase project was queried read-only.
+The production Supabase project `zdwfredxzikbnbptdguz` was queried read-only.
 
-### Finalized Pons fee events and treasury claim
+### Finalized creator fees and 80/20 allocation
 
-- Finalized fee events recorded: **52**, total **30.776900 USDG**.
-- Finalized fee-escrow claim receipts recorded: **1**, total **26.255820 USDG**.
-- The finalized claim receipt is on Robinhood Chain block **147249933**, transaction `0xfc03914638521027b9c1d38a97696eeba317c44e1de48d4bd77a20d60c9200b8`.
-- The corresponding `CREATOR_FEES_RECEIVED` ledger entry is **26.255820 USDG**.
-- The corresponding buyback allocation is **21.004656 USDG** (80%).
-- The corresponding operations allocation is **5.251164 USDG** (20%).
-- Treasury state reports zero accrued buyback commitments and zero accrued buyback spend at this snapshot.
-- The 4.521080 USDG difference between scanned finalized fee events and the recorded claim is not treated as cash received by the treasury. It remains unclaimed fee-escrow value until a finalized claim transfer is independently verified and recorded.
+- Finalized creator-fee receipts: **58**, total **32.074274 USDG**.
+- The 80% accrued buyback budget on all finalized receipts is **25.6594192 USDG**.
+- Accrued buyback commitments: **0 USDG**; accrued buyback spend: **0 USDG**. Therefore accrued budget available before any new commitment is **25.6594192 USDG**.
+- The 20% operations allocation on all finalized receipts is **6.4148548 USDG**.
+- Creator fees actually received/claimed into the central fee wallet: **26.255820 USDG**. The corresponding 80% claimed-cash buyback allocation is **21.004656 USDG** and 20% operations allocation is **5.251164 USDG**.
+- The difference, **5.818454 USDG**, is accrued in the finalized fee-receipt records but is not recorded as received cash. Do not confuse accrued buyback budget with cash already claimed and available to spend.
+- Cash buyback commitments and cash buyback spend are both **0 USDG** in the current treasury snapshot.
 
-**Result:** the one recorded finalized claim receipt matches the treasury ledger exactly, and its 80/20 allocation reconciles. This verifies the recorded claim, not that all scanned fee events have been claimed.
+**Result:** the 80/20 accounting is consistent with the owner rule: budget is calculated from all finalized creator fees, not only claimed fees. The accrued budget is an accounting limit, not proof that the full amount is currently liquid USDG.
 
-The fee scanner checkpoint was block **150819768**, last updated **2027-01-01 00:00:39 UTC**. A scan checkpoint is not a guarantee of current chain state or treasury cash.
+## 3. Current production participant and ABC Treasury evidence — checked 2027-01-02
 
-## 3. Current production participant evidence — checked 2027-01-01
+### Participant state
 
-At the time of the live database snapshot:
+- Legacy participant cycles: **1**, status **PURCHASE_VERIFIED**.
+- New ABC-native participant cycle states: **0**.
+- Active ABC inventory reservations: **0**.
+- Finalized legacy USDG settlements: **0**.
+- No finalized ABC return or completed ABC-native settlement is evidenced.
 
-- Registered participant records: **2**.
-- Queue records: **2**; one participant was in `ANALYSIS` and one in `WAITING`.
-- Participant cycles: **1**.
-- Purchase-verified cycles: **1**.
-- Finalized settlements: **0**.
-- Referral rewards: **0**.
+The old USDG settlement API route has now been removed from the public participant route map, and `/api/treasury/settlements` returns HTTP 410. The old USDG handler remains only as unexposed legacy source/test code. The active participant cycle route is `/api/cycle`; participant returns are ABC transfers, not USDG payouts.
 
-The purchase-verified cycle is not a completed settlement. No production ABC return transfer or completed participant settlement is evidenced by this snapshot. The queue is operational, but queue position or review status does not guarantee an offer.
+### ABC inventory reconciliation
 
-The optional referral-code registration capability is implemented. Referral accrual is implemented, but there are no production referral rewards evidenced yet.
+- Read-only Robinhood Chain check: the approved ABC Treasury address holds approximately **520,488.681 ABC**.
+- Production `treasury_abc_inventory_ledger`: **0 rows**, with **0 ABC credited** and **0 ABC debited**.
+- Active ABC reservations: **0**.
+- The manual ABC funding scanner cursor is at block **30,000**. The on-chain balance is therefore not yet represented as verified inventory in the application ledger.
+- The return worker requires a verified ledger credit before it can reserve ABC. A raw on-chain balance alone does not satisfy that application-level control.
+
+**Result:** there is substantial on-chain ABC at the approved Treasury address, but the application currently recognizes **zero verified Treasury ABC inventory**. Do not issue an ABC return quote or transfer until the historical/manual funding evidence is reconciled and credited through the verified scanner/ledger path.
+
+### Consent evidence
+
+- The production `participant_consents` table exists and contains **1** record.
+- That record refers to terms version `0.4-global-review-draft` and privacy version `0.3-global-review-draft`, accepted on 2027-01-01.
+- The current owner-approved working copies have since been revised and versioned as `0.5-owner-approved-counsel-review` and `0.4-owner-approved-counsel-review`. The existing record is **not** consent to those current versions and is not evidence of counsel approval.
 
 ## 4. Security and production configuration
 
-The current production release is a safety release. Its financial controls remain disabled:
+The deployed production release remains a locked safety release. No production environment variables were changed and no deployment was made during this work.
+
+The financial controls remain disabled:
 
 - `ABC_PARTICIPANT_PURCHASE_ENABLED=false`
 - `ABC_PARTICIPANT_RETURN_ENABLED=false`
@@ -75,46 +87,49 @@ The current production release is a safety release. Its financial controls remai
 - `ABC_BROADCASTING_ENABLED=false`
 - `ABC_EMERGENCY_PAUSED=true`
 - `ABC_QUOTE_POLICY_ENABLED=false`
-- `ABC_REFERRALS_ENABLED=true`
 
-The participant trading desk is visibly disabled. Return offers are unavailable; quote requests are blocked. No wallet approval, signing, swap, broadcast or participant ABC transfer is enabled by this release. The operator does not pay participant returns in USDG; the participant receives ABC back and may independently sell it on the market. Referral display/accounting availability does not enable participant financial execution.
+The legacy USDG participant payout route is retired. The current ABC transfer worker requires all explicit transfer/execution/signing/broadcasting gates and the emergency pause to permit execution. Do not change these controls as part of code verification.
 
-Live database checks on 2027-01-01 found:
-- All tables in the `abc_private` schema had row-level security enabled.
-- No table grants to `anon` or `authenticated` were found in that schema.
-- No terms/consent/acceptance table was present.
-- The production CI run completed successfully, including dependency audit, JavaScript syntax checks, `npm run check`, PostgreSQL schema/concurrency tests, the full application integration suite, Robinhood Chain/DelegationManager checks, read-only ABC/USDG market verification, participant USDG purchase verification, read-only ABC return quote rehearsal and Pons USDG purchase preparation. The 2027-01-02 wallet-correction rerun `53320281860` passed; it confirms the diagnostic after the approved ABC Treasury wallet rename, not production execution.
+The read-only ABC Treasury address is an EIP-7702 delegated EOA, not an ordinary contract-only wallet. The configured Treasury signing secret must derive the Treasury EOA address; it must never be shared in chat. The latest read-only diagnostic is being updated to identify EIP-7702 delegation correctly and estimate the actual ABC transfer gas requirement.
 
-The current Supabase Security Advisor warning is **Leaked Password Protection Disabled**. The configured sign-in path is wallet/Web3 authentication; the live Auth snapshot previously showed one Web3 identity and no password-backed users. Keep password sign-in disabled unless breached-password protection is addressed. No paid Supabase upgrade has been approved or made.
+All listed `abc_private` tables currently have RLS enabled. The production database snapshot above is read-only. The current Supabase Security Advisor warning previously observed is **Leaked Password Protection Disabled**; the configured sign-in path is wallet/Web3 authentication.
 
-A successful CI run and read-only rehearsal validate the locked-down release and tested paths; they do not prove live execution or a completed payout.
+A successful CI run, mock integration test and read-only market rehearsal do not prove a live participant payout or current verified ABC inventory.
 
-## 5. Legal readiness — phases 1–4 completed as internal working assessment
+## 5. Legal approval — owner approval confirmed; written counsel sign-off required
 
-The owner directed that the existing legal documents be used as the programme's working documents and that a lawyer-review task not be required to complete the four internal legal phases. That instruction has been applied in `docs/legal-readiness-phases-1-4.md`.
+The project owner's approval to proceed with the legal-readiness work is confirmed. **Do not ask the owner to approve item 1 again.**
 
-Completed internal phases:
-1. **Programme classification:** ABC token, return/queue programme, VASP/CASP services, asset-control/custody, market activity and referrals assessed as distinct regulatory risk areas.
-2. **Geographic schedule:** Algeria (DZ), Bangladesh (BD), mainland China (CN), Egypt (EG), Kuwait (KW) and Nepal (NP) placed on the initial block schedule. Nigeria (NG), EU MiCA markets, UK (GB) and US (US) are permission-dependent/restricted. All other unassessed countries remain unavailable by default. This is not an exhaustive global legal determination.
-3. **Compliance assessment:** licensing/registration, AML/CFT, sanctions, consumer and financial promotions, tax, privacy and referral obligations documented with official-source references.
-4. **Document review:** participant terms, privacy notice, referral terms and risk disclosures reviewed for consistency with ABC return settlement, fee split, 80/20 treasury allocation, referral conditions, no-guarantee language and operational risks.
+The internal classification, initial country schedule and document consistency review are working assessments only. They are not legal approval, a legal opinion, regulator approval, proof of licensing or permission to serve every country.
 
-The existing documents remain factual working drafts. The operator identity is only identified as the operating name “Arbitragecoin”; legal entity/address, governing law, lawful bases, retention schedule, processor details and operational privacy procedures have not been invented. The documents and this assessment are not a legal opinion, regulator approval, proof of licensing, or a claim that the programme may operate in every country.
+Before any country is opened for participants, obtain and retain written sign-off from qualified counsel for **each country the operator intends to serve**, including the operator's actual home/base jurisdiction. The sign-off should address the programme's 2–5% return design, token/product classification, custody or control of participant ABC, VASP/CASP or other licensing, financial promotions, AML/CFT, sanctions, consumer protection, privacy, tax and referral rules.
 
-**Project workflow decision:** no separate lawyer-review task is carried as a prerequisite for marking internal phases 1–4 complete. The geographic control remains conservative: blocked countries are denied, permission-dependent countries are not opened without the relevant permissions, and unassessed countries stay closed by default.
+The current internal country schedule blocks Algeria, Bangladesh, mainland China, Egypt, Kuwait and Nepal; treats Nigeria, EU MiCA markets, the UK and the US as permission-dependent; and keeps all unassessed countries closed by default. This schedule is not a substitute for counsel's written country-by-country sign-off. If counsel approval has already been obtained outside the repository, record that evidence; no repeat owner approval is needed.
 
-The production database snapshot still showed no terms/consent/acceptance table and no participant launch consent. Do not claim participant consent has been captured. The current legal document versions remain working drafts; digital consent implementation/version hashes and production acceptance evidence are separate technical tasks.
+The participant terms, privacy notice, referral terms and risk disclosures are now recorded as **owner-approved operational working copies for counsel review**. They are not represented as counsel-approved or ready for participant acceptance. Operator legal identity, legal entity/address, governing law, data-protection lawful bases, retention schedule, processor list and privacy operating procedures still need their final verified details.
 
-## 6. Actual remaining launch gates
+## 6. Actual remaining work
 
-1. **Participant terms and consent implementation:** finalise the working document versions and content hashes, then verify the append-only acceptance record, authenticated wallet binding, participant copy and enforcement. No production consent record is evidenced in the 2027-01-01 snapshot.
-2. **Country enforcement:** implement and test server-side geo-blocking against the schedule in `docs/legal-readiness-phases-1-4.md`. Keep the allowlist fail-closed; do not open unassessed countries or permission-dependent regions by default.
-3. **Production settlement evidence:** the existing production cycle is purchase-verified but not settled. A complete finalized participant ABC return transfer and matching ABC receipt record has not yet been evidenced. Do not create a live test transaction merely to satisfy this evidence gate while execution is disabled.
-4. **Final integrated release review:** retain successful CI evidence and review locked-down production configuration, auth isolation, queue lifecycle, quote reservations, settlement verification, referral eligibility, audit trail, recovery and failure handling.
-5. **Separate activation authorization:** obtain explicit owner approval before changing any production financial-execution controls or enabling quotes, signing, swaps, broadcasts, transfers or payouts. The approval for the safety deployment does not authorize financial activation.
+### Code / verification
+
+1. **Reconcile the ABC Treasury inventory ledger.** The chain shows approximately 520,488.681 ABC, but the production inventory ledger has zero credits and the scanner cursor is only at block 30,000. Verify the actual finalized inbound funding transaction(s), catch up/backfill the scanner from the correct token history, and confirm the ledger credit before any reservation is allowed. Do not invent or manually fabricate a ledger credit.
+2. **Finish the EIP-7702 and gas diagnostic.** Confirm the Treasury key derives the approved Treasury EOA address without exposing the key; confirm the observed gas estimate and balance cover the configured maximum transaction cost. The worker must fail closed if not.
+3. **Keep the legacy USDG settlement path retired.** The public route is removed and the Treasury endpoint returns 410; do not re-enable it. The ABC-native `/api/cycle` flow is the participant settlement path.
+4. **Retain the integrated test evidence.** The passing test covers fresh quote → exact ABC reservation → submitted ABC return → finalized ABC receipt → participant sale. The separate transfer-worker test covers signing, journaling and broadcasting the exact reserved ABC amount. Continue to require passing CI for subsequent code changes.
+5. **Do not infer production completion from tests.** There is currently no ABC-native production cycle state, no verified ABC inventory ledger credit and no finalized ABC return receipt.
+
+### Owner / legal / production setup
+
+1. Obtain and retain written counsel sign-off for each country intended to be served, including the operator's home/base jurisdiction. Owner approval to proceed is already confirmed.
+2. Finalise the operator's legal identity, address, governing law, complaints contact, privacy data map, lawful bases, retention schedule, processors and international-transfer safeguards with counsel.
+3. Finalise the counsel-approved permitted-country schedule and configure the fail-closed country allowlist only after those sign-offs.
+4. In Vercel encrypted secrets only, configure the Treasury EOA private key, bounded gas parameters and scheduler secret. Never place the private key in chat, source control or logs.
+5. Manually ensure the approved ABC Treasury has enough ABC and native ETH for the exact reserved returns and maximum gas cost. Manual market buying and wallet funding remain owner operations.
+6. Complete the final code/configuration review. Activation requires a separate explicit owner approval; no quote, signing, swap, broadcast, ABC transfer or payout control is to be enabled before that approval.
 
 ## 7. Safety boundary
 
-A queued participant, finalized fee event, fee-escrow claimable balance, successful build, read-only quote or test rehearsal does not constitute a live offer or completed payout. Keep financial execution disabled until participant consent, server-side country eligibility, required operational controls and release checks are satisfied and the project owner separately authorizes activation. The internal legal phases 1–4 are complete; this does not constitute regulator permission or open every country.
+A queued participant, accrued fee receipt, on-chain ABC balance, successful build, read-only quote or mock rehearsal does not constitute a live offer or completed return. The participant return asset is **ABC**. USDG is used for market purchase, quote valuation and the participant's possible later market sale; the operator does not pay the participant return in USDG.
 
-Do not require proof of a live treasury USDG wallet balance as a substitute for the accrued-fee buyback budget calculation. Continue to account for verified receipts, accrued commitments and completed accrued-budget spend; actual settlement must still pass the transaction and finality safeguards when execution is separately authorized.
+Keep execution, signing and broadcasting disabled. No deployment, production environment change or migration is authorized by this review.
+
