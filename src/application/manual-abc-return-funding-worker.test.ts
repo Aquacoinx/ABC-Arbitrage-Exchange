@@ -6,10 +6,10 @@ import type { SqlPool } from "./quote-issuer.js";
 
 const transferTopic="0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
 const word=(n:bigint)=>n.toString(16).padStart(64,"0");
-const from="0x0000000000000000000000000000000000000123";
+const from=market.centralWallet;
 const txHash="0x"+"ab".repeat(32);
 
-test("manual ABC funding scanner credits only finalized transfers to the dedicated return wallet",async()=>{
+test("manual ABC funding scanner credits finalized central-wallet top-ups to the approved ABC Treasury wallet",async()=>{
  const calls:string[]=[];let ledgerValues:readonly unknown[]|undefined;let cursorValue:unknown;
  const log={address:market.tokenAddress,topics:[transferTopic,"0x"+from.slice(2).padStart(64,"0"),
    "0x"+market.marketBuybackWallet.slice(2).padStart(64,"0")],data:"0x"+word(750n),
