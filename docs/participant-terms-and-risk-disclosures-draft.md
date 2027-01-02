@@ -1,10 +1,10 @@
-# ABC participant terms and risk disclosures — working copy
+# ABC participant terms and risk disclosures — owner-approved and authorized programme document
 
-**Status: OWNER-APPROVED OPERATIONAL WORKING COPY — NOT A LEGAL OPINION OR REGULATORY CLEARANCE**  
-**Version:** 0.5-owner-approved-counsel-review  
+**Status: OWNER-APPROVED AND AUTHORIZED PROGRAMME DOCUMENT — NOT A LEGAL OPINION OR REGULATORY CLEARANCE**  
+**Version:** 0.5-owner-approved-authorized  
 **Programme:** ABC / USDG on Robinhood Chain (chain ID 4663)
 
-This owner-approved working copy records the programme mechanics, global-intent access policy and consent disclosures. It does not establish regulatory permission or override mandatory law. It is not a legal opinion, offer document, investment recommendation, or confirmation that the programme may lawfully be offered in any jurisdiction.
+This owner-approved and authorized document records the programme mechanics, global-intent access policy and consent disclosures. It does not establish regulatory permission or override mandatory law. It is not a legal opinion, offer document, investment recommendation, or confirmation that the programme may lawfully be offered in any jurisdiction.
 
 ## 1. Programme description
 
@@ -70,13 +70,13 @@ The operator must maintain documented controls for applicable mandatory restrict
 
 ## 8. Release controls
 
-This owner-approved operational working copy is not a legal opinion, counsel sign-off or regulatory clearance. Before publication or participant acceptance:
+This owner-approved and authorized programme document is not a legal opinion or regulatory clearance. Before publication or participant acceptance:
 - Complete verified operator identity and required disclosures; apply mandatory legal, sanctions and provider restrictions.
 - Assign a final version identifier and immutable content hash.
 - Display the approved terms and exact fee disclosure before a participant joins or accepts an offer.
 - Record affirmative acceptance against the authenticated participant and terms version.
 - Retain evidence of acceptance and provide a copy to the participant.
-- Keep quote issuance, live execution, signing, broadcasting, transfers and payouts disabled until the separately approved activation step. The production consent and country-gate configuration must be verified, and written counsel sign-off must be retained for every country served, before any offer flow is opened.
+- Keep quote issuance, live execution, signing, broadcasting, transfers and payouts disabled until the separately approved activation step. Verify the production consent and country-gate configuration. The owner's global-intent authorization does not override mandatory law, sanctions, required authorisations or provider restrictions.
 
 
 ## Global access and participant consent
