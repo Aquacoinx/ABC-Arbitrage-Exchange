@@ -58,9 +58,19 @@ export function createTreasuryMaintenanceHandler(
       const cycleExpiry = await releaseExpiredParticipantCycleQuotes(pool, 100);
       // Manual ABC top-ups are independently verified and credited even while
       // participant quote/transfer execution remains paused.
-      const manualAbcFunding = rpc
-        ? await scanManualAbcReturnWalletFunding({ pool, rpc, confirmations: 64, maxBlockRange: 1500 })
-        : { scannedBlocks: 0, credited: 0, ignored: 0, status: "READ_ONLY_RPC_NOT_CONFIGURED" };
+      let manualAbcFunding: Record<string, unknown>;
+      if (!rpc) {
+        manualAbcFunding = { scannedBlocks: 0, credited: 0, ignored: 0, status: "READ_ONLY_RPC_NOT_CONFIGURED" };
+      } else {
+        try {
+          manualAbcFunding = await scanManualAbcReturnWalletFunding({ pool, rpc, confirmations: 64, maxBlockRange: 1500 });
+        } catch (error) {
+          // A funding scan outage must be visible but must not prevent unrelated
+          // fee-ledger reconciliation and receipt recovery from running.
+          manualAbcFunding = { scannedBlocks: 0, credited: 0, ignored: 0, status: "SCAN_UNAVAILABLE",
+            reason: error instanceof Error ? error.message.slice(0,120) : "UNKNOWN" };
+        }
+      }
       const returnQuotesEnabled = participantCycleAutomationEnabled();
       // Do not request participant deposits while the return programme is paused.
       const abcDepositRequests = returnQuotesEnabled ? await requestDueAbcDeposits(pool, 100) : [];
