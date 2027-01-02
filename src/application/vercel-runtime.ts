@@ -294,9 +294,11 @@ function getHandlers() {
     verifyAccessToken: createSupabaseAccessTokenVerifier(supabaseUrl, anonKey),
     verifier: rpcTransport ? createSettlementVerifier(rpcTransport) : null,
     provider: rpcTransport ? createPonsV4ReadOnlyProvider(rpcTransport) : null,
-    quoteEnabled: productionGateEnabled("ABC_QUOTE_POLICY_ENABLED"),
+    // Fail closed until the treasury market-buyback leg is implemented and verified.
+    // The legacy participant ABC-to-central-wallet return is not the approved workflow.
+    quoteEnabled: false,
     purchaseEnabled: productionGateEnabled("ABC_PARTICIPANT_PURCHASE_ENABLED"),
-    returnEnabled: productionGateEnabled("ABC_PARTICIPANT_RETURN_ENABLED"),
+    returnEnabled: false,
     configuration: {
       chainId: ABC_PONS_V4_MARKET.chainId,
       protocolVersion: "UNISWAP_V4_PONS_HOOK",
