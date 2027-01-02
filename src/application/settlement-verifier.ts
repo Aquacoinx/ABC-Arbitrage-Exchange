@@ -267,6 +267,57 @@ export function createSettlementVerifier(rpc: RpcTransport) {
         blockTimestamp:Number(BigInt(transfer.block.timestamp))};
     },
 
+    /** Verifies the participant's finalized ABC-to-USDG sale in the configured Pons pool. */
+    async verifyParticipantAbcSale(input: {
+      participantWallet: string;
+      transactionHash: string;
+    }): Promise<{
+      transactionHash: string; saleLogIndex: number; abcSpentAtomic: bigint;
+      usdGReceivedAtomic: bigint; gasCostWei: bigint; executionCostUsdGAtomic: bigint;
+      blockNumber: bigint; blockTimestamp: number;
+    }> {
+      const wallet=input.participantWallet.toLowerCase();
+      if(!/^0x[0-9a-f]{40}$/.test(wallet)) throw new Error("Invalid participant ABC sale wallet");
+      const sale=await readFinalReceipt(input.transactionHash);
+      const tx=asTransaction(sale.transaction,input.transactionHash);
+      if(sale.receipt.from.toLowerCase()!==wallet||tx.from.toLowerCase()!==wallet||
+         tx.to.toLowerCase()!==market.universalRouterAddress.toLowerCase()||BigInt(tx.value)!==0n) {
+        throw new Error("Participant ABC sale was not sent by the participant through the configured Pons router");
+      }
+      const swaps=sale.receipt.logs.filter(log=>
+        log.address.toLowerCase()===market.poolManagerAddress.toLowerCase()&&
+        log.topics[0]?.toLowerCase()===SWAP_TOPIC&&log.topics[1]?.toLowerCase()===market.poolId.toLowerCase());
+      const hookFees=sale.receipt.logs.filter(log=>
+        log.address.toLowerCase()===market.hookAddress.toLowerCase()&&
+        log.topics[0]?.toLowerCase()===HOOK_FEE_TOPIC&&log.topics[1]?.toLowerCase()===market.poolId.toLowerCase());
+      if(swaps.length!==1||hookFees.length<1) throw new Error("Participant sale receipt does not prove one Pons ABC/USDG swap");
+      let swapAbcInput=0n,swapUsdGOutput=0n;
+      for(const log of swaps){
+        const amount0=signedWord(log.data,0),amount1=signedWord(log.data,1);
+        if(amount0>=0n||amount1<=0n) throw new Error("Pons swap was not in the ABC-to-USDG sell direction");
+        swapAbcInput+=-amount0;swapUsdGOutput+=amount1;
+      }
+      for(const log of hookFees){
+        const currency="0x"+log.data.slice(2,66).slice(24);
+        if(currency.toLowerCase()!==market.quoteAssetAddress.toLowerCase())
+          throw new Error("Pons sale hook fee was not denominated in USDG");
+      }
+      const abc=transferLogs(sale.receipt,market.tokenAddress);
+      const abcOut=abc.filter(log=>topicAddress(log.topics[1]!).toLowerCase()===wallet);
+      const abcIn=abc.filter(log=>topicAddress(log.topics[2]!).toLowerCase()===wallet);
+      const abcSpent=abcOut.reduce((n,log)=>n+parseWord(log.data,0),0n)-abcIn.reduce((n,log)=>n+parseWord(log.data,0),0n);
+      const usdg=transferLogs(sale.receipt,market.quoteAssetAddress);
+      const usdgIn=usdg.filter(log=>topicAddress(log.topics[2]!).toLowerCase()===wallet);
+      const usdgOut=usdg.filter(log=>topicAddress(log.topics[1]!).toLowerCase()===wallet);
+      const usdGReceived=usdgIn.reduce((n,log)=>n+parseWord(log.data,0),0n)-usdgOut.reduce((n,log)=>n+parseWord(log.data,0),0n);
+      if(abcSpent<=0n||abcSpent<swapAbcInput||usdGReceived<=0n||usdGReceived<swapUsdGOutput)
+        throw new Error("Participant sale receipt does not prove actual ABC spend and USDG proceeds");
+      return {transactionHash:input.transactionHash.toLowerCase(),saleLogIndex:logIndex(swaps[0]!),
+        abcSpentAtomic:abcSpent,usdGReceivedAtomic:usdGReceived,gasCostWei:sale.gasWei,
+        executionCostUsdGAtomic:sale.gasUsdG,blockNumber:BigInt(sale.receipt.blockNumber),
+        blockTimestamp:Number(BigInt(sale.block.timestamp))};
+    },
+
     async verifyParticipantPurchase(input: {
       participantWallet: string;
       purchaseTxHash: string;
