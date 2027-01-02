@@ -377,6 +377,7 @@ const report = {
 
   },
   diagnosticInput: { USDG: "10", atomic: input.toString() },
+  abcReturnTargets,
   buy: { direction: "USDG->ABC", callerContext: "participant", expectedABCAtomic: buy.output.toString(), quoterGasEstimate: buy.gasEstimate.toString() },
   sell: { direction: "ABC->USDG", callerContext: "central-treasury", expectedUSDGAtomic: sell.output.toString(), quoterGasEstimate: sell.gasEstimate.toString() },
   depth: { probedUSDGAtomic: (input*2n).toString(), outputABCAtomic: depthProbe.output.toString() },
