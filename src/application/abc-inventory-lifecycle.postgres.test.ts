@@ -8,11 +8,12 @@ import {
   requestAbcCycleCancellation,
   recordFinalizedParticipantAbcDeposit,
   recordFinalizedTreasuryAbcBuyback,
-  reserveTreasuryAbcInventory,
   markAbcReturnSubmitted,
   recordFinalizedParticipantAbcReturn,
 } from "./abc-inventory-lifecycle.js";
 import { ABC_PONS_V4_MARKET as market } from "./abc-pons-v4-market.js";
+import { processDueAbcReturnQuotes } from "./abc-return-quote-worker.js";
+import { returnBpsForWait } from "../domain/dynamic-quote.js";
 
 const pool = new Pool({
   host: process.env.PGHOST ?? "localhost",
@@ -85,23 +86,39 @@ test("ABC lifecycle records verified buyback inventory, reserves it, and cancels
       transactionHash:depositHash,logIndex:4,blockNumber:124n,blockTimestamp:new Date(dueAt.getTime()+1000),
     });
     assert.equal(deposit.status,"DEPOSIT_VERIFIED");
-    const reservation=await reserveTreasuryAbcInventory({
-      pool,cycleId:settlementCycle.cycleId,returnAmountAbcAtomic:150n,now:expiry,
-    });
-    assert.equal(reservation.reservedAbcAtomic,"150");
-    assert.equal(reservation.availableAfterAbcAtomic,"350");
+    const expiredAt=new Date(Date.now()-1000);
+    const createdAt=new Date(expiredAt.getTime()-7_200_000);
+    await pool.query("UPDATE abc_private.participant_abc_cycle_state SET created_at=$2,expires_at=$3,deposit_requested_at=$4 WHERE cycle_id=$1",
+      [settlementCycle.cycleId,createdAt,expiredAt,new Date(expiredAt.getTime()-3_600_000)]);
+    const quoteConfiguration={chainId:market.chainId,protocolVersion:"UNISWAP_V4_PONS_HOOK",poolType:"UNISWAP_V4_SINGLETON",
+      tokenAddress:market.tokenAddress,poolAddress:market.poolManagerAddress,poolId:market.poolId,hookAddress:market.hookAddress,
+      quoteAssetAddress:market.quoteAssetAddress,tokenDecimals:18,quoteAssetDecimals:6};
+    const quoteProvider={readCycleEvidence:async(_configuration:unknown,inputUsdGAtomic:bigint,_wallet:string,quantity?:bigint)=>({
+      source:"PONS_FAMILY",chainId:market.chainId,protocolVersion:"UNISWAP_V4_PONS_HOOK",poolType:"UNISWAP_V4_SINGLETON",
+      tokenAddress:market.tokenAddress,poolAddress:market.poolManagerAddress,poolId:market.poolId,hookAddress:market.hookAddress,
+      quoteAssetAddress:market.quoteAssetAddress,tokenDecimals:18,quoteAssetDecimals:6,inputUsdGAtomic,
+      expectedAbcOutputAtomic:quantity!,minimumAbcOutputAtomic:quantity!*99n/100n,
+      expectedUsdGReturnAtomic:inputUsdGAtomic+2000n,minimumUsdGReturnAtomic:inputUsdGAtomic+1000n,
+      executionCostsUsdGAtomic:100n,priceImpactBps:100n,availableDepthUsdGAtomic:inputUsdGAtomic*2n,
+      observedAtMs:Date.now()-100,expiresAtMs:Date.now()+20_000,poolIdentityVerified:true,
+      hookFeeConfiguration:{creatorTaxBps:200,protocolFeeShareBps:3000,hookFeeBps:100,creatorFeeBps:270,
+        protocolFeeBps:30,buybackBurnBps:5000,maxInternalPriceImpactBps:300,buybackEnabled:false,buybackVestingSeconds:0n},
+      executionCostEvidence:{gasUnits:"300000",gasPriceWei:"100",ethUsdAnswer:"2000",usdgUsdAnswer:"1",safetyMultiplier:"2"},
+    })};
+    const quoteResult=await processDueAbcReturnQuotes({pool,provider:quoteProvider as never,configuration:quoteConfiguration,limit:5});
+    assert.equal(quoteResult.scanned,1);assert.equal(quoteResult.queued,1);assert.equal(quoteResult.failed,0);
+    const queued=await pool.query<{amount:string;reserved:string;target:string;bps:number;status:string}>(
+      "SELECT s.return_amount_abc_atomic::text amount,r.amount_abc_atomic::text reserved,s.return_target_usdg_atomic::text target,s.return_bps bps,s.status FROM abc_private.participant_abc_cycle_state s JOIN abc_private.participant_abc_inventory_reservations r ON r.cycle_id=s.cycle_id WHERE s.cycle_id=$1",[settlementCycle.cycleId]);
+    const queuedRow=queued.rows[0]!;const returnAmount=BigInt(queuedRow.amount);
+    assert.equal(queuedRow.status,"RETURN_QUEUED");assert.equal(queuedRow.reserved,queuedRow.amount);
+    assert.ok(returnAmount>100n);assert.ok(BigInt(queuedRow.target)>100n);
+    assert.equal(queuedRow.bps,Number(returnBpsForWait(7_200_000)));
     const returnHash=hash();
     await markAbcReturnSubmitted({pool,cycleId:settlementCycle.cycleId,transactionHash:returnHash});
-    await recordFinalizedParticipantAbcReturn({
-      pool,cycleId:settlementCycle.cycleId,transactionHash:returnHash,logIndex:5,
-      blockNumber:125n,blockTimestamp:new Date(expiry.getTime()+1000),actualAmountAbcAtomic:150n,
-    });
-    // The worker may retry journal reconciliation after a crash; the same finalized
-    // receipt must not debit Treasury inventory or fail after settlement is committed.
-    await recordFinalizedParticipantAbcReturn({
-      pool,cycleId:settlementCycle.cycleId,transactionHash:returnHash,logIndex:5,
-      blockNumber:125n,blockTimestamp:new Date(expiry.getTime()+1000),actualAmountAbcAtomic:150n,
-    });
+    await recordFinalizedParticipantAbcReturn({pool,cycleId:settlementCycle.cycleId,transactionHash:returnHash,logIndex:5,
+      blockNumber:125n,blockTimestamp:new Date(expiry.getTime()+1000),actualAmountAbcAtomic:returnAmount});
+    await recordFinalizedParticipantAbcReturn({pool,cycleId:settlementCycle.cycleId,transactionHash:returnHash,logIndex:5,
+      blockNumber:125n,blockTimestamp:new Date(expiry.getTime()+1000),actualAmountAbcAtomic:returnAmount});
     const settled=await pool.query<{status:string;reservation_status:string}>(
       `SELECT s.status,r.status AS reservation_status FROM abc_private.participant_abc_cycle_state s
         JOIN abc_private.participant_abc_inventory_reservations r ON r.cycle_id=s.cycle_id
