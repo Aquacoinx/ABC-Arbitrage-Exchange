@@ -1,11 +1,11 @@
-# ABC global participant terms — legal review draft
+# ABC global participant terms — documented operator compliance review draft
 
-**Status: OWNER-APPROVED FOR COUNSEL REVIEW — NOT REPRESENTED AS COUNSEL-APPROVED FOR PUBLICATION OR PARTICIPANT ACCEPTANCE**  
+**Status: OWNER-APPROVED OPERATIONAL WORKING COPY — NOT A LEGAL OPINION OR REGULATORY CLEARANCE**  
 **Version:** 0.4-global-review-draft  
 **Programme:** ABC / USDG on Robinhood Chain (chain ID 4663)  
 **Intended audience:** Eligible crypto-asset traders in jurisdictions where the operator is legally permitted to provide the programme.
 
-> This is an operational drafting aid, not legal advice, a legal opinion, an offer document, or confirmation that the programme may lawfully operate in any country. It must be reviewed and approved by qualified counsel in the operator's home jurisdiction and in each material participant market before publication. The programme operator is identified publicly as **Arbitragecoin**. This name is used as the programme's operating name and does not assert a particular corporate form, licence, registration or jurisdiction.
+> This is an operational drafting aid, not legal advice, a legal opinion, an offer document, or confirmation that the programme may lawfully operate in any country. Use it with the internal country schedule and documented operator compliance controls. A country is not eligible merely because it is not listed as blocked. The programme operator is identified publicly as **Arbitragecoin**. This name is used as the programme's operating name and does not assert a particular corporate form, licence, registration or jurisdiction.
 
 ## 1. Operator and scope
 
@@ -43,7 +43,7 @@ If the referral programme is enabled, an eligible referrer may accrue a reward e
 
 ## 6. Eligibility, geography and restricted persons
 
-The programme is intended for eligible crypto traders internationally, but it is not automatically available worldwide. Before accepting a participant, the operator must apply a maintained country/territory eligibility schedule approved by counsel and any required screening.
+The programme is intended for eligible crypto traders internationally, but it is not automatically available worldwide. Before accepting a participant, the operator must apply a maintained country/territory eligibility schedule documented and approved by the operator and any required screening.
 
 A person must not participate where doing so would cause the operator or a service provider to breach applicable law, sanctions, licensing, registration, financial-promotion, consumer-protection, AML/CFT or other regulatory requirements. The operator may refuse, suspend or restrict access where required by law, sanctions controls, credible fraud indicators, wallet-risk checks or a documented compliance policy.
 
@@ -83,7 +83,7 @@ Participant data handling is described in the separate Global Privacy Notice rev
 
 ## 11. Complaints, governing law and disputes
 
-Participants may contact Arbitragecoin for support or complaints through X @arbitrage_coin (https://x.com/arbitrage_coin) or Telegram @arbitragecoin1 (https://t.me/arbitragecoin1). These channels must be monitored and a response-time policy must be set. Governing law, courts or dispute-resolution process, and any mandatory local consumer remedies must still be completed following legal review. These terms do not invent or select a governing law.
+Participants may contact Arbitragecoin for support or complaints through X @arbitrage_coin (https://x.com/arbitrage_coin) or Telegram @arbitragecoin1 (https://t.me/arbitragecoin1). These channels must be monitored and a response-time policy must be set. Governing law, courts or dispute-resolution process, and any mandatory local consumer remedies must still be completed following documented operator compliance review. These terms do not invent or select a governing law.
 
 ## 12. Mandatory release conditions
 
