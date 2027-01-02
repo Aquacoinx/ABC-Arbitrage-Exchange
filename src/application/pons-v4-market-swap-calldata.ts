@@ -60,7 +60,7 @@ export function encodeAbcMarketSwapCalldata(input: {
     word(BigInt(market.fee)), word(BigInt(market.tickSpacing)),
     addressWord(market.hookAddress), word(zeroForOne ? 1n : 0n),
     word(amountInAtomic), word(minimumOutputAtomic), word(0n),
-    word(9n * 32n),
+    word(10n * 32n),
   ].join("") + encodeBytes(market.hookData);
   const exactInputSingle = word(32n) + tuple;
   const settleAll = addressWord(inputCurrency) + word(amountInAtomic);
