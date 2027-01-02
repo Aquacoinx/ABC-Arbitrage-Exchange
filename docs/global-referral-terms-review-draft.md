@@ -1,11 +1,11 @@
 # ABC referral programme terms — documented operator compliance review copy
 
 **Status: OWNER-APPROVED OPERATIONAL WORKING COPY — NOT A LEGAL OPINION OR REGULATORY CLEARANCE**  
-**Version:** 0.5-owner-approved-counsel-review
+**Version:** 0.6-owner-approved-counsel-review
 
 ## 1. Programme and eligibility
 
-The referral programme is an optional feature for eligible ABC participants in jurisdictions where the operator may lawfully offer it. Participation is not guaranteed. The operator may suspend referral registration, attribution, accrual or withdrawals where required by law, compliance controls, fraud prevention or programme availability.
+The referral programme is an optional feature for eligible ABC participants under the same global-intent country gate as the participant programme. In production, a verified hosting-platform country code and configured `ABC_ALLOWED_COUNTRY_CODES` schedule are required; `*` permits all verifiable country codes except the hard-coded restricted-country checks AF, DZ, BD, CN, EG, KW and NP. Missing country evidence or an unconfigured schedule fails closed. Participation is not guaranteed. The operator may suspend referral registration, attribution, accrual or withdrawals where required by law, sanctions, provider restrictions, compliance controls, fraud prevention or programme availability.
 
 A referrer must use their assigned referral code or link. A referred participant may enter a referral code during registration, but the field is optional. If no valid code is entered and attributed at registration, no referral reward is created for that participant unless the final approved rules expressly permit correction.
 
@@ -31,7 +31,7 @@ Each eligible cycle may accrue at most one referral reward. Referral attribution
 
 Referrers are responsible for determining and meeting their tax obligations, subject to any withholding or reporting obligations imposed on the operator by law. Referral marketing must not make misleading claims, promise returns or imply that referral rewards are guaranteed.
 
-Before enabling referrals in any country, the operator must obtain and retain written sign-off from qualified counsel for that country, including the operator's home/base jurisdiction, covering licensing, referral/affiliate marketing, disclosure, tax, consumer-protection and financial-promotion requirements. Participant consent does not replace required permissions.
+Referral participation follows the same implemented country gate as the main programme; it does not create a separate positive country allowlist. The owner has approved the global-intent consent policy. Mandatory law, sanctions, required authorisations and provider restrictions remain binding, and participant consent does not replace any required permission.
 
 ## 6. No employment or agency
 
