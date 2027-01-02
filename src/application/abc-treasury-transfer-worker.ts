@@ -6,7 +6,6 @@ import type { SignerAdapter } from "./execution-controller.js";
 import { ABC_PONS_V4_MARKET as market } from "./abc-pons-v4-market.js";
 import { createSettlementVerifier } from "./settlement-verifier.js";
 import { recordFinalizedParticipantAbcReturn } from "./abc-inventory-lifecycle.js";
-import { accrueSettledAbcReturnReferralReward } from "./abc-return-referral-accounting.js";
 
 const transferAbi = [{
   type: "function", name: "transfer", stateMutability: "nonpayable",
@@ -115,15 +114,6 @@ export async function processDueAbcTreasuryTransfers(input: {
         blockTimestamp: new Date(verified.blockTimestamp * 1000),
         actualAmountAbcAtomic: verified.amountAbcAtomic, cancellationRefund: p.cancellationRefund,
       });
-      // Referral accrual follows only a finalized participant ABC return. The
-      // scheduled retry worker recovers any transient accounting failure.
-      if (!p.cancellationRefund) {
-        try { await accrueSettledAbcReturnReferralReward(input.pool, match[1]!); }
-        catch (error) {
-          console.warn(JSON.stringify({event:"ABC_RETURN_REFERRAL_PENDING",cycleId:match[1],
-            reason:String(error instanceof Error?error.message:error).slice(0,120)}));
-        }
-      }
       const receiptSave = await input.pool.connect();
       try {
         await receiptSave.query(

@@ -11,6 +11,7 @@ import { ABC_PONS_V4_MARKET as market } from "./abc-pons-v4-market.js";
 import { MAX_CYCLE_PURCHASE_USDG_ATOMIC, MAX_CYCLE_PAYOUT_USDG_ATOMIC } from "../domain/participant-cycle.js";
 import { ARBITRAGE_ALLOCATION_BPS } from "../domain/fees.js";
 import { createAbcParticipantCycle, requestAbcCycleCancellation, recordFinalizedParticipantAbcDeposit, recordFinalizedParticipantAbcSale } from "./abc-inventory-lifecycle.js";
+import { accrueSettledAbcReturnReferralReward } from "./abc-return-referral-accounting.js";
 
 const MAX_ROLLING_24H_PURCHASE_USDG_ATOMIC = 100_000_000n;
 
@@ -292,10 +293,20 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
           executionCostUsdGAtomic:verified.executionCostUsdGAtomic,
           blockNumber:verified.blockNumber,blockTimestamp:new Date(verified.blockTimestamp*1000),
         });
+        // Accrue only after the verified sale is durably recorded. The scheduled
+        // retry worker recovers transient failures without blocking sale verification.
+        let referralAccrual:"ACCRUED"|"NOT_ELIGIBLE"|"PENDING"="NOT_ELIGIBLE";
+        try {
+          const reward=await accrueSettledAbcReturnReferralReward(deps.pool,input.cycleId);
+          referralAccrual=reward.accrued?"ACCRUED":"NOT_ELIGIBLE";
+        } catch {
+          referralAccrual="PENDING";
+        }
         return json(200,{cycleId:input.cycleId,status:"SALE_VERIFIED",
           saleTransactionHash:verified.transactionHash,
           saleUsdGReceivedAtomic:verified.usdGReceivedAtomic.toString(),
-          message:"Finalized Pons ABC sale verified. Referral accrual will use actual net proceeds."});
+          referralAccrual,
+          message:"Finalized Pons ABC sale verified. Referral accrual uses actual net proceeds."});
       } catch(error) {
         const reason=error instanceof Error?error.message:"";
         return json(/SALE|PARTICIPANT|CYCLE/.test(reason)?409:503,
