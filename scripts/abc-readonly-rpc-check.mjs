@@ -55,6 +55,12 @@ async function rpc(method, params) {
 const word = (n) => BigInt(n).toString(16).padStart(64, "0");
 const addressWord = (a) => a.slice(2).toLowerCase().padStart(64, "0");
 const parseWord = (data, index=0) => BigInt("0x" + data.slice(2 + index*64, 2 + (index+1)*64));
+const eip7702Delegate = (code) => /^0xef0100[0-9a-f]{40}$/i.test(code) ? "0x" + code.slice(8) : null;
+const walletExecutionMode = (code) => code === "0x"
+  ? "EOA_PRIVATE_KEY_SIGNING"
+  : eip7702Delegate(code)
+    ? "EIP7702_DELEGATED_EOA_PRIVATE_KEY_SIGNING"
+    : "CONTRACT_EXECUTION_REQUIRED";
 const participantAbcBalanceRaw = await rpc("eth_call", [{
   to: market.token,
   data: "0x70a08231" + addressWord(participant),
@@ -250,6 +256,32 @@ for (const [role, wallet] of Object.entries({
 treasuryAbcInventory.abcTreasuryWallet.nativeBalanceWei = BigInt(
   await rpc("eth_getBalance", [market.treasuryWallet, "latest"]),
 ).toString();
+const transferProbeData = "0xa9059cbb" + addressWord(participant) + word(10n ** 18n);
+const [transferGasRaw, priorityFeeRaw, latestGasBlock] = await Promise.all([
+  rpc("eth_estimateGas", [{ from: market.treasuryWallet, to: market.token, data: transferProbeData, value: "0x0" }]),
+  rpc("eth_maxPriorityFeePerGas", []),
+  rpc("eth_getBlockByNumber", ["latest", false]),
+]);
+if (!latestGasBlock || typeof latestGasBlock.baseFeePerGas !== "string") {
+  throw new Error("Latest block base fee unavailable for Treasury ABC transfer gas check");
+}
+const transferEstimate = BigInt(transferGasRaw);
+const transferGasLimit = (transferEstimate * 125n + 99n) / 100n;
+const transferBaseFee = BigInt(latestGasBlock.baseFeePerGas);
+const transferPriorityFee = BigInt(priorityFeeRaw);
+const transferMaxFee = transferBaseFee * 2n + transferPriorityFee;
+const transferMaximumGasCost = transferGasLimit * transferMaxFee;
+const treasuryNativeBalance = BigInt(treasuryAbcInventory.abcTreasuryWallet.nativeBalanceWei);
+const treasuryAbcTransferGasCheck = {
+  estimatedGas: transferEstimate.toString(),
+  gasLimitWithWorkerBuffer: transferGasLimit.toString(),
+  baseFeePerGasWei: transferBaseFee.toString(),
+  priorityFeePerGasWei: transferPriorityFee.toString(),
+  maxFeePerGasWei: transferMaxFee.toString(),
+  maximumGasCostWei: transferMaximumGasCost.toString(),
+  nativeBalanceWei: treasuryNativeBalance.toString(),
+  canCoverOneTransferAtObservedFees: treasuryNativeBalance >= transferMaximumGasCost,
+};
 const pending = {
   hookFeesUsdGAtomic: BigInt(pendingFeesRaw).toString(),
   creatorTaxUsdGAtomic: BigInt(pendingCreatorTaxRaw).toString(),
@@ -385,11 +417,13 @@ const report = {
     hookFeeConfiguration: hookConfig,
   treasuryAbcInventory,
   walletExecutionModes: {
-    centralAbcTreasury: centralWalletCode === "0x" ? "EOA_PRIVATE_KEY_SIGNING" : "CONTRACT_EXECUTION_REQUIRED",
-    abcTreasuryWallet: treasuryWalletCode === "0x" ? "EOA_PRIVATE_KEY_SIGNING" : "CONTRACT_EXECUTION_REQUIRED",
+    centralAbcTreasury: walletExecutionMode(centralWalletCode),
+    abcTreasuryWallet: walletExecutionMode(treasuryWalletCode),
+    abcTreasuryEip7702Delegate: eip7702Delegate(treasuryWalletCode),
     centralWalletBytecodePresent: centralWalletCode !== "0x",
     abcTreasuryWalletBytecodePresent: treasuryWalletCode !== "0x",
   },
+  treasuryAbcTransferGasCheck,
   feeAccrual: { hookFeeUsdGAtomic: totalHookFee.toString(), creatorTaxUsdGAtomic: totalCreatorTax.toString(), creatorAccruedUsdGAtomic: totalCreatorAccrued.toString(), protocolAccruedUsdGAtomic: totalProtocolAccrued.toString(), hookFeeEventCount: hookFeeLogs.length, poolFeesSweptEventCount: sweepLogs.length, creatorFeeTransfersToTreasuryCount: creatorFeeTransfers.length, actualCreatorUsdGReceivedAtomic: actualCreatorReceived.toString(), centralWalletTransferFlow, pending, sampleTransactions },
 
   },
