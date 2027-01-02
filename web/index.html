@@ -1707,6 +1707,8 @@ async function restoreCycleStatus() {
     $("cycle-deposit-form").hidden = !["DEPOSIT_REQUESTED", "CANCEL_REQUESTED"].includes(body.status);
     $("cycle-send-deposit").hidden = body.status === "CANCEL_REQUESTED";
     $("cycle-cancel-form").hidden = terminal;
+    $("cycle-sale-form").hidden = body.status !== "SETTLED" || !!body.saleVerifiedAt;
+    if (body.saleTransactionHash) $("cycle-sale-tx").value = body.saleTransactionHash;
     if (body.depositTransactionHash) $("cycle-deposit-tx").value = body.depositTransactionHash;
     const expires = new Date(body.expiresAt).toLocaleString();
     const depositTime = body.depositRequestedAt ? new Date(body.depositRequestedAt).toLocaleString() : null;
@@ -1733,7 +1735,10 @@ async function restoreCycleStatus() {
       $("cycle-quote-status").textContent = "RETURN SUBMITTED · " + formatAbc(body.returnAmountAbcAtomic) + " ABC. Transaction: " + (body.returnTransactionHash || "pending");
     } else if (body.status === "SETTLED") {
       $("cycle-hold-status").textContent = "Cycle complete. Treasury returned your additional ABC.";
-      $("cycle-quote-status").textContent = "SETTLED · " + formatAbc(body.returnAmountAbcAtomic) + " ABC returned to your wallet. Sell the ABC on the Pons market when you choose. Transaction: " + (body.returnTransactionHash || "verified");
+      $("cycle-quote-status").textContent = "SETTLED · " + formatAbc(body.returnAmountAbcAtomic) + " ABC returned to your wallet. Sell the exact returned amount on Pons and submit its finalized transaction below. Transaction: " + (body.returnTransactionHash || "verified");
+      $("cycle-sale-status").textContent = body.saleVerifiedAt
+        ? "SALE VERIFIED · actual USDG proceeds recorded. Referral accounting can now use realized profit."
+        : "Waiting for your finalized Pons sale transaction hash.";
     } else if (body.status === "CANCEL_REFUND_QUEUED") {
       $("cycle-hold-status").textContent = "Cancellation accepted. Exact deposited ABC principal refund is queued.";
       $("cycle-quote-status").textContent = "PRINCIPAL REFUND QUEUED · " + formatAbc(body.depositAmountAbcAtomic) + " ABC.";
@@ -1756,6 +1761,7 @@ async function restoreCycleStatus() {
       $("cycle-start-hold").disabled = false;
       $("cycle-deposit-form").hidden = true;
       $("cycle-cancel-form").hidden = true;
+      $("cycle-sale-form").hidden = true;
       $("cycle-hold-status").textContent = "Purchase verified. Choose a 1–24 hour hold and join the queue to start your ABC cycle.";
       $("cycle-quote-status").textContent = "WAIT PERIOD NOT STARTED";
     } else {
@@ -1763,6 +1769,20 @@ async function restoreCycleStatus() {
     }
   }
 }
+$("verify-cycle-sale").addEventListener("click", async () => {
+  const tx=$("cycle-sale-tx").value.trim();
+  if(!activeCycleId){$("cycle-sale-status").textContent="Open your settled ABC cycle first.";return;}
+  if(!/^0x[0-9a-fA-F]{64}$/.test(tx)){$("cycle-sale-status").textContent="Enter a valid Robinhood Chain sale transaction hash.";return;}
+  const button=$("verify-cycle-sale");button.disabled=true;
+  $("cycle-sale-status").textContent="Checking the finalized Pons ABC-to-USDG sale and actual proceeds…";
+  try{
+    const body=await submitCycleAction({action:"abc-record-sale",cycleId:activeCycleId,transactionHash:tx});
+    $("cycle-sale-status").textContent="SALE VERIFIED · "+usdG(body.saleUsdGReceivedAtomic)+" USDG actual proceeds recorded. Referral reward, if eligible, is based on realized net profit.";
+    await restoreCycleStatus();
+  }catch(error){
+    $("cycle-sale-status").textContent=error instanceof Error?error.message:"Sale verification failed. No referral reward was recorded.";
+  }finally{button.disabled=false;}
+});
 $("verify-cycle-purchase").addEventListener("click", async () => {
   const tx = $("cycle-purchase-tx").value.trim();
   if (!/^0x[0-9a-fA-F]{64}$/.test(tx)) { $("cycle-hold-status").textContent = "Enter a valid Robinhood Chain transaction hash."; return; }
