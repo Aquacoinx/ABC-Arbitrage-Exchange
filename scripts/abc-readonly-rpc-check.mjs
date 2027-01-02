@@ -247,6 +247,9 @@ for (const [role, wallet] of Object.entries({
     balanceAbcAtomic: BigInt(raw).toString(),
   };
 }
+treasuryAbcInventory.marketBuybackExecutor.nativeBalanceWei = BigInt(
+  await rpc("eth_getBalance", [market.buybackExecutor, "latest"]),
+).toString();
 const pending = {
   hookFeesUsdGAtomic: BigInt(pendingFeesRaw).toString(),
   creatorTaxUsdGAtomic: BigInt(pendingCreatorTaxRaw).toString(),
