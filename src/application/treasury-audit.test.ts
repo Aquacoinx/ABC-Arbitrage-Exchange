@@ -70,11 +70,14 @@ test("treasury audit calculates buyback allocation from total accrued creator fe
     ledger_creator_fees: "26255820",
     ledger_buyback_available: "21004656",
     ledger_operations_retained: "5251164",
-    accrued_fee_total: "30606135",
+    accrued_fee_total: "32074274",
     claimed_fee_total: "26255820",
   }));
-  assert.equal(result.buybackAllocationOnAccruedCreatorFeesUsdG, 24_484_908n);
+  assert.equal(result.creatorFeeAccruedUsdG, 32_074_274n);
+  assert.equal(result.creatorFeeClaimedUsdG, 26_255_820n);
+  assert.equal(result.unclaimedCreatorFeesUsdG, 5_818_454n);
+  assert.equal(result.buybackAllocationOnAccruedCreatorFeesUsdG, 25_659_419n);
   assert.equal(result.buybackAllocationOnClaimedCreatorFeesUsdG, 21_004_656n);
-  assert.equal(result.unclaimedBuybackAllocationUsdG, 3_480_252n);
-  assert.equal(result.operationsAllocationOnAccruedCreatorFeesUsdG, 6_121_227n);
+  assert.equal(result.unclaimedBuybackAllocationUsdG, 4_654_763n);
+  assert.equal(result.operationsAllocationOnAccruedCreatorFeesUsdG, 6_414_855n);
 });
