@@ -101,7 +101,7 @@ test("ABC transfer worker rejects central Treasury as the participant return sou
     rpc: async () => "0x1237",
     sourceWallet: "0x0000000000000000000000000000000000000001",
     enabled: false,
-  }), /dedicated ABC return wallet/);
+  }), /approved ABC Treasury wallet/);
 });
 
 test("ABC transfer worker rejects a non-Robinhood chain before reading or sending", async () => {
