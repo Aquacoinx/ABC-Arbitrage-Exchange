@@ -1,7 +1,7 @@
 # ABC participant terms and risk disclosures — working copy
 
 **Status: OWNER-APPROVED OPERATIONAL WORKING COPY — NOT A LEGAL OPINION OR REGULATORY CLEARANCE**  
-**Version:** 0.4-owner-approved-counsel-review  
+**Version:** 0.5-owner-approved-counsel-review  
 **Programme:** ABC / USDG on Robinhood Chain (chain ID 4663)
 
 This owner-approved working copy records the programme mechanics, global-intent access policy and consent disclosures. It does not establish regulatory permission or override mandatory law. It is not a legal opinion, offer document, investment recommendation, or confirmation that the programme may lawfully be offered in any jurisdiction.
@@ -57,7 +57,7 @@ The final version must include the project's legal entity name, registered addre
 
 ## 7. Mandatory legal and compliance controls
 
-The owner has approved the global-intent access policy and the use of affirmative participant consent; that owner approval is complete and must not be requested again. The production country gate uses the hosting platform's verified country header and `ABC_ALLOWED_COUNTRY_CODES`. A schedule of `*` permits all verifiable country codes except the hard-coded restricted-country checks AF, DZ, BD, CN, EG, KW and NP. Missing country evidence or an unconfigured schedule fails closed. This describes application behavior; it is not a legal opinion or a claim of universal legality. The operator must continue to comply with mandatory law, sanctions, regulator orders, required authorisations and provider restrictions. The operator must also maintain an ongoing assessment of mandatory requirements in the jurisdictions and marketing channels in which it operates:
+The owner has approved the global-intent access policy and the use of affirmative participant consent; that owner approval is complete and must not be requested again. The production country gate uses the hosting platform's verified country header and `ABC_ALLOWED_COUNTRY_CODES`. A schedule of `*` permits all verifiable country codes except the hard-coded restricted-country checks AF, DZ, BD, CN, EG, KW and NP. Missing country evidence or an unconfigured schedule fails closed. This describes application behavior; it is not a legal opinion or a claim of universal legality. Before serving a country, the operator must obtain and retain written sign-off from qualified counsel for that country, including the operator's home/base jurisdiction. The wildcard must not be used to serve countries without that sign-off. Mandatory law, sanctions, regulator orders, required authorisations and provider restrictions remain binding. The operator must also maintain an ongoing assessment of mandatory requirements in the jurisdictions and marketing channels in which it operates:
 1. Whether ABC, the programme, any buyback arrangement, or any return/queue structure is regulated as a security, investment product, collective investment arrangement, derivative, commodity interest, payment service, or other regulated activity.
 2. Whether the operator or any service provider requires authorization, registration, licensing, local representation, or restrictions on solicitation.
 3. Applicable AML/CFT, customer due diligence, sanctions screening, suspicious-activity reporting, and wallet-risk obligations.
@@ -76,7 +76,7 @@ This owner-approved operational working copy is not a legal opinion, counsel sig
 - Display the approved terms and exact fee disclosure before a participant joins or accepts an offer.
 - Record affirmative acceptance against the authenticated participant and terms version.
 - Retain evidence of acceptance and provide a copy to the participant.
-- Keep quote issuance, live execution, signing, broadcasting, transfers and payouts disabled until the separately approved activation step. The production consent and country-gate configuration must be verified before any offer flow is opened.
+- Keep quote issuance, live execution, signing, broadcasting, transfers and payouts disabled until the separately approved activation step. The production consent and country-gate configuration must be verified, and written counsel sign-off must be retained for every country served, before any offer flow is opened.
 
 
 ## Global access and participant consent
