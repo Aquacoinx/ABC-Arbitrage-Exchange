@@ -35,8 +35,8 @@ interface JournalRow {
 }
 
 /**
- * ABC-native participant transfer worker. Participant returns leave the dedicated
- * manually funded ABC return wallet; cancellation refunds leave central Treasury.
+ * ABC-native participant transfer worker. Participant returns leave the approved
+ * ABC Treasury wallet; cancellation refunds leave central Treasury.
  * Signed raw transactions and their deterministic
  * hashes are durably journaled before broadcast, so ambiguous RPC outcomes are retried
  * with the exact same transaction rather than creating a second transfer.
@@ -51,7 +51,7 @@ export async function processDueAbcTreasuryTransfers(input: {
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) throw new Error("Invalid ABC transfer batch size");
   const refundSourceWallet = input.refundSourceWallet ?? market.centralWallet;
   if (!ADDRESS.test(input.sourceWallet) || input.sourceWallet.toLowerCase() !== market.marketBuybackWallet.toLowerCase()) {
-    throw new Error("ABC participant returns must originate from the dedicated ABC return wallet");
+    throw new Error("ABC participant returns must originate from the approved ABC Treasury wallet");
   }
   if (!ADDRESS.test(refundSourceWallet) || refundSourceWallet.toLowerCase() !== market.centralWallet.toLowerCase()) {
     throw new Error("ABC cancellation refunds must originate from central Treasury");
