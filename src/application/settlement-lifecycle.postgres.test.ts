@@ -34,6 +34,7 @@ let actualCostsForNextSettlement = 3_000n;
 const verifier: ReturnType<typeof createSettlementVerifier> = {
   async verifyParticipantPurchase() { throw new Error("not used by legacy settlement test"); },
   async verifyParticipantReturn() { throw new Error("not used by legacy settlement test"); },
+  async verifyTreasuryMarketBuyback() { throw new Error("not used by legacy settlement test"); },
   async verifyParticipantLegs(input) {
     if (input.buyTxHash === failedBuyHash) {
       throw new Error("Transaction did not succeed or receipt is incomplete");
