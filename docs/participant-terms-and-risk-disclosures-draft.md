@@ -4,7 +4,7 @@
 **Version:** 0.3-owner-approved-counsel-review  
 **Programme:** ABC / USDG on Robinhood Chain (chain ID 4663)
 
-This working copy records the programme mechanics and disclosures for the operator's documented compliance process. It is to be used with the internal legal-readiness assessment; it does not establish regulatory permission. It is not a legal opinion, offer document, investment recommendation, or confirmation that the programme may lawfully be offered in any jurisdiction.
+This owner-approved working copy records the programme mechanics, global-intent access policy and consent disclosures. It does not establish regulatory permission or override mandatory law. It is not a legal opinion, offer document, investment recommendation, or confirmation that the programme may lawfully be offered in any jurisdiction.
 
 ## 1. Programme description
 
@@ -55,7 +55,7 @@ Participant identity is linked to a verified Supabase Auth session and wallet id
 
 The final version must include the project's legal entity name, registered address, support and complaints contact, governing law, dispute process, and any required risk warnings. Those facts have not been supplied or legally validated in this draft and must not be invented.
 
-## 7. Mandatory legal and compliance review before launch
+## 7. Mandatory legal and compliance controls
 
 Before offering the programme in any country, the operator must obtain and retain written sign-off from qualified counsel for that country, including the operator's home/base jurisdiction. Counsel must assess the programme's 2–5% return design, token/product classification, asset-control and transfer model, licensing/registration, financial promotions, AML/CFT, sanctions, consumer, privacy, tax and referral rules. The operator must also maintain an ongoing assessment of mandatory requirements in the jurisdictions and marketing channels in which it operates:
 1. Whether ABC, the programme, any buyback arrangement, or any return/queue structure is regulated as a security, investment product, collective investment arrangement, derivative, commodity interest, payment service, or other regulated activity.
