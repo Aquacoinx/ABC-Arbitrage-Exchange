@@ -104,11 +104,13 @@ export async function recordFinalizedParticipantAbcDeposit(input:{
   atomic(input.amountAbcAtomic,"DEPOSIT_AMOUNT");validateEvent(input);
   if(!UUID.test(input.cycleId)||!ADDRESS.test(input.walletAddress)) throw new Error("INVALID_DEPOSIT_IDENTITY");
   return transaction(input.pool,async(client)=>{
-    const r=await client.query<{status:AbcCycleStatus}>(
-      "SELECT status FROM abc_private.participant_abc_cycle_state WHERE cycle_id=$1 AND wallet_address=$2 FOR UPDATE",
+    const r=await client.query<{status:AbcCycleStatus;expires_at:Date}>(
+      "SELECT status,expires_at FROM abc_private.participant_abc_cycle_state WHERE cycle_id=$1 AND wallet_address=$2 FOR UPDATE",
       [input.cycleId,input.walletAddress.toLowerCase()]);
     const status=r.rows[0]?.status;
     if(status!=="DEPOSIT_REQUESTED"&&status!=="CANCEL_REQUESTED") throw new Error("ABC_DEPOSIT_NOT_EXPECTED");
+    if(!r.rows[0] || input.blockTimestamp.getTime()>new Date(r.rows[0].expires_at).getTime())
+      throw new Error("ABC_DEPOSIT_EXPIRED");
     await client.query(
       `INSERT INTO abc_private.treasury_abc_inventory_ledger
        (event_key,inventory_bucket,direction,source_type,cycle_id,amount_abc_atomic,transaction_hash,log_index,block_number,block_timestamp)
