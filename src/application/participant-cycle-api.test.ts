@@ -42,6 +42,7 @@ function verifier(overrides: Record<string, unknown> = {}) {
       purchaseBlockTimestamp: Math.floor(Date.now() / 1000) - 3_700,
     }),
     verifyParticipantAbcDeposit: async () => { throw new Error("not used by legacy participant-cycle test"); },
+    verifyParticipantAbcSale: async () => { throw new Error("not used by legacy participant-cycle test"); },
     verifyTreasuryAbcTransfer: async () => { throw new Error("not used by legacy participant-cycle test"); },
     verifyParticipantReturn: async () => ({
       returnTxHash: "0x" + "22".repeat(32), returnLogIndex: 5,
