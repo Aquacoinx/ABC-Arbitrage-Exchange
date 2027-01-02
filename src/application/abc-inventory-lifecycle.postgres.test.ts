@@ -159,6 +159,21 @@ test("ABC lifecycle records verified buyback inventory, reserves it, and cancels
       usdGReceivedAtomic:150n,executionCostUsdGAtomic:10n,
       blockNumber:126n,blockTimestamp:new Date(expiry.getTime()+2_000),
     });
+    await pool.query(
+      "UPDATE abc_private.participant_abc_cycle_state SET sale_usdg_received_atomic=100,sale_execution_cost_usdg_atomic=10 WHERE cycle_id=$1",
+      [settlementCycle.cycleId],
+    );
+    const unprofitableReferral=await accrueSettledAbcReturnReferralReward(pool,settlementCycle.cycleId);
+    assert.equal(unprofitableReferral.accrued,false);
+    const noIneligibleReward=await pool.query<{count:string}>(
+      "SELECT count(*)::text AS count FROM abc_private.referral_rewards WHERE participant_cycle_id=$1",
+      [settlementCycle.cycleId],
+    );
+    assert.equal(noIneligibleReward.rows[0]?.count,"0");
+    await pool.query(
+      "UPDATE abc_private.participant_abc_cycle_state SET sale_usdg_received_atomic=150,sale_execution_cost_usdg_atomic=10 WHERE cycle_id=$1",
+      [settlementCycle.cycleId],
+    );
     const referral=await accrueSettledAbcReturnReferralReward(pool,settlementCycle.cycleId);
     assert.equal(referral.accrued,true);
     assert.equal(referral.rewardUsdGAtomic,4n);
