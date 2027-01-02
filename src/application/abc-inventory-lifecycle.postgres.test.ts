@@ -126,8 +126,8 @@ test("ABC lifecycle records verified buyback inventory, reserves it, and cancels
       actualAmountAbcAtomic:principal,cancellationRefund:true,
     });
     const cancelled=await pool.query<{status:string;amount:string}>(
-      `SELECT s.status,COALESCE(sum(l.amount_abc_atomic) FILTER(WHERE l.direction='CREDIT'),0)::text
-                -COALESCE(sum(l.amount_abc_atomic) FILTER(WHERE l.direction='DEBIT'),0)::text AS amount
+      `SELECT s.status,(COALESCE(sum(l.amount_abc_atomic) FILTER(WHERE l.direction='CREDIT'),0)
+                -COALESCE(sum(l.amount_abc_atomic) FILTER(WHERE l.direction='DEBIT'),0))::text AS amount
          FROM abc_private.participant_abc_cycle_state s
          JOIN abc_private.treasury_abc_inventory_ledger l ON l.cycle_id=s.cycle_id
         WHERE s.cycle_id=$1 GROUP BY s.status`,[cancellationCycle.cycleId]);
