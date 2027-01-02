@@ -102,7 +102,7 @@ jobs:
       - name: Read-only ABC/USDG live market verification
         run: node scripts/abc-readonly-rpc-check.mjs
         env:
-          ABC_READONLY_PARTICIPANT_WALLET: "0x00000000000000000000000000000000000000ab"
+          ABC_READONLY_PARTICIPANT_WALLET: "0xDD9bf2400F154f5fE67eA0C553652BeB53b478b1"
       - name: Verify finalized participant USDG purchase (read-only)
         run: npx tsx scripts/abc-verify-participant-purchase.ts
         env:

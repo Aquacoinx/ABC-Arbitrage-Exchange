@@ -16,6 +16,14 @@ const market = {
   tickSpacing: 200,
 };
 const participant = process.env.ABC_READONLY_PARTICIPANT_WALLET;
+const participantAbcBalanceRaw = await rpc("eth_call", [{
+  to: market.token,
+  data: "0x70a08231" + addressWord(participant),
+}, "latest"]);
+const participantAbcBalance = {
+  wallet: participant.toLowerCase(),
+  balanceAbcAtomic: BigInt(participantAbcBalanceRaw).toString(),
+};
 if (!/^0x[0-9a-f]{40}$/i.test(participant ?? "")) throw new Error("Read-only participant caller address missing");
 const endpoints = [
   "https://rpc.mainnet.chain.robinhood.com",
@@ -378,6 +386,7 @@ const report = {
   },
   diagnosticInput: { USDG: "10", atomic: input.toString() },
   abcReturnTargets,
+  participantAbcBalance,
   buy: { direction: "USDG->ABC", callerContext: "participant", expectedABCAtomic: buy.output.toString(), quoterGasEstimate: buy.gasEstimate.toString() },
   sell: { direction: "ABC->USDG", callerContext: "central-treasury", expectedUSDGAtomic: sell.output.toString(), quoterGasEstimate: sell.gasEstimate.toString() },
   depth: { probedUSDGAtomic: (input*2n).toString(), outputABCAtomic: depthProbe.output.toString() },
