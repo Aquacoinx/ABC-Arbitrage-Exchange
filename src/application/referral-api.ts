@@ -117,7 +117,7 @@ export function createParticipantReferralHandler(
         accruedUsdGAtomic: row.accrued,
         pendingBalanceUsdGAtomic: balance.toString(),
         minimumWithdrawalUsdGAtomic: MINIMUM.toString(),
-        withdrawalEligible: balance >= MINIMUM,
+        withdrawalEligible: balance >= MINIMUM && row.operations_sufficient === true && liveLiquidity,
         operationsFundsSufficient: row.operations_sufficient === true && liveLiquidity,
         latestWithdrawal: row.latest_status ? {
           status: row.latest_status, amountUsdGAtomic: row.latest_amount,
