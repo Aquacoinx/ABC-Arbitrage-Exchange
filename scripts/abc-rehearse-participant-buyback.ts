@@ -1,6 +1,7 @@
 import { createSettlementVerifier } from "../src/application/settlement-verifier.js";
 import { createPonsV4ReadOnlyProvider, createRobinhoodRpcTransport } from "../src/application/pons-v4-readonly-provider.js";
 import { ABC_PONS_V4_MARKET as market } from "../src/application/abc-pons-v4-market.js";
+import { returnBpsForWait } from "../src/domain/dynamic-quote.js";
 
 const purchaseTxHash = process.env.ABC_VERIFY_PURCHASE_TX_HASH ?? "";
 const participantWallet = process.env.ABC_VERIFY_PURCHASE_WALLET ?? "";
@@ -41,16 +42,45 @@ const configuration = {
   hookAddress: market.hookAddress, quoteAssetAddress: market.quoteAssetAddress,
   tokenDecimals: market.expectedTokenDecimals, quoteAssetDecimals: market.expectedQuoteDecimals,
 };
+const minimumWaitMs = 3_600_000;
+const returnBps = returnBpsForWait(minimumWaitMs);
+const principal = verified.purchaseCostUsdGAtomic;
+const targetNetUsdGAtomic = (principal * (10_000n + returnBps) + 9_999n) / 10_000n;
+const depositAbcAtomic = verified.abcAcquiredAtomic;
+let returnAbcAtomic = (depositAbcAtomic * targetNetUsdGAtomic * 10_200n) /
+  (principal * 10_000n) + 1n;
+if (returnAbcAtomic <= depositAbcAtomic) returnAbcAtomic = depositAbcAtomic + 1n;
 let evidence;
+let quoteAdjustmentIterations = 0;
 try {
-  evidence = await createPonsV4ReadOnlyProvider(rpc).readCycleEvidence(
-    configuration, verified.purchaseCostUsdGAtomic, participantWallet, verified.abcAcquiredAtomic,
-  );
+  const provider = createPonsV4ReadOnlyProvider(rpc);
+  for (let i = 0; i < 8; i++) {
+    quoteAdjustmentIterations = i + 1;
+    const candidate = await provider.readCycleEvidence(
+      configuration, targetNetUsdGAtomic, participantWallet, returnAbcAtomic,
+    );
+    if (candidate.inputUsdGAtomic !== targetNetUsdGAtomic ||
+        candidate.expectedAbcOutputAtomic !== returnAbcAtomic) {
+      throw new Error("PONS quote does not match the requested net-return target and ABC amount");
+    }
+    const minimumNet = candidate.minimumUsdGReturnAtomic - candidate.executionCostsUsdGAtomic;
+    if (minimumNet >= targetNetUsdGAtomic) {
+      evidence = candidate;
+      break;
+    }
+    if (minimumNet <= 0n) throw new Error("ABC_RETURN_MARKET_NET_VALUE_NOT_POSITIVE");
+    const nextAmount = (returnAbcAtomic * targetNetUsdGAtomic + minimumNet - 1n) /
+      minimumNet + 1n;
+    if (nextAmount <= returnAbcAtomic) throw new Error("ABC_RETURN_QUOTE_ADJUSTMENT_STALLED");
+    returnAbcAtomic = nextAmount;
+  }
+  if (!evidence) throw new Error("ABC_RETURN_QUOTE_DID_NOT_REACH_REQUIRED_NET_RETURN");
 } catch (error) {
-  reportFailure("live_pool_quote_and_execution_cost_reads", error);
+  reportFailure("live_pool_quote_and_net_profit_sizing", error);
 }
 const fees = evidence.hookFeeConfiguration;
 const now = Date.now();
+const minimumNetSellbackUsdGAtomic = evidence.minimumUsdGReturnAtomic - evidence.executionCostsUsdGAtomic;
 const checks = [
   ["source", evidence.source === "PONS_FAMILY", evidence.source, "PONS_FAMILY"],
   ["chain_id", evidence.chainId === 4663, evidence.chainId, 4663],
@@ -62,15 +92,16 @@ const checks = [
   ["hook_address", evidence.hookAddress.toLowerCase() === market.hookAddress, evidence.hookAddress, market.hookAddress],
   ["abc_decimals", evidence.tokenDecimals === 18, evidence.tokenDecimals, 18],
   ["usdg_decimals", evidence.quoteAssetDecimals === 6, evidence.quoteAssetDecimals, 6],
-  ["input_matches_verified_purchase", evidence.inputUsdGAtomic === verified.purchaseCostUsdGAtomic, evidence.inputUsdGAtomic.toString(), verified.purchaseCostUsdGAtomic.toString()],
-  ["abc_output_matches_verified_purchase", evidence.expectedAbcOutputAtomic === verified.abcAcquiredAtomic, evidence.expectedAbcOutputAtomic.toString(), verified.abcAcquiredAtomic.toString()],
+  ["input_matches_return_target", evidence.inputUsdGAtomic === targetNetUsdGAtomic, evidence.inputUsdGAtomic.toString(), targetNetUsdGAtomic.toString()],
+  ["abc_output_matches_sized_return_amount", evidence.expectedAbcOutputAtomic === returnAbcAtomic, evidence.expectedAbcOutputAtomic.toString(), returnAbcAtomic.toString()],
   ["minimum_abc_output_positive", evidence.minimumAbcOutputAtomic > 0n, evidence.minimumAbcOutputAtomic.toString(), "> 0"],
   ["minimum_abc_not_above_expected", evidence.minimumAbcOutputAtomic <= evidence.expectedAbcOutputAtomic, evidence.minimumAbcOutputAtomic.toString(), "<= " + evidence.expectedAbcOutputAtomic.toString()],
   ["expected_usdg_return_positive", evidence.expectedUsdGReturnAtomic > 0n, evidence.expectedUsdGReturnAtomic.toString(), "> 0"],
   ["minimum_usdg_return_positive", evidence.minimumUsdGReturnAtomic > 0n, evidence.minimumUsdGReturnAtomic.toString(), "> 0"],
   ["minimum_usdg_not_above_expected", evidence.minimumUsdGReturnAtomic <= evidence.expectedUsdGReturnAtomic, evidence.minimumUsdGReturnAtomic.toString(), "<= " + evidence.expectedUsdGReturnAtomic.toString()],
   ["execution_cost_positive", evidence.executionCostsUsdGAtomic > 0n, evidence.executionCostsUsdGAtomic.toString(), "> 0"],
-  ["minimum_two_x_depth", evidence.availableDepthUsdGAtomic >= verified.purchaseCostUsdGAtomic * 2n, evidence.availableDepthUsdGAtomic.toString(), ">= " + (verified.purchaseCostUsdGAtomic * 2n).toString()],
+  ["minimum_two_x_depth", evidence.availableDepthUsdGAtomic >= targetNetUsdGAtomic * 2n, evidence.availableDepthUsdGAtomic.toString(), ">= " + (targetNetUsdGAtomic * 2n).toString()],
+  ["minimum_net_sellback_covers_return_target", minimumNetSellbackUsdGAtomic >= targetNetUsdGAtomic, minimumNetSellbackUsdGAtomic.toString(), ">= " + targetNetUsdGAtomic.toString()],
   ["price_impact_nonnegative", evidence.priceImpactBps >= 0n, evidence.priceImpactBps.toString(), ">= 0"],
   ["price_impact_within_300_bps", evidence.priceImpactBps <= 300n, evidence.priceImpactBps.toString(), "<= 300"],
   ["evidence_not_future_dated", evidence.observedAtMs <= now, new Date(evidence.observedAtMs).toISOString(), "<= " + new Date(now).toISOString()],
@@ -94,6 +125,12 @@ const output = {
   purchaseBlockNumber: verified.purchaseBlockNumber.toString(),
   purchaseCostUsdGAtomic: verified.purchaseCostUsdGAtomic.toString(),
   abcAcquiredAtomic: verified.abcAcquiredAtomic.toString(),
+  minimumWaitMs,
+  returnBps: returnBps.toString(),
+  targetNetUsdGAtomic: targetNetUsdGAtomic.toString(),
+  returnAbcAmountAtomic: returnAbcAtomic.toString(),
+  quoteAdjustmentIterations,
+  minimumNetSellbackUsdGAtomic: minimumNetSellbackUsdGAtomic.toString(),
   liveSellbackUsdGAtomic: evidence.expectedUsdGReturnAtomic.toString(),
   minimumSellbackUsdGAtomic: evidence.minimumUsdGReturnAtomic.toString(),
   executionCostsUsdGAtomic: evidence.executionCostsUsdGAtomic.toString(),
