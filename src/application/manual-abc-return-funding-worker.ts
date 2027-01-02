@@ -43,7 +43,7 @@ export async function scanManualAbcReturnWalletFunding(input: {
     await client.query("SELECT pg_advisory_xact_lock(hashtextextended('abc-manual-return-wallet-funding',0))");
     await client.query(
       `INSERT INTO abc_private.treasury_abc_funding_scan_cursor(singleton_id,last_scanned_block)
-       VALUES(true,$1) ON CONFLICT(singleton_id) DO NOTHING`, [finalized.toString()]);
+       VALUES(true,$1) ON CONFLICT(singleton_id) DO NOTHING`, ["0"]);
     const cursorResult = await client.query<{last_scanned_block:string}>(
       "SELECT last_scanned_block::text FROM abc_private.treasury_abc_funding_scan_cursor WHERE singleton_id=true FOR UPDATE");
     const cursor = BigInt(cursorResult.rows[0]!.last_scanned_block);
@@ -93,9 +93,10 @@ export async function scanManualAbcReturnWalletFunding(input: {
         throw new Error("MANUAL_ABC_FUNDING_RECEIPT_NOT_FINALIZED_OR_MISMATCHED");
       }
       const blockTimestamp = quantity(block.timestamp, "BLOCK_TIMESTAMP");
-      const participantSender = await client.query(
-        "SELECT 1 FROM abc_private.participant_cycles WHERE lower(wallet_address)=lower($1) LIMIT 1", [sender]);
-      if (sender.toLowerCase() === market.centralWallet.toLowerCase() || participantSender.rowCount) {
+      // Participant deposits go to Central Treasury, not this return wallet.
+      // Do not exclude a sender merely because it is also a participant wallet:
+      // a legitimate manual top-up may originate from that address.
+      if (sender.toLowerCase() === market.centralWallet.toLowerCase()) {
         ignored++;
         continue;
       }
