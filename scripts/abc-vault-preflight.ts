@@ -1,5 +1,6 @@
 import type { Address } from "viem";
 import { runAbcVaultDeploymentPreflight } from "../src/application/abc-vault-deployment-preflight.js";
+import { ABC_PONS_V4_MARKET } from "../src/application/abc-pons-v4-market.js";
 
 const required = (name: string): string => {
   const value = process.env[name]?.trim();
@@ -16,7 +17,7 @@ async function main() {
     executorPrivateKey,
     policyAddress: required("ABC_PAYOUT_POLICY_SIGNER_ADDRESS") as Address,
     executorAddress: required("ABC_PAYOUT_EXECUTOR_ADDRESS") as Address,
-    ownerAddress: required("ABC_EXECUTION_TREASURY_WALLET") as Address,
+    ownerAddress: ABC_PONS_V4_MARKET.centralWallet as Address,
     chainId: (() => { const value = required("ABC_PAYOUT_CHAIN_ID"); if (!/^[0-9]+$/.test(value)) throw new Error("ABC_PAYOUT_CHAIN_ID must be an integer"); return Number(value); })(),
     usdgTokenAddress: required("ABC_PAYOUT_USDG_TOKEN_ADDRESS") as Address,
     vaultAddress: "PENDING",
