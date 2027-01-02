@@ -102,11 +102,11 @@ Referral accrual remains conditional on a completed, verified, profitable cycle 
 
 ## Phase 4 — legal-document consistency review
 
-The following documents are the owner's approved and authorized programme documents (their legacy filenames retain the word `draft`/`review` for repository compatibility):
-- `docs/global-participant-terms-review-draft.md`
-- `docs/global-privacy-notice-review-draft.md`
-- `docs/global-referral-terms-review-draft.md`
-- `docs/participant-terms-and-risk-disclosures-draft.md`
+The following documents are the owner's approved and authorized programme documents :
+- `docs/global-participant-terms-approved.md`
+- `docs/global-privacy-notice-approved.md`
+- `docs/global-referral-terms-approved.md`
+- `docs/participant-terms-and-risk-disclosures-approved.md`
 
 The review confirms:
 1. Participant return is ABC, not USDG; USDG is the quote/valuation asset and the participant's later independent market-sale proceeds.
@@ -120,7 +120,7 @@ The review confirms:
 9. Queue participation does not lock ABC in the participant wallet. A cycle cannot proceed to return unless the required ABC deposit is received and finalized by the published deadline. Cancellation/expiry and recovery rules must be shown before live offers are enabled.
 10. The participant's affirmative consent must be versioned, hash-bound, recorded against the authenticated wallet and retrievable by the participant.
 
-**Phase 4: COMPLETE.** The four documents are owner-approved and authorized programme documents for use in the programme's consent flow. They are owner-approved and authorized programme documents, not a legal opinion, regulator approval, proof of licensing or a claim that mandatory law can be waived. Factual placeholders remain incomplete rather than fabricated.
+**Phase 4: COMPLETE.** The four approved documents are owner-approved and authorized for the programme's consent flow. They are not a legal opinion, regulator approval, proof of licensing or a waiver of mandatory law. Factual placeholders remain identified rather than fabricated.
 
 ## Final phase status
 
