@@ -524,6 +524,114 @@ export function createSettlementVerifier(rpc: RpcTransport) {
       };
     },
 
+    async verifyTreasuryMarketBuyback(input: {
+      executorWallet: string;
+      maximumUsdGSpendAtomic: bigint;
+      minimumAbcOutputAtomic: bigint;
+      expectedTransactionData: string;
+      transactionHash: string;
+    }): Promise<{
+      transactionHash: string;
+      actualUsdGSpentAtomic: bigint;
+      actualAbcReceivedAtomic: bigint;
+      swapLogIndex: number;
+      abcTransferLogIndex: number;
+      usdGTransferLogIndices: number[];
+      gasCostWei: bigint;
+      executionCostUsdGAtomic: bigint;
+      blockNumber: bigint;
+      blockTimestamp: number;
+    }> {
+      const wallet = input.executorWallet.toLowerCase();
+      if (!/^0x[0-9a-f]{40}$/.test(wallet) ||
+          wallet !== market.marketBuybackWallet ||
+          input.maximumUsdGSpendAtomic <= 0n ||
+          input.minimumAbcOutputAtomic <= 0n ||
+          !/^0x(?:[0-9a-f]{2})+$/i.test(input.expectedTransactionData)) {
+        throw new Error("Invalid Treasury market-buyback verification terms");
+      }
+      const buyback = await readFinalReceipt(input.transactionHash);
+      const transaction = asTransaction(buyback.transaction, input.transactionHash);
+      if (buyback.receipt.from.toLowerCase() !== wallet ||
+          transaction.from.toLowerCase() !== wallet ||
+          transaction.to.toLowerCase() !== market.universalRouterAddress ||
+          transaction.input.toLowerCase() !== input.expectedTransactionData.toLowerCase() ||
+          BigInt(transaction.value) !== 0n) {
+        throw new Error("Treasury buyback transaction does not match the configured executor and exact approved Pons swap calldata");
+      }
+      const swaps = buyback.receipt.logs.filter((log) =>
+        log.address.toLowerCase() === market.poolManagerAddress &&
+        log.topics[0]?.toLowerCase() === SWAP_TOPIC &&
+        log.topics[1]?.toLowerCase() === market.poolId.toLowerCase()
+      );
+      const hookFees = buyback.receipt.logs.filter((log) =>
+        log.address.toLowerCase() === market.hookAddress &&
+        log.topics[0]?.toLowerCase() === HOOK_FEE_TOPIC &&
+        log.topics[1]?.toLowerCase() === market.poolId.toLowerCase()
+      );
+      if (swaps.length !== 1 || hookFees.length < 1) {
+        throw new Error("Treasury buyback receipt does not prove exactly one swap in the configured Pons pool");
+      }
+      let swapUsdGInput = 0n;
+      let swapAbcOutput = 0n;
+      for (const log of swaps) {
+        const amount0 = signedWord(log.data, 0);
+        const amount1 = signedWord(log.data, 1);
+        if (amount0 <= 0n || amount1 >= 0n) {
+          throw new Error("Treasury market buyback was not a USDG-to-ABC swap");
+        }
+        swapAbcOutput += amount0;
+        swapUsdGInput += -amount1;
+      }
+      for (const log of hookFees) {
+        const currency = "0x" + log.data.slice(2, 66).slice(24);
+        if (currency.toLowerCase() !== market.quoteAssetAddress) {
+          throw new Error("Treasury market buyback hook fee was not denominated in USDG");
+        }
+      }
+      const abcTransfers = transferLogs(buyback.receipt, market.tokenAddress);
+      const abcReceived = abcTransfers.filter((log) =>
+        topicAddress(log.topics[2]!).toLowerCase() === wallet
+      );
+      const abcSpent = abcTransfers.filter((log) =>
+        topicAddress(log.topics[1]!).toLowerCase() === wallet
+      );
+      const actualAbcReceivedAtomic =
+        abcReceived.reduce((sum, log) => sum + parseWord(log.data, 0), 0n) -
+        abcSpent.reduce((sum, log) => sum + parseWord(log.data, 0), 0n);
+      if (actualAbcReceivedAtomic < input.minimumAbcOutputAtomic ||
+          actualAbcReceivedAtomic < swapAbcOutput || abcReceived.length !== 1 || abcSpent.length !== 0) {
+        throw new Error("Treasury executor did not receive the exact minimum ABC output from the Pons buyback");
+      }
+      const usdGTransfers = transferLogs(buyback.receipt, market.quoteAssetAddress);
+      const usdGSpent = usdGTransfers.filter((log) =>
+        topicAddress(log.topics[1]!).toLowerCase() === wallet
+      );
+      const usdGReceived = usdGTransfers.filter((log) =>
+        topicAddress(log.topics[2]!).toLowerCase() === wallet
+      );
+      const actualUsdGSpentAtomic =
+        usdGSpent.reduce((sum, log) => sum + parseWord(log.data, 0), 0n) -
+        usdGReceived.reduce((sum, log) => sum + parseWord(log.data, 0), 0n);
+      if (actualUsdGSpentAtomic <= 0n ||
+          actualUsdGSpentAtomic > input.maximumUsdGSpendAtomic ||
+          actualUsdGSpentAtomic < swapUsdGInput || usdGSpent.length !== 1 || usdGReceived.length !== 0) {
+        throw new Error("Treasury market buyback USDG spend is outside the approved spend cap");
+      }
+      return {
+        transactionHash: input.transactionHash.toLowerCase(),
+        actualUsdGSpentAtomic,
+        actualAbcReceivedAtomic,
+        swapLogIndex: logIndex(swaps[0]!),
+        abcTransferLogIndex: logIndex(abcReceived[0]!),
+        usdGTransferLogIndices: usdGSpent.map(logIndex),
+        gasCostWei: buyback.gasWei,
+        executionCostUsdGAtomic: buyback.gasUsdG,
+        blockNumber: BigInt(buyback.receipt.blockNumber),
+        blockTimestamp: Number(BigInt(buyback.block.timestamp)),
+      };
+    },
+
     async verifyTreasuryPayout(input: {
       participantWallet: string;
       minimumBlockNumber: bigint;
