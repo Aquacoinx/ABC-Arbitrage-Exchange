@@ -11,7 +11,7 @@ A referrer must use their assigned referral code or link. A referred participant
 
 ## 2. Reward calculation
 
-Subject to final approved terms, a referrer may accrue 10% of a referred participant's realized additional return from a completed, independently verified and profitable cycle. The reward is calculated only after the participant cycle has reached the required settled/finalized state and all required payout, cost and accounting evidence has been verified.
+Subject to final approved terms, a referrer may accrue 10% of a referred participant's realized additional return, measured from the participant's independently executed and verified sale of the returned ABC for USDG, after applicable costs, within a completed and profitable cycle. The reward is calculated only after the Treasury's ABC return transfer is finalized and the participant's subsequent ABC-to-USDG sale is independently verified, with required cost and accounting evidence.
 
 No reward is calculated on participant principal, gross trade volume, unrealized price movements, estimated profit, pending offers or incomplete/failed cycles. Unprofitable or non-finalized cycles do not qualify.
 
