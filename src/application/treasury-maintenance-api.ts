@@ -91,7 +91,7 @@ export function createTreasuryMaintenanceHandler(
         manualAbcFunding = { scannedBlocks: 0, credited: 0, ignored: 0, status: "READ_ONLY_RPC_NOT_CONFIGURED" };
       } else {
         try {
-          manualAbcFunding = await scanManualAbcReturnWalletFunding({ pool, rpc, confirmations: 64, maxBlockRange: 1500 });
+          manualAbcFunding = await scanManualAbcReturnWalletFunding({ pool, rpc, confirmations: 64, maxBlockRange: 5_000_000 });
         } catch (error) {
           // A funding scan outage must be visible but must not prevent unrelated
           // fee-ledger reconciliation and receipt recovery from running.
