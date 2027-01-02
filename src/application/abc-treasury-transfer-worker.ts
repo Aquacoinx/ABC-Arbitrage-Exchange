@@ -35,20 +35,26 @@ interface JournalRow {
 }
 
 /**
- * ABC-native participant transfer worker. It only sends the configured ABC ERC-20
- * from the central Treasury wallet. Signed raw transactions and their deterministic
+ * ABC-native participant transfer worker. Participant returns leave the dedicated
+ * manually funded ABC return wallet; cancellation refunds leave central Treasury.
+ * Signed raw transactions and their deterministic
  * hashes are durably journaled before broadcast, so ambiguous RPC outcomes are retried
  * with the exact same transaction rather than creating a second transfer.
  */
 export async function processDueAbcTreasuryTransfers(input: {
-  pool: SqlPool; rpc: RpcTransport; sourceWallet: string; signer?: SignerAdapter;
+  pool: SqlPool; rpc: RpcTransport; sourceWallet: string; refundSourceWallet?: string;
+  signer?: SignerAdapter; refundSigner?: SignerAdapter;
   enabled: boolean; maxGasLimit?: bigint; maxFeePerGasWei?: bigint; maxPriorityFeePerGasWei?: bigint;
   limit?: number;
 }): Promise<{ scanned: number; depositRequests: number; submitted: number; finalized: number; pending: number; skipped: number; failed: number; status: string }> {
   const limit = input.limit ?? 10;
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) throw new Error("Invalid ABC transfer batch size");
-  if (!ADDRESS.test(input.sourceWallet) || input.sourceWallet.toLowerCase() !== market.centralWallet.toLowerCase()) {
-    throw new Error("ABC participant transfers must originate from the configured central Treasury wallet");
+  const refundSourceWallet = input.refundSourceWallet ?? market.centralWallet;
+  if (!ADDRESS.test(input.sourceWallet) || input.sourceWallet.toLowerCase() !== market.marketBuybackWallet.toLowerCase()) {
+    throw new Error("ABC participant returns must originate from the dedicated ABC return wallet");
+  }
+  if (!ADDRESS.test(refundSourceWallet) || refundSourceWallet.toLowerCase() !== market.centralWallet.toLowerCase()) {
+    throw new Error("ABC cancellation refunds must originate from central Treasury");
   }
   if (BigInt(String(await input.rpc("eth_chainId", []))) !== 4663n) throw new Error("ABC transfer RPC must be Robinhood Chain 4663");
 
@@ -79,7 +85,8 @@ export async function processDueAbcTreasuryTransfers(input: {
       const match = /^abc-abc-transfer:([0-9a-f-]{36})$/i.exec(entry.idempotency_key);
       if (!match || !p || p.cycleId !== match[1] || p.chainId !== 4663 ||
           typeof p.tokenAddress !== "string" || p.tokenAddress.toLowerCase() !== market.tokenAddress.toLowerCase() ||
-          typeof p.sourceWallet !== "string" || p.sourceWallet.toLowerCase() !== input.sourceWallet.toLowerCase() ||
+          typeof p.sourceWallet !== "string" || p.sourceWallet.toLowerCase() !==
+            (p.cancellationRefund ? refundSourceWallet : input.sourceWallet).toLowerCase() ||
           typeof p.walletAddress !== "string" || !ADDRESS.test(p.walletAddress) || typeof p.amountAbcAtomic !== "string" ||
           !/^[1-9][0-9]*$/.test(p.amountAbcAtomic) || typeof p.cancellationRefund !== "boolean" ||
           typeof p.rawTransaction !== "string" || !/^0x[0-9a-f]+$/i.test(p.rawTransaction) ||
@@ -98,7 +105,7 @@ export async function processDueAbcTreasuryTransfers(input: {
         continue;
       }
       const verified = await verifier.verifyTreasuryAbcTransfer({
-        sourceWallet: input.sourceWallet, participantWallet: p.walletAddress,
+        sourceWallet: p.sourceWallet!, participantWallet: p.walletAddress,
         amountAbcAtomic: BigInt(p.amountAbcAtomic), transactionHash: entry.transaction_hash,
       });
       await recordFinalizedParticipantAbcReturn({
@@ -125,7 +132,7 @@ export async function processDueAbcTreasuryTransfers(input: {
 
   if (!input.enabled) return { scanned: submittedRows.length, depositRequests: 0, submitted, finalized, pending, skipped, failed, status: "DISABLED" };
   if (!input.signer || !input.maxGasLimit || !input.maxFeePerGasWei || input.maxPriorityFeePerGasWei === undefined) {
-    throw new Error("ABC central Treasury signer and transaction fee caps are required when transfers are enabled");
+    throw new Error("ABC return-wallet signer and transaction fee caps are required when participant returns are enabled");
   }
 
   // A session advisory lock serializes nonce allocation across overlapping cron invocations.
@@ -159,6 +166,9 @@ export async function processDueAbcTreasuryTransfers(input: {
         if (!UUID.test(row.cycle_id) || !ADDRESS.test(row.wallet_address)) { skipped++; continue; }
         const cancellationRefund = row.status === "CANCEL_REFUND_QUEUED";
         const amount = cancellationRefund ? BigInt(row.deposit_amount_abc_atomic ?? "0") : BigInt(row.return_amount_abc_atomic ?? "0");
+        const sourceWallet = cancellationRefund ? refundSourceWallet : input.sourceWallet;
+        const signer = cancellationRefund ? input.refundSigner : input.signer;
+        if (!signer) { skipped++; continue; }
         if (amount <= 0n || (!cancellationRefund && row.status !== "RETURN_QUEUED")) { skipped++; continue; }
         if (!cancellationRefund && (row.reservation_status !== "ACTIVE" || row.reservation_amount !== amount.toString())) {
           throw new Error("Verified ABC inventory reservation does not match the queued return");
@@ -169,13 +179,13 @@ export async function processDueAbcTreasuryTransfers(input: {
         if (!cancellationRefund && row.deposit_amount_abc_atomic && amount <= BigInt(row.deposit_amount_abc_atomic)) {
           throw new Error("ABC return must exceed the verified participant deposit");
         }
-        const balance = word(await input.rpc("eth_call", [{ to: market.tokenAddress, data: balanceOfData(input.sourceWallet) }, "latest"]), "Treasury ABC balance");
-        if (balance < amount) throw new Error("Central Treasury has insufficient on-chain ABC for this transfer");
+        const balance = word(await input.rpc("eth_call", [{ to: market.tokenAddress, data: balanceOfData(sourceWallet) }, "latest"]), "ABC source-wallet balance");
+        if (balance < amount) throw new Error("Configured ABC source wallet has insufficient on-chain ABC for this transfer");
         const data = encodeFunctionData({ abi: transferAbi, functionName: "transfer",
           args: [row.wallet_address as `0x${string}`, amount] });
         const [nonceRaw, gasRaw, priorityRaw, blockRaw] = await Promise.all([
-          input.rpc("eth_getTransactionCount", [input.sourceWallet, "pending"]),
-          input.rpc("eth_estimateGas", [{ from: input.sourceWallet, to: market.tokenAddress, data, value: "0x0" }]),
+          input.rpc("eth_getTransactionCount", [sourceWallet, "pending"]),
+          input.rpc("eth_estimateGas", [{ from: sourceWallet, to: market.tokenAddress, data, value: "0x0" }]),
           input.rpc("eth_maxPriorityFeePerGas", []),
           input.rpc("eth_getBlockByNumber", ["latest", false]),
         ]);
@@ -187,7 +197,7 @@ export async function processDueAbcTreasuryTransfers(input: {
         const maxFee = baseFee * 2n + priority;
         if (gasLimit > input.maxGasLimit || maxFee > input.maxFeePerGasWei ||
             priority > input.maxPriorityFeePerGasWei || priority > maxFee) throw new Error("ABC transfer gas terms exceed configured caps");
-        const raw = await input.signer.signTransaction({
+        const raw = await signer.signTransaction({
           chainId: 4663, to: market.tokenAddress, data, valueWei: 0n, gasLimit,
           maxFeePerGasWei: maxFee, maxPriorityFeePerGasWei: priority, nonce: word(nonceRaw, "pending nonce"),
         });
@@ -195,7 +205,7 @@ export async function processDueAbcTreasuryTransfers(input: {
         const txHash = keccak256(raw as Hex);
         const key = "abc-abc-transfer:" + row.cycle_id;
         const payload = {
-          chainId: 4663, tokenAddress: market.tokenAddress, sourceWallet: input.sourceWallet,
+          chainId: 4663, tokenAddress: market.tokenAddress, sourceWallet,
           walletAddress: row.wallet_address, amountAbcAtomic: amount.toString(),
           cancellationRefund, cycleId: row.cycle_id, rawTransaction: raw,
         };
