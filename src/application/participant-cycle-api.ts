@@ -10,6 +10,7 @@ import { encodeAbcMarketSwapCalldata } from "./pons-v4-market-swap-calldata.js";
 import { ABC_PONS_V4_MARKET as market } from "./abc-pons-v4-market.js";
 import { MAX_CYCLE_PURCHASE_USDG_ATOMIC, MAX_CYCLE_PAYOUT_USDG_ATOMIC } from "../domain/participant-cycle.js";
 import { ARBITRAGE_ALLOCATION_BPS } from "../domain/fees.js";
+import { createAbcParticipantCycle, requestAbcCycleCancellation, recordFinalizedParticipantAbcDeposit } from "./abc-inventory-lifecycle.js";
 
 const MAX_ROLLING_24H_PURCHASE_USDG_ATOMIC = 100_000_000n;
 
@@ -183,11 +184,150 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
     if (!body || typeof body !== "object" || Array.isArray(body)) return json(400, { error: "INVALID_REQUEST" });
     const input = body as Record<string, unknown>;
     const action = input.action;
-    if (!deps.verifier && action !== "prepare-market-swap") {
+    const databaseOnlyActions = new Set(["prepare-market-swap","abc-schedule","abc-status","abc-cancel","abc-prepare-deposit"]);
+    if (!deps.verifier && !databaseOnlyActions.has(String(action))) {
       return json(503, { error: "READ_ONLY_CHAIN_VERIFIER_UNAVAILABLE" });
     }
     const now = (deps.now ?? Date.now)();
     if (!Number.isSafeInteger(now) || now < 0) return json(503, { error: "CLOCK_UNAVAILABLE" });
+    if (action === "abc-schedule") {
+      if (typeof input.cycleId !== "string" || !UUID.test(input.cycleId) ||
+          typeof input.waitMs !== "number" || !Number.isSafeInteger(input.waitMs) ||
+          input.waitMs < 3_600_000 || input.waitMs > 86_400_000) {
+        return json(400,{error:"VALID_CYCLE_ID_AND_1_TO_24_HOUR_WAIT_REQUIRED"});
+      }
+      const client=await deps.pool.connect();
+      try {
+        const owned=await client.query<{wallet_address:string}>(
+          `SELECT lower(c.wallet_address) AS wallet_address
+             FROM abc_private.participant_cycles c
+             JOIN abc_private.traders t ON t.id=c.trader_id
+            WHERE c.id=$1 AND t.auth_user_id=$2 AND t.status='ACTIVE'`,
+          [input.cycleId,identity.id]);
+        const wallet=owned.rows[0]?.wallet_address;
+        if(!wallet) return json(404,{error:"PARTICIPANT_CYCLE_NOT_FOUND"});
+        const expiresAt=await createAbcParticipantCycle({
+          pool:deps.pool,cycleId:input.cycleId,walletAddress:wallet,waitMs:input.waitMs,now:new Date(now),
+        });
+        return json(200,{cycleId:input.cycleId,status:"HOLDING",expiresAt:expiresAt.toISOString(),
+          depositRequestedAt:new Date(expiresAt.getTime()-3_600_000).toISOString(),
+          settlementAsset:"ABC",cancellation:"STAGE_AWARE"});
+      } catch(error) {
+        const reason=error instanceof Error?error.message:"";
+        return json(/OWNED|TERMS|EXPIRY|ALREADY/.test(reason)?409:503,{error:"ABC_CYCLE_SCHEDULE_FAILED",reason:reason.slice(0,100)});
+      } finally {client.release();}
+    }
+
+    if (action === "abc-status") {
+      if(typeof input.cycleId!=="string"||!UUID.test(input.cycleId)) return json(400,{error:"VALID_CYCLE_ID_REQUIRED"});
+      const client=await deps.pool.connect();
+      try {
+        const result=await client.query<{
+          status:string;expires_at:Date;deposit_requested_at:Date|null;
+          deposit_amount_abc_atomic:string|null;return_amount_abc_atomic:string|null;
+          cancellation_requested_at:Date|null;settled_at:Date|null;cancelled_at:Date|null;
+        }>(
+          `SELECT s.status,s.expires_at,s.deposit_requested_at,s.deposit_amount_abc_atomic::text,
+                  s.return_amount_abc_atomic::text,s.cancellation_requested_at,s.settled_at,s.cancelled_at
+             FROM abc_private.participant_abc_cycle_state s
+             JOIN abc_private.participant_cycles c ON c.id=s.cycle_id
+             JOIN abc_private.traders t ON t.id=c.trader_id
+            WHERE s.cycle_id=$1 AND t.auth_user_id=$2 AND t.status='ACTIVE'`,
+          [input.cycleId,identity.id]);
+        const row=result.rows[0]; if(!row) return json(404,{error:"ABC_CYCLE_NOT_FOUND"});
+        return json(200,{cycleId:input.cycleId,status:row.status,settlementAsset:"ABC",
+          expiresAt:row.expires_at.toISOString(),depositRequestedAt:row.deposit_requested_at?.toISOString()??null,
+          depositAmountAbcAtomic:row.deposit_amount_abc_atomic,returnAmountAbcAtomic:row.return_amount_abc_atomic,
+          cancellationRequestedAt:row.cancellation_requested_at?.toISOString()??null,
+          settledAt:row.settled_at?.toISOString()??null,cancelledAt:row.cancelled_at?.toISOString()??null});
+      } catch {return json(503,{error:"ABC_CYCLE_STATUS_UNAVAILABLE"});}
+      finally {client.release();}
+    }
+
+    if (action === "abc-cancel") {
+      if(typeof input.cycleId!=="string"||!UUID.test(input.cycleId)) return json(400,{error:"VALID_CYCLE_ID_REQUIRED"});
+      const client=await deps.pool.connect();
+      try {
+        const owned=await client.query<{wallet_address:string}>(
+          `SELECT lower(s.wallet_address) AS wallet_address
+             FROM abc_private.participant_abc_cycle_state s
+             JOIN abc_private.participant_cycles c ON c.id=s.cycle_id
+             JOIN abc_private.traders t ON t.id=c.trader_id
+            WHERE s.cycle_id=$1 AND t.auth_user_id=$2 AND t.status='ACTIVE'`,
+          [input.cycleId,identity.id]);
+        const wallet=owned.rows[0]?.wallet_address;
+        if(!wallet) return json(404,{error:"ABC_CYCLE_NOT_FOUND"});
+        const result=await requestAbcCycleCancellation(deps.pool,input.cycleId,wallet,new Date(now));
+        return json(200,{cycleId:input.cycleId,status:result.status,settlementAsset:"ABC",
+          principalRefundAbcAtomic:result.refundAmountAbcAtomic,
+          message:result.status==="CANCELLED"?"Cancelled before deposit; no token refund is due."
+            :result.status==="CANCEL_REQUESTED"?"Cancellation recorded; any in-flight participant deposit will still be reconciled."
+            :result.status==="RETURN_SUBMITTED"?"Cancellation intent recorded; the submitted Treasury transfer must reach finality before any further action."
+            :"Cancellation recorded; exact deposited ABC principal refund is queued."});
+      } catch(error) {
+        const reason=error instanceof Error?error.message:"";
+        return json(/NOT_CANCELLABLE|NOT_FOUND/.test(reason)?409:503,{error:"ABC_CANCELLATION_UNAVAILABLE",reason:reason.slice(0,100)});
+      } finally {client.release();}
+    }
+
+    if (action === "abc-prepare-deposit") {
+      if(typeof input.cycleId!=="string"||!UUID.test(input.cycleId)) return json(400,{error:"VALID_CYCLE_ID_REQUIRED"});
+      const client=await deps.pool.connect();
+      try {
+        const result=await client.query<{status:string;wallet_address:string;abc_acquired_atomic:string}>(
+          `SELECT s.status,lower(s.wallet_address) AS wallet_address,c.abc_acquired_atomic::text
+             FROM abc_private.participant_abc_cycle_state s
+             JOIN abc_private.participant_cycles c ON c.id=s.cycle_id
+             JOIN abc_private.traders t ON t.id=c.trader_id
+            WHERE s.cycle_id=$1 AND t.auth_user_id=$2 AND t.status='ACTIVE'`,
+          [input.cycleId,identity.id]);
+        const row=result.rows[0]; if(!row) return json(404,{error:"ABC_CYCLE_NOT_FOUND"});
+        if(row.status!=="DEPOSIT_REQUESTED"&&row.status!=="CANCEL_REQUESTED") return json(409,{error:"ONE_HOUR_DEPOSIT_WINDOW_NOT_OPEN"});
+        const amount=BigInt(row.abc_acquired_atomic);
+        const transaction=encodeAbcReturnTransferCalldata(amount);
+        return json(200,{cycleId:input.cycleId,chainId:4663,tokenAddress:market.tokenAddress,
+          projectRecipient:market.centralWallet,amountAbcAtomic:amount.toString(),transaction,
+          signed:false,broadcast:false,settlementAsset:"ABC",
+          conditions:"Unsigned exact-principal ABC deposit. Participant wallet signs and submits; server verifies finality before crediting participant custody."});
+      } catch {return json(503,{error:"ABC_DEPOSIT_PREPARATION_UNAVAILABLE"});}
+      finally {client.release();}
+    }
+
+    if (action === "abc-deposit") {
+      if(typeof input.cycleId!=="string"||!UUID.test(input.cycleId)||typeof input.depositTxHash!=="string"||!TX.test(input.depositTxHash)) {
+        return json(400,{error:"VALID_CYCLE_ID_AND_DEPOSIT_TRANSACTION_REQUIRED"});
+      }
+      if(!deps.verifier) return json(503,{error:"READ_ONLY_CHAIN_VERIFIER_UNAVAILABLE"});
+      const client=await deps.pool.connect();
+      try {
+        const owned=await client.query<{wallet_address:string;abc_acquired_atomic:string}>(
+          `SELECT lower(s.wallet_address) AS wallet_address,c.abc_acquired_atomic::text
+             FROM abc_private.participant_abc_cycle_state s
+             JOIN abc_private.participant_cycles c ON c.id=s.cycle_id
+             JOIN abc_private.traders t ON t.id=c.trader_id
+            WHERE s.cycle_id=$1 AND t.auth_user_id=$2 AND t.status='ACTIVE'`,
+          [input.cycleId,identity.id]);
+        const row=owned.rows[0]; if(!row) return json(404,{error:"ABC_CYCLE_NOT_FOUND"});
+        const verified=await deps.verifier.verifyParticipantAbcDeposit({
+          participantWallet:row.wallet_address,expectedAmountAbcAtomic:BigInt(row.abc_acquired_atomic),
+          transactionHash:input.depositTxHash,
+        });
+        const recorded=await recordFinalizedParticipantAbcDeposit({
+          pool:deps.pool,cycleId:input.cycleId,walletAddress:row.wallet_address,
+          amountAbcAtomic:verified.amountAbcAtomic,transactionHash:verified.transactionHash,
+          logIndex:verified.logIndex,blockNumber:verified.blockNumber,
+          blockTimestamp:new Date(verified.blockTimestamp*1_000),
+        });
+        return json(200,{cycleId:input.cycleId,status:recorded.status,depositVerified:true,
+          depositAmountAbcAtomic:recorded.amountAbcAtomic,transactionHash:verified.transactionHash,
+          blockNumber:verified.blockNumber.toString(),settlementAsset:"ABC"});
+      } catch(error) {
+        const reason=error instanceof Error?error.message:"";
+        return json(/finalized|receipt|transfer|sender|recipient|amount|chain/i.test(reason)?409:503,
+          {error:"ABC_DEPOSIT_VERIFICATION_FAILED",reason:reason.slice(0,140)});
+      } finally {client.release();}
+    }
+
     if (action === "status" || action === "quote") {
       try { await releaseExpiredParticipantCycleQuotes(deps.pool, 1_000, new Date(now)); }
       catch { return json(503, { error: "CYCLE_RESERVATION_MAINTENANCE_UNAVAILABLE" }); }
@@ -1037,6 +1177,17 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
     }
 
     if (action === "cancel") {
+      const abcStateClient=await deps.pool.connect();
+      try {
+        const abcState=await abcStateClient.query<{status:string}>(
+          "SELECT status FROM abc_private.participant_abc_cycle_state WHERE cycle_id=$1",[cycle.id]);
+        if(abcState.rows[0]) {
+          const cancelled=await requestAbcCycleCancellation(deps.pool,cycle.id,cycle.wallet_address,new Date(now));
+          return json(200,{cycleId:cycle.id,status:cancelled.status,settlementAsset:"ABC",
+            principalRefundAbcAtomic:cancelled.refundAmountAbcAtomic,
+            message:"ABC cancellation follows the current deposit and transfer stage; no USDG payout is created."});
+        }
+      } finally {abcStateClient.release();}
       if (cycle.status === "CANCEL_PENDING") {
         return json(200, {
           cycleId: cycle.id, status: "CANCEL_PENDING",
