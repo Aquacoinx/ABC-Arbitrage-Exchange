@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Pool } from "pg";
+import { randomBytes, randomUUID } from "node:crypto";
 import { createParticipantRegistrationHandler, type VerifiedParticipantIdentity } from "./participant-registration-api.js";
 import { createParticipantReferralHandler } from "./referral-api.js";
 
@@ -13,20 +14,17 @@ const pool = new Pool({
   max: 4,
 });
 
-const referrer: VerifiedParticipantIdentity = {
-  id: "00000000-0000-4000-8000-000000000a01",
-  walletAddress: "0x0000000000000000000000000000000000000a01",
-};
-const referred: VerifiedParticipantIdentity = {
-  id: "00000000-0000-4000-8000-000000000a02",
-  walletAddress: "0x0000000000000000000000000000000000000a02",
-};
-const late: VerifiedParticipantIdentity = {
-  id: "00000000-0000-4000-8000-000000000a03",
-  walletAddress: "0x0000000000000000000000000000000000000a03",
-};
+function testIdentity(): VerifiedParticipantIdentity {
+  return {
+    id: randomUUID(),
+    walletAddress: "0x" + randomBytes(20).toString("hex"),
+  };
+}
+const referrer = testIdentity();
+const referred = testIdentity();
+const late = testIdentity();
 const duplicateWallet: VerifiedParticipantIdentity = {
-  id: "00000000-0000-4000-8000-000000000a04",
+  id: randomUUID(),
   walletAddress: referred.walletAddress,
 };
 
@@ -48,10 +46,18 @@ test("referral registration count is separate from eligible and rewarded referra
   );
 
   const cleanup = async () => {
-    await pool.query(
-      "DELETE FROM abc_private.queue_entries WHERE trader_id IN (SELECT id FROM abc_private.traders WHERE auth_user_id=ANY($1::uuid[]))",
+    const traderIds = await pool.query<{id:string}>(
+      "SELECT id FROM abc_private.traders WHERE auth_user_id=ANY($1::uuid[])",
       [[referrer.id, referred.id, late.id, duplicateWallet.id]],
     );
+    const ids = traderIds.rows.map((row) => row.id);
+    if (ids.length) {
+      await pool.query("DELETE FROM abc_private.settlements WHERE trader_id=ANY($1::uuid[])", [ids]).catch(() => {});
+      await pool.query("DELETE FROM abc_private.settlement_intents WHERE trader_id=ANY($1::uuid[])", [ids]).catch(() => {});
+      await pool.query("DELETE FROM abc_private.quote_reservations WHERE quote_id IN (SELECT id FROM abc_private.quotes WHERE trader_id=ANY($1::uuid[]))", [ids]).catch(() => {});
+      await pool.query("DELETE FROM abc_private.quotes WHERE trader_id=ANY($1::uuid[])", [ids]).catch(() => {});
+      await pool.query("DELETE FROM abc_private.queue_entries WHERE trader_id=ANY($1::uuid[])", [ids]);
+    }
     for (const id of [referred.id, late.id, referrer.id]) {
       await pool.query("DELETE FROM abc_private.traders WHERE auth_user_id=$1", [id]);
     }
