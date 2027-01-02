@@ -20,7 +20,7 @@ function fixture(options:{referrer?:string|null;status?:string;rewardInserted?:b
       purchase_cost_usdg_atomic:"50000000",purchase_execution_cost_usdg_atomic:"100000"}] as Row[],rowCount:1};
     }
     if(sql.includes("INSERT INTO abc_private.referral_rewards")){
-     return {rows:options.rewardInserted===false?[] as Row[]:[{id:"00000000-0000-4000-8000-000000000104",reward_usdg_atomic:"290000"}] as Row[],
+     return {rows:options.rewardInserted===false?[] as Row[]:[{id:"00000000-0000-4000-8000-000000000104",reward_usdg_atomic:"280000"}] as Row[],
       rowCount:options.rewardInserted===false?0:1};
     }
     return {rows:[] as Row[],rowCount:1};
@@ -35,7 +35,7 @@ test("ABC return referral accrues 10% only after finalized ABC settlement",async
  const f=fixture();
  const result=await accrueSettledAbcReturnReferralReward(f.pool,cycleId);
  assert.equal(result.accrued,true);
- assert.equal(result.rewardUsdGAtomic,290000n);
+ assert.equal(result.rewardUsdGAtomic,280000n);
  assert.ok(f.statements.some(s=>s.includes("INSERT INTO abc_private.referral_ledger")));
 });
 
