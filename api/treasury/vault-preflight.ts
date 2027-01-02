@@ -1,13 +1,12 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { timingSafeEqual } from "node:crypto";
-import { privateKeyToAccount } from "viem/accounts";
-import type { Address, Hex } from "viem";
+import type { Address } from "viem";
 import { runAbcVaultDeploymentPreflight } from "../../src/application/abc-vault-deployment-preflight.js";
 
 /**
  * One-shot, read-only vault preparation check.
  * Authenticates with the existing Vercel CRON_SECRET and returns no signer
- * addresses, private-key material, or other secret-derived values.
+ * private-key material. It returns only configured public signer addresses.
  */
 export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
   res.setHeader("Cache-Control", "no-store, max-age=0");
@@ -42,25 +41,26 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       throw new Error("Both dedicated payout signer private keys must be configured as 32-byte hex values");
     }
 
-    const policyAddress = privateKeyToAccount(policyPrivateKey as Hex).address;
-    const executorAddress = privateKeyToAccount(executorPrivateKey as Hex).address;
     const chainIdText = process.env.ABC_PAYOUT_CHAIN_ID || "";
     if (!/^\d+$/.test(chainIdText)) throw new Error("Payout chain ID must be configured as an integer");
 
     const result = runAbcVaultDeploymentPreflight({
       policyPrivateKey,
       executorPrivateKey,
-      policyAddress,
-      executorAddress,
+      policyAddress: (process.env.ABC_PAYOUT_POLICY_SIGNER_ADDRESS || "") as Address,
+      executorAddress: (process.env.ABC_PAYOUT_EXECUTOR_ADDRESS || "") as Address,
       ownerAddress: (process.env.ABC_EXECUTION_TREASURY_WALLET || "") as Address,
       chainId: Number(chainIdText),
       usdgTokenAddress: (process.env.ABC_PAYOUT_USDG_TOKEN_ADDRESS || "") as Address,
-      vaultAddress: process.env.ABC_PAYOUT_VAULT_ADDRESS || "PENDING",
+      vaultAddress: "PENDING", // This endpoint verifies signer configuration, not a deployed vault.
     });
 
     const response = {
       status: result.status,
-      deploymentPrepared: result.deploymentPrepared,
+      deploymentPrepared: !Boolean(process.env.ABC_PAYOUT_VAULT_ADDRESS),
+      vaultConfigured: Boolean(process.env.ABC_PAYOUT_VAULT_ADDRESS),
+      executorAddress: result.executorAddress,
+      policySignerAddress: result.policySignerAddress,
       signingPerformed: false,
       transactionBroadcast: false,
       liveExecutionEnabled: false,
