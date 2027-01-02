@@ -8,6 +8,8 @@ export const ABC_PONS_V4_MARKET = Object.freeze({
   tokenAddress: "0x31f557aaa9d3190501f7e55b8c6638e02dbd7fa2",
   quoteAssetAddress: "0x5fc5360d0400a0fd4f2af552add042d716f1d168",
   centralWallet: "0x7d2fdbd9d99287c866f97fa161469ce828f52dfa",
+  // Dedicated Treasury market-buyback executor. Its signer is configured separately from the payout vault signer.
+  marketBuybackWallet: "0x5ca7c5b4c8a6bb1b9944578cf754ade16dedf5d5",
   // Dedicated payout signer; keep centralWallet as the fee-claim and participant ABC recipient.
   executionTreasuryWallet: (process.env.ABC_EXECUTION_TREASURY_WALLET ?? "0xDD9bf2400F154f5fE67eA0C553652BeB53b478b1").toLowerCase(),
   poolId: "0xd37ed2da511a5254d49980ffc7ed2337b02e6bb5a79588d4838cd1a05fb3361a",
