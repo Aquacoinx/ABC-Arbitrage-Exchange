@@ -1,47 +1,62 @@
-# ABC automated payout signer operations
+# ABC Treasury participant-transfer operations
 
-## Signing roles
+## Participant settlement asset and chain
 
-The payout service uses two independent secp256k1 keys:
+Participant settlement is **ABC**, not USDG. ABC and USDG are both ERC-20 assets on Robinhood Chain (chain ID **4663**), but they have different token contracts. The participant settlement worker calls the ABC token contract directly; it does not call the legacy USDG recipient vault.
 
-- **Executor key** (`ABC_PAYOUT_EXECUTOR_PRIVATE_KEY`): signs the EIP-1559 transaction that calls the payout vault.
-- **Policy key** (`ABC_PAYOUT_POLICY_PRIVATE_KEY`): signs the exact EIP-712 payout authorization accepted by the vault.
+- ABC token: `ABC_PONS_V4_MARKET.tokenAddress`
+- Participant settlement Treasury: `ABC_PONS_V4_MARKET.centralWallet` (`0x7d2fdbd9d99287c866f97fa161469ce828f52dfa`)
+- Market-buyback wallet: `ABC_PONS_V4_MARKET.marketBuybackWallet` (separate; it replenishes Treasury ABC inventory)
+- Treasury owner/admin: `ABC_PONS_V4_MARKET.treasuryOwnerWallet` (not a participant wallet or settlement signer)
 
-The Treasury vault owner is an administrative authority only; it is not a participant deposit wallet, a payout recipient, or either signing key. The participant-facing wallet model has two operational addresses: the ABC Treasury wallet receives participant ABC and sends ABC back after verified settlement; the market-buyback wallet purchases ABC for Treasury inventory. The deployed vault and its internal signing roles remain implementation details and must not be presented as additional participant wallets.
+## Central Treasury signer
 
-The corresponding internal signer public addresses are configured separately:
+The ABC transfer worker requires one EOA signing key, stored only as the encrypted Vercel Production secret:
 
-- `ABC_PAYOUT_EXECUTOR_ADDRESS`
-- `ABC_PAYOUT_POLICY_SIGNER_ADDRESS`
+- `ABC_CENTRAL_TREASURY_PRIVATE_KEY`
 
-At runtime, the service derives each address from its private key and rejects any mismatch. The two derived addresses must differ from one another and from the Treasury owner wallet. The vault's on-chain `payoutExecutor()` and `payoutSigner()` values must match these configured addresses before execution can proceed.
+At runtime, the service derives the public address from this key and rejects it unless it exactly matches the configured central Treasury wallet. Never paste the private key into ChatGPT, GitHub, source files, CI logs, issue comments, or a shared terminal. Do not use the Treasury owner/admin key or the market-buyback wallet key as a substitute.
 
-## Creating the two signer wallets
+The key must actually control the configured central Treasury address. If that address is a contract wallet rather than an EOA, this direct EOA transfer path cannot sign as it; use that wallet's approved contract-execution mechanism instead. Do not change the configured Treasury address to work around a signer mismatch.
 
-From a trusted local checkout, run `npm install` once, then `npm run abc:generate-payout-signers`. This uses the operating system's cryptographic randomness through viem, makes no network calls, and prints two independent private keys plus their public addresses. Run it only in a private local terminal. Do not run it in GitHub Actions, Vercel, a shared shell, or this chat. Copy the four values directly into the matching Vercel Production environment variables, then clear the terminal scrollback. Do not commit or send the output. The script does not save keys to disk.
+## Transaction limits
 
-## Secret handling
+Set these as Vercel Production environment variables before enabling transfers:
 
-Set both private-key variables only as encrypted **Vercel Production environment secrets**. Do not put them in GitHub Actions secrets, repository files, local source files, browser code, logs, issue comments, or ChatGPT messages. Never share a seed phrase or private key in chat.
+- `ABC_PARTICIPANT_TRANSFER_MAX_GAS_LIMIT` — positive integer, no greater than `150000`
+- `ABC_PARTICIPANT_TRANSFER_MAX_FEE_PER_GAS_WEI` — positive integer, no greater than `100000000000`
+- `ABC_PARTICIPANT_TRANSFER_MAX_PRIORITY_FEE_PER_GAS_WEI` — positive integer, no greater than `10000000000` and no greater than the max fee
 
-Use two dedicated wallets with only their intended signer roles. Do not use the Treasury owner wallet's private key for either role. Keep the Treasury owner identity separate.
+The worker checks chain ID, deployed ABC token code, central Treasury signer identity, the on-chain ABC balance, exact participant destination and amount, and the lifecycle's verified inventory reservation. It estimates gas and refuses terms outside these caps.
 
-This local runtime signing design avoids AWS KMS and its additional service/cost. It is not equivalent to hardware-backed key custody: the application runtime can access the private keys while processing a payout. Anyone who compromises the production runtime or its environment could potentially use those keys. Limit Vercel project access, restrict who can edit Production environment variables, use dedicated low-privilege signer wallets, and rotate keys if exposure is suspected.
+## Automated lifecycle
 
-## Scheduler authentication
+The scheduled Treasury-maintenance endpoint runs the ABC worker:
 
-The Vercel endpoint reads `CRON_SECRET`. The GitHub Actions workflow reads the repository secret named `ABC_CRON_SECRET` and passes its value as the bearer token. The names are intentionally different; the **secret values must be identical**. GitHub does not expose secret values for comparison, so verify the value entered in Vercel and GitHub through the respective settings interfaces. Never print either value in logs.
+1. Opens the participant deposit window one hour before the selected expiry by moving eligible cycles from `HOLDING` to `DEPOSIT_REQUESTED`.
+2. The website presents the exact unsigned ABC transfer from the participant to the central Treasury. The participant wallet signs and broadcasts it.
+3. The website submits the transaction hash. The server verifies the finalized Robinhood Chain receipt, ABC token contract, participant sender, Treasury recipient, exact amount, and transfer event before crediting participant custody.
+4. At expiry, a cycle with a verified Treasury ABC inventory reservation can enter `RETURN_QUEUED`; the worker sends the reserved ABC amount to the participant.
+5. A cancellation in custody enters `CANCEL_REFUND_QUEUED`; the worker sends exactly the verified deposited ABC principal, without profit.
+6. Before broadcasting, the worker stores the signed raw transaction and its deterministic hash in the private execution journal and records the cycle's submitted state. Ambiguous RPC outcomes are retried only by rebroadcasting that same raw transaction.
+7. The worker reconciles only finalized receipts. It verifies the exact source, ABC token, recipient, amount and transfer event before recording settlement. Receipt reconciliation is idempotent.
 
-## Vault deployment preparation (no-broadcast by default)
-
-The canonical Robinhood Chain USDG contract is `0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168`. The deployment gate reads `decimals()` from that live contract and requires **6 decimals**. Therefore the vault limit `105_000_000` is exactly **105 USDG**. Never substitute a different USDG ticker/address or infer decimals from a token name.
-
-The reproducible Foundry script is `script/DeployABCRecipientTreasuryVault.s.sol`. It reads the existing Production role/address variable names directly: `ABC_PAYOUT_USDG_TOKEN_ADDRESS`, `ABC_EXECUTION_TREASURY_WALLET`, `ABC_PAYOUT_EXECUTOR_ADDRESS`, and `ABC_PAYOUT_POLICY_SIGNER_ADDRESS`. The canonical token, chain ID, six-decimal assumption, and 105 USDG maximum are fixed and checked in code; the contract itself also rejects any configured ceiling above 105 USDG. `ABC_VAULT_DEPLOYMENT_BROADCAST_APPROVED` is a separate explicit operator gate and must remain `false` for rehearsal.
-
-Run `npm run abc:verify-usdg-decimals` for a live, read-only chain/token/decimal check. Then run the Foundry script against a local Robinhood Chain Anvil fork **without** `--broadcast`; the script simulates deployment, checks every constructor argument, and verifies the resulting vault getters and paused state. The script refuses any chain, token, role, decimal, or limit mismatch. Its broadcast branch requires the explicit environment gate to be true and a separately authorized operator action; this preparation approval does not satisfy that requirement.
-
-After a separately authorized deployment, set `ABC_PAYOUT_VAULT_ADDRESS`, `ABC_PAYOUT_EXECUTOR_ADDRESS`, and `ABC_PAYOUT_POLICY_SIGNER_ADDRESS`, then run `npm run abc:verify-vault`. This is read-only and must confirm chain ID, live USDG decimals, owner, executor, policy signer, token, exact 105 USDG atomic limit, distinct roles, and `paused=true`. Any mismatch is a hard failure. Never unpause as part of verification.
+The transfer worker does not invent a return amount. A normal participant return must already be `RETURN_QUEUED` with an active reservation whose amount matches the cycle's quoted ABC return. The reservation/quote path must create that state first; the worker will not guess a return rate or send an unreserved amount.
 
 ## Activation boundary
 
-The payout worker reports missing vault, RPC, executor, or signer configuration. A missing configuration is not silently treated as a healthy run. Signing and broadcasting remain disabled unless all explicit production flags are enabled and the emergency pause is false. Code deployment or green CI does not authorize enabling those flags or moving funds.
+New ABC transfers require **all** of these production controls:
+
+- `ABC_PARTICIPANT_ABC_TRANSFERS_ENABLED=true`
+- `ABC_EXECUTION_ENABLED=true`
+- `ABC_SIGNING_ENABLED=true`
+- `ABC_BROADCASTING_ENABLED=true`
+- `ABC_EMERGENCY_PAUSED=false`
+
+Missing flags, signer material, gas caps, RPC, wrong chain, token code, signer mismatch, insufficient ABC balance, missing reservation, or unfinalized receipt all fail closed. Reconciliation and due-deposit scheduling can run while new transfers are disabled.
+
+The current production safety settings must remain disabled until the complete quote-to-reservation-to-transfer lifecycle has passed integrated tests and a separate live-execution approval is given. A green CI run or code deployment does not authorize moving funds.
+
+## Legacy USDG vault
+
+`ABCRecipientTreasuryVault.sol`, `ABC_PAYOUT_EXECUTOR_PRIVATE_KEY`, and `ABC_PAYOUT_POLICY_PRIVATE_KEY` belong to the legacy USDG vault design. They are not used by the ABC participant-transfer worker and must not be treated as the participant settlement signer path. The USDG market-buyback flow remains a separate Treasury operation.
