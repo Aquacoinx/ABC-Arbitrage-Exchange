@@ -236,7 +236,7 @@ const sampleTransactions = {
 const treasuryAbcInventory = {};
 for (const [role, wallet] of Object.entries({
   centralFeeWallet: market.central,
-  abcTreasuryWallet: market.buybackExecutor,
+  abcTreasuryWallet: market.treasuryWallet,
 })) {
   const raw = await rpc("eth_call", [{
     to: market.token,
@@ -247,8 +247,8 @@ for (const [role, wallet] of Object.entries({
     balanceAbcAtomic: BigInt(raw).toString(),
   };
 }
-treasuryAbcInventory.marketBuybackExecutor.nativeBalanceWei = BigInt(
-  await rpc("eth_getBalance", [market.buybackExecutor, "latest"]),
+treasuryAbcInventory.abcTreasuryWallet.nativeBalanceWei = BigInt(
+  await rpc("eth_getBalance", [market.treasuryWallet, "latest"]),
 ).toString();
 const pending = {
   hookFeesUsdGAtomic: BigInt(pendingFeesRaw).toString(),
@@ -386,9 +386,9 @@ const report = {
   treasuryAbcInventory,
   walletExecutionModes: {
     centralAbcTreasury: centralWalletCode === "0x" ? "EOA_PRIVATE_KEY_SIGNING" : "CONTRACT_EXECUTION_REQUIRED",
-    marketBuybackExecutor: buybackExecutorCode === "0x" ? "EOA_PRIVATE_KEY_SIGNING" : "CONTRACT_EXECUTION_REQUIRED",
+    abcTreasuryWallet: treasuryWalletCode === "0x" ? "EOA_PRIVATE_KEY_SIGNING" : "CONTRACT_EXECUTION_REQUIRED",
     centralWalletBytecodePresent: centralWalletCode !== "0x",
-    buybackExecutorBytecodePresent: buybackExecutorCode !== "0x",
+    buybackExecutorBytecodePresent: treasuryWalletCode !== "0x",
   },
   feeAccrual: { hookFeeUsdGAtomic: totalHookFee.toString(), creatorTaxUsdGAtomic: totalCreatorTax.toString(), creatorAccruedUsdGAtomic: totalCreatorAccrued.toString(), protocolAccruedUsdGAtomic: totalProtocolAccrued.toString(), hookFeeEventCount: hookFeeLogs.length, poolFeesSweptEventCount: sweepLogs.length, creatorFeeTransfersToTreasuryCount: creatorFeeTransfers.length, actualCreatorUsdGReceivedAtomic: actualCreatorReceived.toString(), centralWalletTransferFlow, pending, sampleTransactions },
 
