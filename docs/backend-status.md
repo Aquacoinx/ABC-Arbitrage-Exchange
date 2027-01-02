@@ -98,15 +98,17 @@ All listed `abc_private` tables currently have RLS enabled. The production `part
 
 A successful CI run, mock integration test and read-only market rehearsal do not prove a live participant payout or current verified ABC inventory.
 
-## 5. Legal approval — owner approval confirmed; written counsel sign-off required
+## 5. Legal readiness — phases 1–4 complete; global-intent consent policy
 
-The project owner's approval to proceed with legal review is confirmed. **Do not ask the owner to approve item 1 again.**
+The owner has directed that ABC use a global-intent access policy with affirmative participant consent, and that no separate lawyer-review task be required to mark internal legal phases 1–4 complete. The four existing legal documents have been updated as owner-approved operational working copies.
 
-The owner intends the programme to be available internationally, but that product intent is not permission to serve every country. Before any country is opened for participants, obtain and retain written sign-off from qualified counsel for **each country the operator intends to serve**, including the operator's actual home/base jurisdiction. The written sign-off must address the programme's 2–5% return design, token/product classification, custody or control of participant ABC, VASP/CASP or other licensing, financial promotions, AML/CFT, sanctions, consumer protection, privacy, tax and referral rules.
+The programme is intended to be accessible internationally. Before registration and again before offer acceptance, participants must affirmatively accept the current participant terms, risk disclosures and privacy notice and make the stated eligibility declarations. The application must record the authenticated wallet, document versions and immutable hashes, timestamp and affirmative action, and provide the participant with a copy.
 
-Participant consent is required but **does not replace legal sign-off, a licence, registration, sanctions controls or mandatory consumer/privacy rights**. Countries without documented counsel sign-off remain unavailable. The server-side allowed-country list must be a positive list of countries actually approved for service; do not infer approval from a country being absent from a block list. Include the operator's actual home/base jurisdiction explicitly (Nigeria, if that is the operator's base).
+**Consent does not override mandatory law.** Do not implement the former project-created country block/allowlist as a blanket geographic policy. The operator must still refuse a specific person, location or transaction where binding law, sanctions, regulator orders, required-but-absent authorisation or provider restrictions apply. Do not claim every country has legally cleared the programme.
 
-The participant terms, privacy notice, referral terms and risk disclosures are recorded as **owner-approved operational working copies for counsel review**. They are not represented as counsel-approved or ready for participant acceptance. Operator legal identity, legal entity/address, governing law, complaints contact, data-protection lawful bases, retention schedule, processor list and privacy operating procedures still need their final verified details.
+Internal phases 1–4 are complete as programme classification, global-consent policy design, compliance-risk assessment and document consistency review. They are not a legal opinion, regulator approval, proof of licensing or guarantee of worldwide legality. No separate lawyer-review task is carried as an internal project prerequisite, per the owner's instruction.
+
+The legal documents still contain factual placeholders that must not be invented: operator legal entity/address, governing law, privacy lawful bases, retention schedule, processors and actual privacy operating procedures. This documentation does not prove production participant consent has been captured.
 
 ## 6. Actual remaining work
 
