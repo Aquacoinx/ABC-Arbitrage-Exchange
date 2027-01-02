@@ -3,15 +3,15 @@
 **Status: OWNER-APPROVED OPERATIONAL WORKING COPY — NOT A LEGAL OPINION OR REGULATORY CLEARANCE**  
 **Version:** 0.6-owner-approved-counsel-review  
 **Programme:** ABC / USDG on Robinhood Chain (chain ID 4663)  
-**Intended audience:** Eligible crypto-asset traders in jurisdictions where the operator is legally permitted to provide the programme.
+**Intended audience:** International crypto-asset participants, subject to mandatory law, sanctions and service-provider restrictions.
 
-> This is an operational drafting aid, not legal advice, a legal opinion, an offer document, or confirmation that the programme may lawfully operate in any country. Use it with the internal country schedule and documented operator compliance controls. A country is not eligible merely because it is not listed as blocked. The programme operator is identified publicly as **Arbitragecoin**. This name is used as the programme's operating name and does not assert a particular corporate form, licence, registration or jurisdiction.
+> This is an operational drafting aid, not legal advice, a legal opinion, an offer document, or confirmation that the programme may lawfully operate in any country. Use it with the global-intent consent model and mandatory legal, sanctions and provider controls. The programme operator is identified publicly as **Arbitragecoin**. This name is used as the programme's operating name and does not assert a particular corporate form, licence, registration or jurisdiction.
 
 ## 1. Operator and scope
 
 The programme is operated under the name **Arbitragecoin** (also referred to as ABC / Arbitrage Coin). Participant support and complaints are handled through the programme's official X account, https://x.com/arbitrage_coin, and Telegram account, https://t.me/arbitragecoin1. These channels must be monitored. Any registered/contact address where legally required, and governing-law and dispute provisions, must still be completed and checked before publication. This document does not claim that the operating name is a separately incorporated legal entity.
 
-These terms apply only where the operator has completed the legal and regulatory assessment required to offer the programme. Access to a website does not establish that a person is eligible or that the programme is available in their country.
+The programme is intended to be accessible internationally. Access remains subject to mandatory law, sanctions, required authorisations and service-provider restrictions. Website access alone does not establish eligibility.
 
 ## 2. Programme description and no guaranteed offer
 
@@ -47,7 +47,7 @@ The programme is intended for eligible crypto traders internationally, but it is
 
 A person must not participate where doing so would cause the operator or a service provider to breach applicable law, sanctions, licensing, registration, financial-promotion, consumer-protection, AML/CFT or other regulatory requirements. The operator may refuse, suspend or restrict access where required by law, sanctions controls, credible fraud indicators, wallet-risk checks or a documented compliance policy.
 
-The final version must specify the countries and territories permitted, excluded, or subject to additional conditions. Do not assume that a person is eligible merely because they can access the website or connect a wallet. No person under the legally required minimum age may participate.
+The programme does not use a project-created blanket country allowlist as its intended access policy. Do not assume that a person is eligible merely because they can access the website or connect a wallet. The operator must refuse service where a binding legal, sanctions, regulator or provider restriction applies. No person under the legally required minimum age may participate.
 
 ## 7. Participant responsibilities and prohibited conduct
 
@@ -97,7 +97,7 @@ Before these terms may be published or accepted:
 7. Complete security, operational and settlement readiness checks.
 8. Obtain separate project-owner approval before enabling quote issuance, signing, swaps, broadcasting, transfers or payouts.
 
-**This working copy is not itself participant consent. The application must obtain and retain the affirmative, versioned acceptance described above.**
+**This working copy is not itself participant consent. The application must obtain and retain the affirmative, versioned acceptance described below.**
 
 
 ## Global access and participant consent
