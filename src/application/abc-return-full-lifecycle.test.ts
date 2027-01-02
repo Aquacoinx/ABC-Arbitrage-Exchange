@@ -76,12 +76,12 @@ test("integrated quote -> ABC reservation -> submitted ABC return -> finalized r
    }
    return{rows:[],rowCount:1};
   },release:()=>{}})} as unknown as SqlPool;
- const rpc=async(method:string)=>{
+ const rpc=async(method:string,params?:readonly unknown[])=>{
    if(method==="eth_chainId")return "0x1237";
    if(method==="eth_blockNumber")return "0x64";
    if(method==="eth_getLogs")return [fundingLog];
    if(method==="eth_getTransactionReceipt"){
-     const requestedHash=arguments[1]?.[0];
+     const requestedHash=params?.[0];
      if(String(requestedHash).toLowerCase()===market.tokenLaunchTransactionHash.toLowerCase())return{
        status:"0x1",blockNumber:"0x10",transactionHash:market.tokenLaunchTransactionHash,
        logs:[{address:market.tokenAddress,topics:[topic,"0x"+"0".repeat(64),
