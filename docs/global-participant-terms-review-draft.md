@@ -73,7 +73,7 @@ A queue entry, estimate, quote, prior result or referral accrual is not a promis
 
 ## 9. Service availability, errors and liability
 
-The website, wallet connection, market data, queue and programme services may be interrupted, delayed, suspended or withdrawn. Blockchain transactions may be irreversible even where the application displays an error. The final liability provisions, exclusions, consumer rights and remedies must be drafted by counsel and must not purport to exclude rights that cannot lawfully be excluded.
+The website, wallet connection, market data, queue and programme services may be interrupted, delayed, suspended or withdrawn. Blockchain transactions may be irreversible even where the application displays an error. The final liability provisions, exclusions, consumer rights and remedies must not purport to exclude rights that cannot lawfully be excluded.
 
 Nothing in these draft terms limits liability where such limitation is prohibited by applicable law, including mandatory consumer protections, fraud, wilful misconduct or other non-excludable liability.
 
@@ -83,13 +83,13 @@ Participant data handling is described in the separate Global Privacy Notice rev
 
 ## 11. Complaints, governing law and disputes
 
-Participants may contact Arbitragecoin for support or complaints through X @arbitrage_coin (https://x.com/arbitrage_coin) or Telegram @arbitragecoin1 (https://t.me/arbitragecoin1). These channels must be monitored and a response-time policy must be set. Governing law, courts or dispute-resolution process, and any mandatory local consumer remedies must still be completed following documented operator compliance review. These terms do not invent or select a governing law.
+Participants may contact Arbitragecoin for support or complaints through X @arbitrage_coin (https://x.com/arbitrage_coin) or Telegram @arbitragecoin1 (https://t.me/arbitragecoin1). These channels must be monitored and a response-time policy must be set. Governing law, courts or dispute-resolution process, and any mandatory local consumer remedies must be completed by the operator; no governing law is invented here. These terms do not invent or select a governing law.
 
 ## 12. Mandatory release conditions
 
 Before these terms may be published or accepted:
 1. Confirm the Arbitragecoin operating-name details, monitor the published X and Telegram support channels, and provide any legally required entity/address disclosures.
-2. Obtain written legal and compliance approval for the programme, fee wording, referral rules, geographic eligibility, marketing and local regulatory obligations in each intended market.
+2. Document and implement the programme's mandatory legal, sanctions, fee, referral, geographic-eligibility and marketing controls. A participant's consent does not replace a required licence or authorisation.
 3. Publish the approved privacy notice and country eligibility schedule.
 4. Confirm the exact live fee disclosure and transaction flow.
 5. Implement versioned terms, affirmative acceptance, immutable content hash and a participant-accessible copy.
@@ -97,4 +97,8 @@ Before these terms may be published or accepted:
 7. Complete security, operational and settlement readiness checks.
 8. Obtain separate project-owner approval before enabling quote issuance, signing, swaps, broadcasting, transfers or payouts.
 
-**This draft is not participant consent and must not be represented as approved or legally sufficient.**
+**This working copy is not itself participant consent. The application must obtain and retain the affirmative, versioned acceptance described above.**
+
+
+## Global access and participant consent
+The programme is intended to be accessible internationally, subject to mandatory law, sanctions and service-provider restrictions. Before registration and again before accepting an offer, each participant must affirmatively accept the displayed version of these terms, risk disclosures and privacy notice and confirm that they are legally permitted to use the service from their location, are not a sanctioned or prohibited person, are not acting for a prohibited person, and meet the applicable minimum age. The system must record the authenticated wallet identity, document versions and immutable content hashes, acceptance timestamp and affirmative action, and provide the participant with a copy. Consent is a participant representation; it does not legalise prohibited activity, replace a required licence or registration, waive mandatory consumer rights, or override sanctions or regulator orders. The operator may refuse or suspend service where a binding legal or provider restriction applies.
