@@ -80,11 +80,19 @@ test("integrated quote -> ABC reservation -> submitted ABC return -> finalized r
    if(method==="eth_chainId")return "0x1237";
    if(method==="eth_blockNumber")return "0x64";
    if(method==="eth_getLogs")return [fundingLog];
-   if(method==="eth_getTransactionReceipt")return{
-     status:"0x1",blockNumber:"0x10",transactionHash:market.tokenLaunchTransactionHash,
-     logs:[{address:market.tokenAddress,topics:[topic,"0x"+"0".repeat(64),
-       "0x"+market.centralWallet.slice(2).padStart(64,"0")],data:"0x"+word(1_000_000_000n)}],
-   };
+   if(method==="eth_getTransactionReceipt"){
+     const requestedHash=arguments[1]?.[0];
+     if(String(requestedHash).toLowerCase()===market.tokenLaunchTransactionHash.toLowerCase())return{
+       status:"0x1",blockNumber:"0x10",transactionHash:market.tokenLaunchTransactionHash,
+       logs:[{address:market.tokenAddress,topics:[topic,"0x"+"0".repeat(64),
+         "0x"+market.centralWallet.slice(2).padStart(64,"0")],data:"0x"+word(1_000_000_000n)}],
+     };
+     if(String(requestedHash).toLowerCase()===fundingHash.toLowerCase())return{
+       status:"0x1",blockNumber:"0x50",transactionHash:fundingHash,
+       logs:[{...fundingLog,transactionHash:fundingHash,logIndex:"0x1",blockNumber:"0x50"}],
+     };
+     return null;
+   }
    if(method==="eth_getBlockByNumber")return{timestamp:"0x65"};
    throw new Error("Unexpected RPC "+method);
  };
