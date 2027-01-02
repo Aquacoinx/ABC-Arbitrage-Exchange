@@ -114,7 +114,7 @@ test("ABC transfer worker rejects a non-Robinhood chain before reading or sendin
 });
 
 
-test("ABC transfer worker signs, journals and broadcasts the exact reserved return from the dedicated wallet", async () => {
+test("ABC transfer worker signs, journals and broadcasts the exact reserved return from the approved ABC Treasury wallet", async () => {
   const { keccak256 } = await import("viem");
   const calls: string[] = [];
   const cycleId = "123e4567-e89b-42d3-a456-426614174000";
