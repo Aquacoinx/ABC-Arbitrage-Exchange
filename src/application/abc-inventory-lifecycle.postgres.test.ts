@@ -214,7 +214,7 @@ test("ABC lifecycle records verified buyback inventory, reserves it, and cancels
     // A deposit finalized after expiry must be rejected and its transaction rolled back.
     const expiredWallet="0x"+randomBytes(20).toString("hex");
     const expiredCycle=await createCycle(expiredWallet,now);createdIds.push(expiredCycle);
-    const expiredAt=await createAbcParticipantCycle({pool,cycleId:expiredCycle.cycleId,walletAddress:expiredWallet,waitMs:3_600_000,now});
+    await createAbcParticipantCycle({pool,cycleId:expiredCycle.cycleId,walletAddress:expiredWallet,waitMs:3_600_000,now});
     const lateExpiry=new Date(now.getTime()-1000);
     await pool.query(
       `UPDATE abc_private.participant_abc_cycle_state
