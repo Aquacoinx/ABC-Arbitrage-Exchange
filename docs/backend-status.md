@@ -5,7 +5,7 @@
 **Repository branch:** `main`  
 **Production safety release:** `0ced336bfbe7b2ce77ead7f92d091e7020173388`  
 **Vercel deployment:** `dpl_77gsEt5iepRSEWir6uHsKMsBENWG` — READY  
-**GitHub Actions:** commit `f7c4bbf` run `53308756501` — passed; wallet-correction run `53319480191` — failed only in the read-only ABC/USDG diagnostic because a stale property name remained. `npm run check`, PostgreSQL tests and the complete application integration suite passed in that run.
+**GitHub Actions:** commit `f7c4bbf` run `53308756501` — passed. The first wallet-correction run `53319480191` exposed a stale diagnostic property name; this was corrected. Latest run `53320281860` — passed, including the read-only ABC/USDG market verification and all downstream read-only purchase/quote checks.
 
 This document supersedes older launch notes. It distinguishes implemented and tested capabilities from production evidence, legal readiness, and authorization. Do not reopen completed implementation tasks unless a new failure is demonstrated.
 
@@ -81,7 +81,7 @@ Live database checks on 2027-01-01 found:
 - All tables in the `abc_private` schema had row-level security enabled.
 - No table grants to `anon` or `authenticated` were found in that schema.
 - No terms/consent/acceptance table was present.
-- The production CI run completed successfully, including dependency audit, JavaScript syntax checks, `npm run check`, PostgreSQL schema/concurrency tests, the full application integration suite, Robinhood Chain/DelegationManager checks, read-only ABC/USDG market verification, participant USDG purchase verification, read-only ABC return quote rehearsal and Pons USDG purchase preparation. The 2027-01-02 wallet-correction CI rerun must pass before treating that diagnostic as current.
+- The production CI run completed successfully, including dependency audit, JavaScript syntax checks, `npm run check`, PostgreSQL schema/concurrency tests, the full application integration suite, Robinhood Chain/DelegationManager checks, read-only ABC/USDG market verification, participant USDG purchase verification, read-only ABC return quote rehearsal and Pons USDG purchase preparation. The 2027-01-02 wallet-correction rerun `53320281860` passed; it confirms the diagnostic after the approved ABC Treasury wallet rename, not production execution.
 
 The current Supabase Security Advisor warning is **Leaked Password Protection Disabled**. The configured sign-in path is wallet/Web3 authentication; the live Auth snapshot previously showed one Web3 identity and no password-backed users. Keep password sign-in disabled unless breached-password protection is addressed. No paid Supabase upgrade has been approved or made.
 
