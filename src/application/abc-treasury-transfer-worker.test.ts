@@ -30,7 +30,7 @@ test("ABC transfer worker remains reconciliation-only when execution is disabled
       if (method === "eth_getCode") return "0x6000";
       throw new Error("Unexpected RPC method " + method);
     },
-    sourceWallet: market.centralWallet,
+    sourceWallet: market.marketBuybackWallet,
     enabled: false,
   });
   assert.equal(result.status, "DISABLED");
@@ -39,20 +39,20 @@ test("ABC transfer worker remains reconciliation-only when execution is disabled
   assert.deepEqual(calls, ["eth_chainId", "eth_getCode"]);
 });
 
-test("ABC transfer worker rejects any source other than the configured central Treasury", async () => {
+test("ABC transfer worker rejects central Treasury as the participant return source", async () => {
   await assert.rejects(() => processDueAbcTreasuryTransfers({
     pool: poolWithRows(),
     rpc: async () => "0x1237",
     sourceWallet: "0x0000000000000000000000000000000000000001",
     enabled: false,
-  }), /configured central Treasury wallet/);
+  }), /dedicated ABC return wallet/);
 });
 
 test("ABC transfer worker rejects a non-Robinhood chain before reading or sending", async () => {
   await assert.rejects(() => processDueAbcTreasuryTransfers({
     pool: poolWithRows(),
     rpc: async () => "0x1",
-    sourceWallet: market.centralWallet,
+    sourceWallet: market.marketBuybackWallet,
     enabled: false,
   }), /Robinhood Chain 4663/);
 });
