@@ -1,10 +1,10 @@
-# ABC global privacy notice — documented operator compliance review copy
+# ABC global privacy notice — owner-approved and authorized programme document
 
-**Status: OWNER-APPROVED OPERATIONAL WORKING COPY — NOT A LEGAL OPINION OR REGULATORY CLEARANCE**  
-**Version:** 0.5-owner-approved-counsel-review  
+**Status: OWNER-APPROVED AND AUTHORIZED PROGRAMME DOCUMENT — NOT A LEGAL OPINION OR REGULATORY CLEARANCE**  
+**Version:** 0.5-owner-approved-authorized  
 **Scope:** ABC participant portal and related programme services.
 
-> This is an operational working template, not legal advice or a representation that the operator has completed its data-protection obligations. Complete and verify all applicable items before publication; do not invent missing facts. Do not invent the controller's identity or contact information.
+> This is the owner-approved and authorized privacy-policy document. It is not legal advice and does not represent that every data-protection obligation or operational procedure has already been completed. Complete and verify all applicable items before publication; do not invent missing facts. Do not invent the controller's identity or contact information.
 
 ## 1. Who is responsible for your data?
 
