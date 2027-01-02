@@ -16,7 +16,7 @@ function main(): void {
   run("forge", ["build", "--root", ".", "--force"]);
   const artifact = JSON.parse(readFileSync(artifactPath, "utf8")) as {
     abi?: unknown[];
-    metadata?: string;
+    metadata?: string | { compiler?: { version?: string } };
     bytecode?: { object?: string };
     deployedBytecode?: { object?: string };
   };
@@ -29,7 +29,7 @@ function main(): void {
   if (initcode === "0x" || runtime === "0x") throw new Error("Vault bytecode is empty");
   const initcodeHash = keccak256(initcode as Hex);
   const runtimeCodeHash = keccak256(runtime as Hex);
-  const metadata = artifact.metadata ? JSON.parse(artifact.metadata) as { compiler?: { version?: string } } : null;
+  const metadata = typeof artifact.metadata === "string"\n    ? JSON.parse(artifact.metadata) as { compiler?: { version?: string } }\n    : artifact.metadata ?? null;
   const compilerVersion = metadata?.compiler?.version ?? "unknown";
   if (!compilerVersion.startsWith(expectedCompiler + "+")) {
     throw new Error("Vault artifact compiler mismatch: expected Solidity " + expectedCompiler + ", got " + compilerVersion);
