@@ -97,6 +97,14 @@ test("ABC lifecycle records verified buyback inventory, reserves it, and cancels
       transactionHash:depositHash,logIndex:4,blockNumber:124n,blockTimestamp:new Date(dueAt.getTime()+1000),
     });
     assert.equal(deposit.status,"DEPOSIT_VERIFIED");
+    await assert.rejects(recordFinalizedParticipantAbcDeposit({
+      pool,cycleId:settlementCycle.cycleId,walletAddress:participantWallet,amountAbcAtomic:100n,
+      transactionHash:depositHash,logIndex:4,blockNumber:124n,blockTimestamp:new Date(dueAt.getTime()+1000),
+    }),/ABC_DEPOSIT_NOT_EXPECTED/);
+    const depositReplayCheck=await pool.query<{count:string}>(
+      "SELECT count(*)::text AS count FROM abc_private.treasury_abc_inventory_ledger WHERE cycle_id=$1 AND source_type='PARTICIPANT_DEPOSIT'",
+      [settlementCycle.cycleId]);
+    assert.equal(depositReplayCheck.rows[0]?.count,"1");
     const expiredAt=new Date(Date.now()-1000);
     const createdAt=new Date(expiredAt.getTime()-7_200_000);
     await pool.query("UPDATE abc_private.participant_abc_cycle_state SET created_at=$2,expires_at=$3,deposit_requested_at=$4 WHERE cycle_id=$1",
