@@ -229,3 +229,36 @@ export async function recordFinalizedParticipantAbcReturn(input:{
       [input.cycleId,cancel?"CANCELLED":"SETTLED",input.logIndex]);
   });
 }
+
+
+/** Persists only a receipt independently verified as a finalized Pons ABC-to-USDG sale. */
+export async function recordFinalizedParticipantAbcSale(input:{
+  pool:SqlPool;cycleId:string;walletAddress:string;transactionHash:string;saleLogIndex:number;
+  abcSpentAtomic:bigint;usdGReceivedAtomic:bigint;executionCostUsdGAtomic:bigint;
+  blockNumber:bigint;blockTimestamp:Date;
+}):Promise<void>{
+  validateEvent({transactionHash:input.transactionHash,logIndex:input.saleLogIndex,
+    blockNumber:input.blockNumber,blockTimestamp:input.blockTimestamp});
+  atomic(input.abcSpentAtomic,"SALE_ABC_SPENT");
+  atomic(input.usdGReceivedAtomic,"SALE_USDG_RECEIVED");
+  if(input.executionCostUsdGAtomic<0n||!UUID.test(input.cycleId)||!ADDRESS.test(input.walletAddress))
+    throw new Error("INVALID_VERIFIED_ABC_SALE");
+  await transaction(input.pool,async(client)=>{
+    const r=await client.query<{status:AbcCycleStatus;wallet_address:string;return_amount_abc_atomic:string|null}>(
+      "SELECT status,lower(wallet_address) AS wallet_address,return_amount_abc_atomic::text FROM abc_private.participant_abc_cycle_state WHERE cycle_id=$1 FOR UPDATE",
+      [input.cycleId]);
+    const row=r.rows[0];
+    if(!row||row.status!=="SETTLED"||row.wallet_address!==input.walletAddress.toLowerCase()||
+       !row.return_amount_abc_atomic||input.abcSpentAtomic>BigInt(row.return_amount_abc_atomic))
+      throw new Error("ABC_SALE_REQUIRES_SETTLED_PARTICIPANT_RETURN");
+    await client.query(
+      `UPDATE abc_private.participant_abc_cycle_state
+          SET sale_transaction_hash=$2,sale_log_index=$3,sale_abc_spent_atomic=$4,
+              sale_usdg_received_atomic=$5,sale_execution_cost_usdg_atomic=$6,
+              sale_block_number=$7,sale_block_timestamp=$8,sale_verified_at=clock_timestamp(),
+              updated_at=clock_timestamp()
+        WHERE cycle_id=$1 AND sale_verified_at IS NULL`,
+      [input.cycleId,input.transactionHash.toLowerCase(),input.saleLogIndex,input.abcSpentAtomic.toString(),
+       input.usdGReceivedAtomic.toString(),input.executionCostUsdGAtomic.toString(),input.blockNumber.toString(),input.blockTimestamp]);
+  });
+}
