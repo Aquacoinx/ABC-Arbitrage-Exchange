@@ -6,6 +6,7 @@ import { reconcileSubmittedExecutions } from "./execution-reconciliation-worker.
 import { releaseExpiredParticipantCycleQuotes } from "./participant-cycle-api.js";
 import type { RpcTransport } from "./pons-v4-readonly-provider.js";
 import { ABC_PONS_V4_MARKET } from "./abc-pons-v4-market.js";
+import { requestDueAbcDeposits } from "./abc-inventory-lifecycle.js";
 
 
 export function isAuthorizedMaintenanceRequest(request: Request, secret: string | null): boolean {
@@ -46,6 +47,7 @@ export function createTreasuryMaintenanceHandler(
     try {
       const expiry = await releaseExpiredQuoteReservations(pool, 100);
       const cycleExpiry = await releaseExpiredParticipantCycleQuotes(pool, 100);
+      const abcDepositRequests = await requestDueAbcDeposits(pool, 100);
       const receiptReconciliation = rpc
         ? await reconcileSubmittedExecutions(pool, rpc, 50)
         : { status: "CONFIGURATION_INCOMPLETE", reason: "READ_ONLY_RPC_NOT_CONFIGURED" };
@@ -61,6 +63,7 @@ export function createTreasuryMaintenanceHandler(
           : "RECONCILED",
         expiry,
         cycleExpiry,
+        abcDepositRequests,
         receiptReconciliation,
         automatedPayoutReconciliation,
         reconciliation,
