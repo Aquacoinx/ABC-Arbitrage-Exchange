@@ -57,7 +57,7 @@ The final version must include the project's legal entity name, registered addre
 
 ## 7. Mandatory legal and compliance review before launch
 
-The operator must assess and document, for every jurisdiction and marketing channel it intends to serve:
+The operator must maintain an ongoing assessment of mandatory requirements in the jurisdictions and marketing channels in which it operates:
 1. Whether ABC, the programme, any buyback arrangement, or any return/queue structure is regulated as a security, investment product, collective investment arrangement, derivative, commodity interest, payment service, or other regulated activity.
 2. Whether the operator or any service provider requires authorization, registration, licensing, local representation, or restrictions on solicitation.
 3. Applicable AML/CFT, customer due diligence, sanctions screening, suspicious-activity reporting, and wallet-risk obligations.
@@ -66,7 +66,7 @@ The operator must assess and document, for every jurisdiction and marketing chan
 6. Privacy and data-protection requirements, including the applicable privacy notice, retention schedule, data processing agreements, and cross-border transfers.
 7. Whether the referral programme and its marketing are permitted and what additional disclosures or restrictions apply.
 
-The operator must retain a documented decision on the final terms, privacy notice, fee wording, participant eligibility/geographic restrictions and marketing before enabling the relevant country or feature.
+The operator must maintain documented controls for applicable mandatory restrictions, sanctions, licensing and marketing rules. Consent does not override legal requirements.
 
 ## 8. Release controls
 
@@ -77,3 +77,7 @@ This draft is not participant consent and must not be represented as approved te
 - Record affirmative acceptance against the authenticated participant and terms version.
 - Retain evidence of acceptance and provide a copy to the participant.
 - Keep quote issuance, live execution, transfers, and payouts disabled until all technical and legal gates have been separately approved.
+
+
+## Global access and participant consent
+The programme is intended to be accessible internationally, subject to mandatory law, sanctions and service-provider restrictions. Before registration and again before accepting an offer, each participant must affirmatively accept the displayed version of these terms, risk disclosures and privacy notice and confirm that they are legally permitted to use the service from their location, are not a sanctioned or prohibited person, are not acting for a prohibited person, and meet the applicable minimum age. The system must record the authenticated wallet identity, document versions and immutable content hashes, acceptance timestamp and affirmative action, and provide the participant with a copy. Consent is a participant representation; it does not legalise prohibited activity, replace a required licence or registration, waive mandatory consumer rights, or override sanctions or regulator orders. The operator may refuse or suspend service where a binding legal or provider restriction applies.
