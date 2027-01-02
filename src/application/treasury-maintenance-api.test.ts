@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isAuthorizedMaintenanceRequest, payoutWorkerFailed } from "./treasury-maintenance-api.js";
+import { isAuthorizedMaintenanceRequest, participantCycleAutomationEnabled, payoutWorkerFailed } from "./treasury-maintenance-api.js";
 
 test("payout health fails when any payout attempt failed", () => {
   assert.equal(payoutWorkerFailed({
@@ -47,4 +47,10 @@ test("payout health fails when submitted payout evidence is rejected", () => {
     reconciliation: { scanned: 1, finalized: 0, pending: 0, rejected: 1, referralsPending: 0 },
     execution: { scanned: 0, submitted: 0, alreadySubmitted: 0, skipped: 0, failed: 0 },
   }), true);
+});
+
+test("participant deposit requests stay disabled until returns are enabled and the emergency pause is lifted", () => {
+  assert.equal(participantCycleAutomationEnabled({ ABC_PARTICIPANT_RETURN_ENABLED: "false", ABC_EMERGENCY_PAUSED: "true" } as NodeJS.ProcessEnv), false);
+  assert.equal(participantCycleAutomationEnabled({ ABC_PARTICIPANT_RETURN_ENABLED: "true", ABC_EMERGENCY_PAUSED: "true" } as NodeJS.ProcessEnv), false);
+  assert.equal(participantCycleAutomationEnabled({ ABC_PARTICIPANT_RETURN_ENABLED: "true", ABC_EMERGENCY_PAUSED: "false" } as NodeJS.ProcessEnv), true);
 });

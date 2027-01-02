@@ -20,6 +20,11 @@ export function isAuthorizedMaintenanceRequest(request: Request, secret: string 
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+export function participantCycleAutomationEnabled(environment: NodeJS.ProcessEnv = process.env): boolean {
+  return environment.ABC_PARTICIPANT_RETURN_ENABLED === "true" &&
+    environment.ABC_EMERGENCY_PAUSED === "false";
+}
+
 export function payoutWorkerFailed(result: Record<string, unknown>): boolean {
   if (result.status === "FAILED" || result.status === "CONFIGURATION_INCOMPLETE") return true;
   const hasPositiveCount = (value: unknown, field: string): boolean =>
@@ -49,8 +54,9 @@ export function createTreasuryMaintenanceHandler(
     try {
       const expiry = await releaseExpiredQuoteReservations(pool, 100);
       const cycleExpiry = await releaseExpiredParticipantCycleQuotes(pool, 100);
-      const abcDepositRequests = await requestDueAbcDeposits(pool, 100);
-      const returnQuotesEnabled = process.env.ABC_PARTICIPANT_RETURN_ENABLED === "true" && process.env.ABC_EMERGENCY_PAUSED === "false";
+      const returnQuotesEnabled = participantCycleAutomationEnabled();
+      // Do not request participant deposits while the return programme is paused.
+      const abcDepositRequests = returnQuotesEnabled ? await requestDueAbcDeposits(pool, 100) : [];
       const abcReturnQuotes = returnQuotesEnabled && rpc ? await processDueAbcReturnQuotes({
         pool, provider: createPonsV4ReadOnlyProvider(rpc),
         configuration: {

@@ -41,5 +41,12 @@
         }
       ]
     }
-  ]
+  ],
+  "schedules": {
+    "abc-treasury-maintenance": {
+      "schedule": "*/15 * * * *",
+      "path": "/api/cron/treasury-maintenance",
+      "requestMethod": "POST"
+    }
+  }
 }
