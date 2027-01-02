@@ -120,7 +120,7 @@ The review confirms:
 9. Queue participation does not lock ABC in the participant wallet. A cycle cannot proceed to return unless the required ABC deposit is received and finalized by the published deadline. Cancellation/expiry and recovery rules must be shown before live offers are enabled.
 10. The participant's affirmative consent must be versioned, hash-bound, recorded against the authenticated wallet and retrievable by the participant.
 
-**Phase 4: COMPLETE.** The four documents are owner-approved operational working copies for use in the programme's consent flow. They are owner-approved and authorized programme documents, not a legal opinion, regulator approval, proof of licensing or a claim that mandatory law can be waived. Factual placeholders remain incomplete rather than fabricated.
+**Phase 4: COMPLETE.** The four documents are owner-approved and authorized programme documents for use in the programme's consent flow. They are owner-approved and authorized programme documents, not a legal opinion, regulator approval, proof of licensing or a claim that mandatory law can be waived. Factual placeholders remain incomplete rather than fabricated.
 
 ## Final phase status
 
