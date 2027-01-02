@@ -26,7 +26,7 @@ test("participant portal exposes the ABC hold, deposit, verification and cancell
   const html = readFileSync(new URL("../../web/index.html", import.meta.url), "utf8");
   const moduleSource = html.slice(html.indexOf('<script type="module">'));
   assert.match(html, /id="cycle-start-hold"/);
-  assert.equal((html.match(/<option value="\\d{7,8}"/g) ?? []).length, 24);
+  assert.equal((html.match(/<option value="\d{7,8}"/g) ?? []).length, 24);
   assert.match(html, /id="cycle-send-deposit"/);
   assert.match(html, /id="verify-cycle-deposit"/);
   assert.match(html, /id="cycle-cancel"[^>]*>Cancel this ABC cycle</);
