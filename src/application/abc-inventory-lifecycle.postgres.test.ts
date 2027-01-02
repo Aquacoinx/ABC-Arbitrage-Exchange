@@ -105,6 +105,37 @@ test("ABC lifecycle records verified buyback inventory, reserves it, and cancels
       "SELECT count(*)::text AS count FROM abc_private.treasury_abc_inventory_ledger WHERE cycle_id=$1 AND source_type='PARTICIPANT_DEPOSIT'",
       [settlementCycle.cycleId]);
     assert.equal(depositReplayCheck.rows[0]?.count,"1");
+
+    // A finalized chain event cannot be credited to a second participant cycle.
+    const replayWallet="0x"+randomBytes(20).toString("hex");
+    const replayCycle=await createCycle(replayWallet,now);createdIds.push(replayCycle);
+    const replayExpiry=await createAbcParticipantCycle({
+      pool,cycleId:replayCycle.cycleId,walletAddress:replayWallet,waitMs:7_200_000,now,
+    });
+    await requestDueAbcDeposits(pool,100,new Date(replayExpiry.getTime()-3_600_000));
+    await assert.rejects(
+      recordFinalizedParticipantAbcDeposit({
+        pool,cycleId:replayCycle.cycleId,walletAddress:replayWallet,amountAbcAtomic:100n,
+        transactionHash:depositHash,logIndex:4,blockNumber:124n,
+        blockTimestamp:new Date(dueAt.getTime()+1000),
+      }),
+      (error:unknown)=>error instanceof Error && "code" in error && error.code==="23505",
+    );
+    const crossCycleReplayCheck=await pool.query<{event_count:string;replay_cycle_count:string}>(
+      `SELECT
+         (SELECT count(*)::text FROM abc_private.treasury_abc_inventory_ledger
+           WHERE transaction_hash=$1 AND log_index=4 AND source_type='PARTICIPANT_DEPOSIT') AS event_count,
+         (SELECT count(*)::text FROM abc_private.treasury_abc_inventory_ledger
+           WHERE cycle_id=$2 AND source_type='PARTICIPANT_DEPOSIT') AS replay_cycle_count`,
+      [depositHash,replayCycle.cycleId],
+    );
+    assert.equal(crossCycleReplayCheck.rows[0]?.event_count,"1");
+    assert.equal(crossCycleReplayCheck.rows[0]?.replay_cycle_count,"0");
+    const replayState=await pool.query<{status:string}>(
+      "SELECT status FROM abc_private.participant_abc_cycle_state WHERE cycle_id=$1",[replayCycle.cycleId],
+    );
+    assert.equal(replayState.rows[0]?.status,"DEPOSIT_REQUESTED");
+
     const expiredAt=new Date(Date.now()-1000);
     const createdAt=new Date(expiredAt.getTime()-7_200_000);
     await pool.query("UPDATE abc_private.participant_abc_cycle_state SET created_at=$2,expires_at=$3,deposit_requested_at=$4 WHERE cycle_id=$1",
