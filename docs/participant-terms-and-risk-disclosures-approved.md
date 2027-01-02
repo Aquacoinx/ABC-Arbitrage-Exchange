@@ -53,7 +53,7 @@ A participant's buy and transfer transactions must be independently verified on-
 
 Participant identity is linked to a verified Supabase Auth session and wallet identity. Private participant, quote, settlement, referral, and treasury records are held in the private database schema and are not intended to be directly accessible to browser-facing database roles. The final published notice must identify the data controller, purposes, lawful basis, retention period, processors, international transfers, data-subject rights, and contact channel.
 
-The final version must include the project's legal entity name, registered address, support and complaints contact, governing law, dispute process, and any required risk warnings. Those facts have not been supplied or legally validated in this draft and must not be invented.
+The final version must include the project's legal entity name, registered address, support and complaints contact, governing law, dispute process, and any required risk warnings. Those facts have not been supplied or legally validated in this approved document and must not be invented.
 
 ## 7. Mandatory legal and compliance controls
 
