@@ -217,7 +217,7 @@ function getHandlers() {
     // ABC return quotes are driven by the verified manual inventory in the
     // dedicated return wallet. The feature gate and emergency pause control
     // this path; transfer signing/broadcasting retain their separate gates.
-    quoteEnabled: false,
+    quoteEnabled: productionGateEnabled("ABC_QUOTE_POLICY_ENABLED"),
     purchaseEnabled: productionGateEnabled("ABC_PARTICIPANT_PURCHASE_ENABLED"),
     returnEnabled: productionGateEnabled("ABC_PARTICIPANT_RETURN_ENABLED"),
     configuration: {
