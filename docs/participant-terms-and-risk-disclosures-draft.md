@@ -66,12 +66,12 @@ Before offering the programme in any country, the operator must obtain and retai
 6. Privacy and data-protection requirements, including the applicable privacy notice, retention schedule, data processing agreements, and cross-border transfers.
 7. Whether the referral programme and its marketing are permitted and what additional disclosures or restrictions apply.
 
-The operator must maintain documented controls for applicable mandatory restrictions, sanctions, licensing and marketing rules. A country without written counsel sign-off and all required permissions must remain unavailable. Consent does not override legal requirements.
+The operator must maintain documented controls for applicable mandatory restrictions, sanctions, licensing and marketing rules. A participant's consent does not override mandatory legal requirements, sanctions, regulator orders or provider restrictions.
 
 ## 8. Release controls
 
 This owner-approved operational working copy is not a legal opinion, counsel sign-off or regulatory clearance. Before publication or participant acceptance:
-- Obtain written counsel sign-off for every country intended to be served, including the operator's home/base jurisdiction; finalise verified operator identity and legal disclosures.
+- Complete verified operator identity and required disclosures; apply mandatory legal, sanctions and provider restrictions.
 - Assign a final version identifier and immutable content hash.
 - Display the approved terms and exact fee disclosure before a participant joins or accepts an offer.
 - Record affirmative acceptance against the authenticated participant and terms version.
@@ -80,4 +80,4 @@ This owner-approved operational working copy is not a legal opinion, counsel sig
 
 
 ## Global access and participant consent
-The programme has an international service intent, but each country remains closed until written counsel sign-off and all required permissions are recorded. Participant consent is additional and does not replace country-specific legal approval, mandatory law, sanctions or service-provider restrictions. Before registration and again before accepting an offer, each participant must affirmatively accept the displayed version of these terms, risk disclosures and privacy notice and confirm that they are legally permitted to use the service from their location, are not a sanctioned or prohibited person, are not acting for a prohibited person, and meet the applicable minimum age. The system must record the authenticated wallet identity, document versions and immutable content hashes, acceptance timestamp and affirmative action, and provide the participant with a copy. Consent is a participant representation; it does not legalise prohibited activity, replace a required licence or registration, waive mandatory consumer rights, or override sanctions or regulator orders. The operator may refuse or suspend service where a binding legal or provider restriction applies.
+The programme has a global-intent access policy, subject to mandatory law, sanctions, required authorisations and service-provider restrictions. Participant consent is additional and does not replace country-specific legal approval, mandatory law, sanctions or service-provider restrictions. Before registration and again before accepting an offer, each participant must affirmatively accept the displayed version of these terms, risk disclosures and privacy notice and confirm that they are legally permitted to use the service from their location, are not a sanctioned or prohibited person, are not acting for a prohibited person, and meet the applicable minimum age. The system must record the authenticated wallet identity, document versions and immutable content hashes, acceptance timestamp and affirmative action, and provide the participant with a copy. Consent is a participant representation; it does not legalise prohibited activity, replace a required licence or registration, waive mandatory consumer rights, or override sanctions or regulator orders. The operator may refuse or suspend service where a binding legal or provider restriction applies.
