@@ -66,9 +66,9 @@ Acceptance must be enforced before legally relevant enrollment and again before 
 
 ### Global access rule
 
-- Do not implement the previous six-country deny list or NG/EU/GB/US restricted list as a blanket project-created geographic access policy.
+- The current application requires a verified hosting-platform country header and configured `ABC_ALLOWED_COUNTRY_CODES`; `*` admits all verifiable country codes except the hard-coded restricted checks AF, DZ, BD, CN, EG, KW and NP. Missing country evidence or an unconfigured schedule fails closed. This is a software gate, not country-specific legal clearance.
 - Do not claim every country has legally cleared the programme.
-- Preserve mandatory sanctions restrictions, binding legal prohibitions, regulator orders, required-but-absent authorisations and service-provider restrictions. Refuse or suspend the affected person, location or transaction where such a restriction applies and record the reason.
+- Before serving a country, the operator must obtain and retain written counsel sign-off for that country, including the operator's home/base jurisdiction. The wildcard must not be used for countries without that sign-off. Preserve mandatory sanctions restrictions, binding legal prohibitions, regulator orders, required-but-absent authorisations and service-provider restrictions. Refuse or suspend the affected person, location or transaction where such a restriction applies and record the reason.
 - Participant declarations are one eligibility control; they do not replace required AML/KYC, sanctions screening, licensing or regulatory compliance.
 - The operator must be able to suspend access if a new mandatory restriction or provider rule applies.
 
