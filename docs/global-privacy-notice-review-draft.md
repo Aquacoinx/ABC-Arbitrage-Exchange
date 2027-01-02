@@ -1,6 +1,6 @@
 # ABC global privacy notice — legal review draft
 
-**Status: DRAFT — NOT APPROVED FOR PUBLICATION**  
+**Status: OWNER-APPROVED FOR COUNSEL REVIEW — NOT REPRESENTED AS COUNSEL-APPROVED FOR PUBLICATION**  
 **Version:** 0.3-global-review-draft  
 **Scope:** ABC participant portal and related programme services.
 
