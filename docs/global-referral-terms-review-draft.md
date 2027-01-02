@@ -1,11 +1,11 @@
-# ABC referral programme terms — documented operator compliance review copy
+# ABC referral programme terms — owner-approved and authorized programme document
 
-**Status: OWNER-APPROVED OPERATIONAL WORKING COPY — NOT A LEGAL OPINION OR REGULATORY CLEARANCE**  
-**Version:** 0.7-owner-approved-counsel-review
+**Status: OWNER-APPROVED AND AUTHORIZED PROGRAMME DOCUMENT — NOT A LEGAL OPINION OR REGULATORY CLEARANCE**  
+**Version:** 0.7-owner-approved-authorized
 
 ## 1. Programme and eligibility
 
-The referral programme is an optional feature for eligible ABC participants under the same global-intent country gate as the participant programme. In production, a verified hosting-platform country code and configured `ABC_ALLOWED_COUNTRY_CODES` schedule are required; `*` permits all verifiable country codes except the hard-coded restricted-country checks AF, DZ, BD, CN, EG, KW and NP. Missing country evidence or an unconfigured schedule fails closed. The owner has approved the global-intent policy; that approval is complete. Before serving a country, the operator must obtain and retain written counsel sign-off for that country, including the operator's home/base jurisdiction. A wildcard must not be used to serve countries without that sign-off. Participation is not guaranteed. The operator may suspend referral registration, attribution, accrual or withdrawals where required by law, sanctions, provider restrictions, compliance controls, fraud prevention or programme availability.
+The referral programme is an optional feature for eligible ABC participants under the same global-intent country gate as the participant programme. In production, a verified hosting-platform country code and configured `ABC_ALLOWED_COUNTRY_CODES` schedule are required; `*` permits all verifiable country codes except the hard-coded restricted-country checks AF, DZ, BD, CN, EG, KW and NP. Missing country evidence or an unconfigured schedule fails closed. The owner has approved the global-intent policy; that approval is complete. The owner authorizes global-intent referral availability under the same affirmative-consent and country-gate policy as the main programme. Mandatory law, sanctions, regulator orders, required authorisations and service-provider restrictions remain binding; prohibited persons, locations and transactions must be refused. Participation is not guaranteed. The operator may suspend referral registration, attribution, accrual or withdrawals where required by law, sanctions, provider restrictions, compliance controls, fraud prevention or programme availability.
 
 A referrer must use their assigned referral code or link. A referred participant may enter a referral code during registration, but the field is optional. If no valid code is entered and attributed at registration, no referral reward is created for that participant unless the final approved rules expressly permit correction.
 
@@ -31,13 +31,13 @@ Each eligible cycle may accrue at most one referral reward. Referral attribution
 
 Referrers are responsible for determining and meeting their tax obligations, subject to any withholding or reporting obligations imposed on the operator by law. Referral marketing must not make misleading claims, promise returns or imply that referral rewards are guaranteed.
 
-Referral participation follows the same implemented country gate and country-specific counsel sign-off requirement as the main programme; it does not create a separate country gate. Mandatory law, sanctions, required authorisations and provider restrictions remain binding, and participant consent does not replace any required permission.
+Referral participation follows the same implemented global-intent country gate and affirmative-consent policy as the main programme; it does not create a separate country gate. Mandatory law, sanctions, required authorisations and provider restrictions remain binding, and participant consent does not replace any required permission.
 
 ## 6. No employment or agency
 
 Unless a separate written agreement says otherwise, referral participation does not create employment, agency, partnership, fiduciary or representative authority. Referrers may not make promises or representations on behalf of the operator.
 
-## 7. Draft status
+## 7. Owner approval and authorization
 
 Participants may contact Arbitragecoin about referral support or complaints through X @arbitrage_coin (https://x.com/arbitrage_coin) or Telegram @arbitragecoin1 (https://t.me/arbitragecoin1); these channels must be monitored. The final document must still confirm governing law, applicable mandatory restrictions, reward calculation details, expiry/adjustment rules and applicable tax treatment. These items require documented operator compliance review. This owner-approved operational working copy is intended for the programme's referral consent flow. It is not a legal opinion or regulatory clearance; mandatory local rules and sanctions still apply.
 
