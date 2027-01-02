@@ -49,6 +49,18 @@ const BANDS = new Set<string>(WAIT_BANDS.map((band) => band.id));
 const json = (status: number, body: Record<string, unknown>) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "private, no-store", vary: "authorization" } });
 
+/** Classifies verified ABC deposit conflicts without turning permanent replays into retryable outages. */
+export function abcDepositVerificationFailure(error: unknown): Response {
+  const failure = error as { code?: unknown };
+  if (failure?.code === "23505") return json(409, { error: "ABC_DEPOSIT_EVENT_ALREADY_CREDITED" });
+  const reason = error instanceof Error ? error.message : "";
+  const conflict = /finalized|receipt|transfer|sender|recipient|amount|chain|ABC_DEPOSIT_NOT_EXPECTED|ABC_DEPOSIT_EXPIRED/i.test(reason);
+  return json(conflict ? 409 : 503, {
+    error: "ABC_DEPOSIT_VERIFICATION_FAILED",
+    reason: reason.slice(0, 140),
+  });
+}
+
 function evidenceIsTrusted(
   evidence: TrustedCycleQuoteEvidence,
   config: QuoteMarketConfiguration | null,
@@ -392,9 +404,7 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
           depositAmountAbcAtomic:recorded.amountAbcAtomic,transactionHash:verified.transactionHash,
           blockNumber:verified.blockNumber.toString(),settlementAsset:"ABC"});
       } catch(error) {
-        const reason=error instanceof Error?error.message:"";
-        return json(/finalized|receipt|transfer|sender|recipient|amount|chain/i.test(reason)?409:503,
-          {error:"ABC_DEPOSIT_VERIFICATION_FAILED",reason:reason.slice(0,140)});
+        return abcDepositVerificationFailure(error);
       } finally {client.release();}
     }
 
