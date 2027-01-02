@@ -34,7 +34,7 @@ function fixture(overrides: {
   payoutTransactionTo?: string; payoutRecipient?: string; payoutValue?: string;
   outgoingDuringHold?: boolean; transferTimestamp?: bigint; returnAmount?: bigint; historicalOracleUnavailable?: boolean;
 } = {}) {
-  const buyHash = "0x" + "11".repeat(32), transferHash = "0x" + "22".repeat(32), payoutHash = "0x" + "33".repeat(32), saleHash = "0x" + "55".repeat(32);
+  const buyHash = "0x" + "11".repeat(32), transferHash = "0x" + "22".repeat(32), payoutHash = "0x" + "33".repeat(32), saleHash = "0x" + "55".repeat(32), treasuryReturnHash = "0x" + "66".repeat(32);
   const buyTimestamp = overrides.buyTimestamp ?? baseTime + 5n;
   const transferTimestamp = overrides.transferTimestamp ?? buyTimestamp + 3_600n, payoutTimestamp = transferTimestamp + 4n;
   const swapLog = {
