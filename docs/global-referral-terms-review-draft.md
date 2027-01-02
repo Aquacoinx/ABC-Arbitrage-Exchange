@@ -1,7 +1,7 @@
 # ABC referral programme terms — documented operator compliance review copy
 
 **Status: OWNER-APPROVED OPERATIONAL WORKING COPY — NOT A LEGAL OPINION OR REGULATORY CLEARANCE**  
-**Version:** 0.4-owner-approved-counsel-review
+**Version:** 0.5-owner-approved-counsel-review
 
 ## 1. Programme and eligibility
 
@@ -31,7 +31,7 @@ Each eligible cycle may accrue at most one referral reward. Referral attribution
 
 Referrers are responsible for determining and meeting their tax obligations, subject to any withholding or reporting obligations imposed on the operator by law. Referral marketing must not make misleading claims, promise returns or imply that referral rewards are guaranteed.
 
-The operator must comply with mandatory local licensing, referral/affiliate marketing, disclosure, tax, consumer-protection and financial-promotion requirements. Participant consent does not replace required permissions.
+Before enabling referrals in any country, the operator must obtain and retain written sign-off from qualified counsel for that country, including the operator's home/base jurisdiction, covering licensing, referral/affiliate marketing, disclosure, tax, consumer-protection and financial-promotion requirements. Participant consent does not replace required permissions.
 
 ## 6. No employment or agency
 
@@ -39,4 +39,4 @@ Unless a separate written agreement says otherwise, referral participation does 
 
 ## 7. Draft status
 
-Participants may contact Arbitragecoin about referral support or complaints through X @arbitrage_coin (https://x.com/arbitrage_coin) or Telegram @arbitragecoin1 (https://t.me/arbitragecoin1); these channels must be monitored. The final document must still confirm governing law, applicable mandatory restrictions, reward calculation details, expiry/adjustment rules and applicable tax treatment. These items require documented operator compliance review. This draft is not approved for participant acceptance.
+Participants may contact Arbitragecoin about referral support or complaints through X @arbitrage_coin (https://x.com/arbitrage_coin) or Telegram @arbitragecoin1 (https://t.me/arbitragecoin1); these channels must be monitored. The final document must still confirm governing law, applicable mandatory restrictions, reward calculation details, expiry/adjustment rules and applicable tax treatment. These items require documented operator compliance review. This owner-approved operational working copy is for counsel review and is not a legal opinion or counsel-approved participant document. Written counsel sign-off is required for each country in which referrals will be offered before participant acceptance.
