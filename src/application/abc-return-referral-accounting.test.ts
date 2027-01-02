@@ -7,7 +7,7 @@ const cycleId="00000000-0000-4000-8000-000000000101";
 const referrerId="00000000-0000-4000-8000-000000000102";
 const traderId="00000000-0000-4000-8000-000000000103";
 
-function fixture(options:{referrer?:string|null;status?:string;rewardInserted?:boolean}={}){
+function fixture(options:{referrer?:string|null;status?:string;rewardInserted?:boolean;saleVerified?:boolean}={}){
  const statements:string[]=[];
  const pool:SqlPool={connect:async()=>{
   const client:SqlClient={
@@ -16,8 +16,10 @@ function fixture(options:{referrer?:string|null;status?:string;rewardInserted?:b
     if(sql.includes("FROM abc_private.participant_abc_cycle_state s")){
      return {rows:[{id:cycleId,trader_id:traderId,referrer_trader_id:options.referrer===undefined?referrerId:options.referrer,
       status:options.status??"SETTLED",return_transaction_hash:"0x"+"a".repeat(64),settled_at:new Date(),
-      sale_transaction_hash:"0x"+"b".repeat(64),sale_verified_at:new Date(),
-      sale_usdg_received_atomic:"53000000",sale_execution_cost_usdg_atomic:"100000",
+      sale_transaction_hash:options.saleVerified===false?null:"0x"+"b".repeat(64),
+      sale_verified_at:options.saleVerified===false?null:new Date(),
+      sale_usdg_received_atomic:options.saleVerified===false?null:"53000000",
+      sale_execution_cost_usdg_atomic:options.saleVerified===false?null:"100000",
       purchase_cost_usdg_atomic:"50000000",purchase_execution_cost_usdg_atomic:"100000"}] as Row[],rowCount:1};
     }
     if(sql.includes("INSERT INTO abc_private.referral_rewards")){
@@ -56,4 +58,10 @@ test("ABC return referral does nothing for an un-referred participant",async()=>
  const f=fixture({referrer:null});
  const result=await accrueSettledAbcReturnReferralReward(f.pool,cycleId);
  assert.equal(result.accrued,false);
+});
+
+test("ABC referral never uses quote evidence when no finalized participant sale is verified",async()=>{
+ const f=fixture({saleVerified:false});
+ await assert.rejects(accrueSettledAbcReturnReferralReward(f.pool,cycleId),/VERIFIED_PARTICIPANT_SALE/);
+ assert.equal(f.statements.some(s=>s.includes("INSERT INTO abc_private.referral_rewards")),false);
 });
