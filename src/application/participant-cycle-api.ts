@@ -10,7 +10,7 @@ import { encodeAbcMarketSwapCalldata } from "./pons-v4-market-swap-calldata.js";
 import { ABC_PONS_V4_MARKET as market } from "./abc-pons-v4-market.js";
 import { MAX_CYCLE_PURCHASE_USDG_ATOMIC, MAX_CYCLE_PAYOUT_USDG_ATOMIC } from "../domain/participant-cycle.js";
 import { ARBITRAGE_ALLOCATION_BPS } from "../domain/fees.js";
-import { createAbcParticipantCycle, requestAbcCycleCancellation, recordFinalizedParticipantAbcDeposit } from "./abc-inventory-lifecycle.js";
+import { createAbcParticipantCycle, requestAbcCycleCancellation, recordFinalizedParticipantAbcDeposit, recordFinalizedParticipantAbcSale } from "./abc-inventory-lifecycle.js";
 
 const MAX_ROLLING_24H_PURCHASE_USDG_ATOMIC = 100_000_000n;
 
@@ -249,6 +249,43 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
           settledAt:row.settled_at?.toISOString()??null,cancelledAt:row.cancelled_at?.toISOString()??null});
       } catch {return json(503,{error:"ABC_CYCLE_STATUS_UNAVAILABLE"});}
       finally {client.release();}
+    }
+
+    if (action === "abc-record-sale") {
+      if(typeof input.cycleId!=="string"||!UUID.test(input.cycleId)||
+         typeof input.transactionHash!=="string"||!TX.test(input.transactionHash))
+        return json(400,{error:"VALID_CYCLE_ID_AND_SALE_TRANSACTION_HASH_REQUIRED"});
+      if(!deps.verifier) return json(503,{error:"READ_ONLY_CHAIN_VERIFIER_UNAVAILABLE"});
+      const client=await deps.pool.connect();
+      try {
+        const owned=await client.query<{wallet_address:string}>(
+          `SELECT lower(s.wallet_address) AS wallet_address
+             FROM abc_private.participant_abc_cycle_state s
+             JOIN abc_private.participant_cycles c ON c.id=s.cycle_id
+             JOIN abc_private.traders t ON t.id=c.trader_id
+            WHERE s.cycle_id=$1 AND t.auth_user_id=$2 AND t.status='ACTIVE'`,
+          [input.cycleId,identity.id]);
+        const wallet=owned.rows[0]?.wallet_address;
+        if(!wallet) return json(404,{error:"ABC_CYCLE_NOT_FOUND"});
+        const verified=await deps.verifier.verifyParticipantAbcSale({
+          participantWallet:wallet,transactionHash:input.transactionHash,
+        });
+        await recordFinalizedParticipantAbcSale({
+          pool:deps.pool,cycleId:input.cycleId,walletAddress:wallet,
+          transactionHash:verified.transactionHash,saleLogIndex:verified.saleLogIndex,
+          abcSpentAtomic:verified.abcSpentAtomic,usdGReceivedAtomic:verified.usdGReceivedAtomic,
+          executionCostUsdGAtomic:verified.executionCostUsdGAtomic,
+          blockNumber:verified.blockNumber,blockTimestamp:new Date(verified.blockTimestamp*1000),
+        });
+        return json(200,{cycleId:input.cycleId,status:"SALE_VERIFIED",
+          saleTransactionHash:verified.transactionHash,
+          saleUsdGReceivedAtomic:verified.usdGReceivedAtomic.toString(),
+          message:"Finalized Pons ABC sale verified. Referral accrual will use actual net proceeds."});
+      } catch(error) {
+        const reason=error instanceof Error?error.message:"";
+        return json(/SALE|PARTICIPANT|CYCLE/.test(reason)?409:503,
+          {error:"ABC_SALE_VERIFICATION_FAILED",reason:reason.slice(0,120)});
+      } finally {client.release();}
     }
 
     if (action === "abc-cancel") {
