@@ -1,7 +1,7 @@
 # ABC participant terms and risk disclosures — working copy
 
 **Status: OWNER-APPROVED OPERATIONAL WORKING COPY — NOT A LEGAL OPINION OR REGULATORY CLEARANCE**  
-**Version:** 0.2-owner-approved-counsel-review  
+**Version:** 0.3-owner-approved-counsel-review  
 **Programme:** ABC / USDG on Robinhood Chain (chain ID 4663)
 
 This working copy records the programme mechanics and disclosures for the operator's documented compliance process. It is to be used with the internal legal-readiness assessment; it does not establish regulatory permission. It is not a legal opinion, offer document, investment recommendation, or confirmation that the programme may lawfully be offered in any jurisdiction.
@@ -26,7 +26,7 @@ The project's 2.70% fee share is allocated:
 - 80% of project fee receipts to the buyback/arbitrage reserve.
 - 20% to project operations.
 
-A fee event or fee-escrow claimable balance is not spendable treasury cash. Only a finalized USDG transfer received by the central treasury and reconciled to the ledger can fund an offer. Committed reserves are not available for another offer.
+An accrued fee event or fee-escrow claimable balance is not the same as cash received. Offers are only available when the programme's safeguards verify the exact ABC return amount, the required ABC reserve and current market evidence. No offer is guaranteed. Internal fee allocations do not create a participant entitlement.
 
 If the referral programme is enabled, a referrer may accrue 10% of a referred participant's realized additional return, only after a completed, verified profitable cycle. Referral rewards are denominated in USDG and funded only from the project's 20% operations allocation—not participant principal or the 80% buyback allocation. Eligibility, calculation base, caps, expiry, tax treatment, and withdrawal process require final approved terms. Referral rewards are not guaranteed.
 
@@ -57,7 +57,7 @@ The final version must include the project's legal entity name, registered addre
 
 ## 7. Mandatory legal and compliance review before launch
 
-The operator must maintain an ongoing assessment of mandatory requirements in the jurisdictions and marketing channels in which it operates:
+Before offering the programme in any country, the operator must obtain and retain written sign-off from qualified counsel for that country, including the operator's home/base jurisdiction. Counsel must assess the programme's 2–5% return design, token/product classification, asset-control and transfer model, licensing/registration, financial promotions, AML/CFT, sanctions, consumer, privacy, tax and referral rules. The operator must also maintain an ongoing assessment of mandatory requirements in the jurisdictions and marketing channels in which it operates:
 1. Whether ABC, the programme, any buyback arrangement, or any return/queue structure is regulated as a security, investment product, collective investment arrangement, derivative, commodity interest, payment service, or other regulated activity.
 2. Whether the operator or any service provider requires authorization, registration, licensing, local representation, or restrictions on solicitation.
 3. Applicable AML/CFT, customer due diligence, sanctions screening, suspicious-activity reporting, and wallet-risk obligations.
@@ -66,18 +66,18 @@ The operator must maintain an ongoing assessment of mandatory requirements in th
 6. Privacy and data-protection requirements, including the applicable privacy notice, retention schedule, data processing agreements, and cross-border transfers.
 7. Whether the referral programme and its marketing are permitted and what additional disclosures or restrictions apply.
 
-The operator must maintain documented controls for applicable mandatory restrictions, sanctions, licensing and marketing rules. Consent does not override legal requirements.
+The operator must maintain documented controls for applicable mandatory restrictions, sanctions, licensing and marketing rules. A country without written counsel sign-off and all required permissions must remain unavailable. Consent does not override legal requirements.
 
 ## 8. Release controls
 
-This draft is not participant consent and must not be represented as approved terms. Before launch:
-- Replace this draft with operator-approved and documented terms and privacy notice.
+This owner-approved operational working copy is not a legal opinion, counsel sign-off or regulatory clearance. Before publication or participant acceptance:
+- Obtain written counsel sign-off for every country intended to be served, including the operator's home/base jurisdiction; finalise verified operator identity and legal disclosures.
 - Assign a final version identifier and immutable content hash.
 - Display the approved terms and exact fee disclosure before a participant joins or accepts an offer.
 - Record affirmative acceptance against the authenticated participant and terms version.
 - Retain evidence of acceptance and provide a copy to the participant.
-- Keep quote issuance, live execution, transfers, and payouts disabled until all technical and legal gates have been separately approved.
+- Keep quote issuance, live execution, transfers and payouts disabled until counsel sign-off, country eligibility, participant consent and all technical gates are separately satisfied.
 
 
 ## Global access and participant consent
-The programme is intended to be accessible internationally, subject to mandatory law, sanctions and service-provider restrictions. Before registration and again before accepting an offer, each participant must affirmatively accept the displayed version of these terms, risk disclosures and privacy notice and confirm that they are legally permitted to use the service from their location, are not a sanctioned or prohibited person, are not acting for a prohibited person, and meet the applicable minimum age. The system must record the authenticated wallet identity, document versions and immutable content hashes, acceptance timestamp and affirmative action, and provide the participant with a copy. Consent is a participant representation; it does not legalise prohibited activity, replace a required licence or registration, waive mandatory consumer rights, or override sanctions or regulator orders. The operator may refuse or suspend service where a binding legal or provider restriction applies.
+The programme has an international service intent, but each country remains closed until written counsel sign-off and all required permissions are recorded. Participant consent is additional and does not replace country-specific legal approval, mandatory law, sanctions or service-provider restrictions. Before registration and again before accepting an offer, each participant must affirmatively accept the displayed version of these terms, risk disclosures and privacy notice and confirm that they are legally permitted to use the service from their location, are not a sanctioned or prohibited person, are not acting for a prohibited person, and meet the applicable minimum age. The system must record the authenticated wallet identity, document versions and immutable content hashes, acceptance timestamp and affirmative action, and provide the participant with a copy. Consent is a participant representation; it does not legalise prohibited activity, replace a required licence or registration, waive mandatory consumer rights, or override sanctions or regulator orders. The operator may refuse or suspend service where a binding legal or provider restriction applies.
