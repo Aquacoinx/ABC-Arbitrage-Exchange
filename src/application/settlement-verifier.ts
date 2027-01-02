@@ -271,6 +271,8 @@ export function createSettlementVerifier(rpc: RpcTransport) {
     async verifyParticipantAbcSale(input: {
       participantWallet: string;
       transactionHash: string;
+      returnTransactionHash: string;
+      expectedReturnAmountAbcAtomic: bigint;
     }): Promise<{
       transactionHash: string; saleLogIndex: number; abcSpentAtomic: bigint;
       usdGReceivedAtomic: bigint; gasCostWei: bigint; executionCostUsdGAtomic: bigint;
@@ -278,7 +280,24 @@ export function createSettlementVerifier(rpc: RpcTransport) {
     }> {
       const wallet=input.participantWallet.toLowerCase();
       if(!/^0x[0-9a-f]{40}$/.test(wallet)) throw new Error("Invalid participant ABC sale wallet");
-      const sale=await readFinalReceipt(input.transactionHash);
+      if(!validTxHash(input.returnTransactionHash)||input.expectedReturnAmountAbcAtomic<=0n)
+        throw new Error("Invalid finalized ABC return evidence for sale verification");
+      const [sale,returned]=await Promise.all([
+        readFinalReceipt(input.transactionHash),readFinalReceipt(input.returnTransactionHash),
+      ]);
+      const returnTx=asTransaction(returned.transaction,input.returnTransactionHash);
+      if(returned.receipt.from.toLowerCase()!==market.marketBuybackWallet.toLowerCase()||
+         returnTx.from.toLowerCase()!==market.marketBuybackWallet.toLowerCase()||
+         returnTx.to.toLowerCase()!==market.tokenAddress.toLowerCase()||
+         returnTx.input.toLowerCase()!==erc20TransferCalldata(wallet,input.expectedReturnAmountAbcAtomic).toLowerCase()||
+         BigInt(returnTx.value)!==0n)
+        throw new Error("Stored ABC return receipt does not prove the exact dedicated-wallet transfer");
+      const returnedLogs=transferLogs(returned.receipt,market.tokenAddress).filter(log=>
+        topicAddress(log.topics[1]!).toLowerCase()===market.marketBuybackWallet.toLowerCase()&&
+        topicAddress(log.topics[2]!).toLowerCase()===wallet&&
+        parseWord(log.data,0)===input.expectedReturnAmountAbcAtomic);
+      if(returnedLogs.length!==1||BigInt(sale.receipt.blockNumber)<=BigInt(returned.receipt.blockNumber))
+        throw new Error("Participant sale must follow the exact finalized ABC return");
       const tx=asTransaction(sale.transaction,input.transactionHash);
       if(sale.receipt.from.toLowerCase()!==wallet||tx.from.toLowerCase()!==wallet||
          tx.to.toLowerCase()!==market.universalRouterAddress.toLowerCase()||BigInt(tx.value)!==0n) {
@@ -310,7 +329,7 @@ export function createSettlementVerifier(rpc: RpcTransport) {
       const usdgIn=usdg.filter(log=>topicAddress(log.topics[2]!).toLowerCase()===wallet);
       const usdgOut=usdg.filter(log=>topicAddress(log.topics[1]!).toLowerCase()===wallet);
       const usdGReceived=usdgIn.reduce((n,log)=>n+parseWord(log.data,0),0n)-usdgOut.reduce((n,log)=>n+parseWord(log.data,0),0n);
-      if(abcSpent<=0n||abcSpent<swapAbcInput||usdGReceived<=0n||usdGReceived<swapUsdGOutput)
+      if(abcSpent!==input.expectedReturnAmountAbcAtomic||abcSpent<swapAbcInput||usdGReceived<=0n||usdGReceived<swapUsdGOutput)
         throw new Error("Participant sale receipt does not prove actual ABC spend and USDG proceeds");
       return {transactionHash:input.transactionHash.toLowerCase(),saleLogIndex:logIndex(swaps[0]!),
         abcSpentAtomic:abcSpent,usdGReceivedAtomic:usdGReceived,gasCostWei:sale.gasWei,
