@@ -1,10 +1,10 @@
-# ABC global privacy notice — legal review draft
+# ABC global privacy notice — documented operator compliance review draft
 
-**Status: OWNER-APPROVED FOR COUNSEL REVIEW — NOT REPRESENTED AS COUNSEL-APPROVED FOR PUBLICATION**  
+**Status: OWNER-APPROVED OPERATIONAL WORKING COPY — NOT A LEGAL OPINION OR REGULATORY CLEARANCE**  
 **Version:** 0.3-global-review-draft  
 **Scope:** ABC participant portal and related programme services.
 
-> This is a drafting template, not legal advice or a representation that the operator has completed its data-protection obligations. Complete all bracketed items and obtain privacy/legal review before publication. Do not invent the controller's identity or contact information.
+> This is an operational working template, not legal advice or a representation that the operator has completed its data-protection obligations. Complete and verify all applicable items before publication; do not invent missing facts. Do not invent the controller's identity or contact information.
 
 ## 1. Who is responsible for your data?
 
@@ -88,7 +88,7 @@ Privacy requests may be submitted through X @arbitrage_coin (https://x.com/arbit
 
 ## 10. Children and age restrictions
 
-The programme is not intended for children and must apply the minimum age required by the laws of the participant's location. The final eligibility process and age-verification approach must be approved by counsel.
+The programme is not intended for children and must apply the minimum age required by the laws of the participant's location. The final eligibility process and age-verification approach must be documented and approved by the operator.
 
 ## 11. Changes and contact
 
