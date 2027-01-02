@@ -29,7 +29,8 @@ interface TransferRow {
 }
 interface JournalRow {
   id: string; idempotency_key: string; transaction_hash: string; request_payload: {
-    rawTransaction?: string; cycleId?: string; walletAddress?: string; amountAbcAtomic?: string; cancellationRefund?: boolean;
+    rawTransaction?: string; cycleId?: string; walletAddress?: string; amountAbcAtomic?: string;
+    cancellationRefund?: boolean; chainId?: number; tokenAddress?: string; sourceWallet?: string;
   } | null;
 }
 
