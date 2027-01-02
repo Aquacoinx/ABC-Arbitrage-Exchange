@@ -63,7 +63,7 @@ test("participant status is isolated to the authenticated Supabase account", asy
       { headers: { authorization: "Bearer account-b" } },
     ));
     const bodyA = await responseA.json() as { queue: { status: string; position: number; estimatedWaitMs: number | null; waitingTimeRemainingMs: number | null } };
-    const bodyB = await responseB.json() as { queue: { status: string; position: number; estimatedWaitMs: number | null; waitingTimeRemainingMs: number | null } };
+    const bodyB = await responseB.json() as { queue: { status: string; position: number; estimatedWaitMs: number | null; estimatedQueueDelayMs: number | null; waitingTimeRemainingMs: number | null } };
 
     assert.equal(responseA.status, 200);
     assert.equal(responseB.status, 200);
@@ -76,7 +76,15 @@ test("participant status is isolated to the authenticated Supabase account", asy
       bodyA.queue.waitingTimeRemainingMs <= 3_600_000);
     assert.equal(bodyB.queue.waitingTimeRemainingMs, null);
     assert.equal(bodyA.queue.estimatedWaitMs, bodyA.queue.waitingTimeRemainingMs);
-    assert.equal(bodyB.queue.estimatedWaitMs, null);
+    // A queued participant has no mandatory wait countdown until their turn
+    // starts. Queue-delay estimates may legitimately exist when the system
+    // has completed-cycle throughput history from earlier integration tests.
+    if (bodyB.queue.estimatedQueueDelayMs === null) {
+      assert.equal(bodyB.queue.estimatedWaitMs, null);
+    } else {
+      assert.ok(bodyB.queue.estimatedQueueDelayMs >= 0);
+      assert.equal(bodyB.queue.estimatedWaitMs, bodyB.queue.estimatedQueueDelayMs + 7_200_000);
+    }
     assert.equal(queueA.rows.length, 1);
     assert.equal(queueB.rows.length, 1);
   } finally {
