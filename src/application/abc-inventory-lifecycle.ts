@@ -222,11 +222,11 @@ export async function recordFinalizedParticipantAbcReturn(input:{
       if(released.rowCount!==1) throw new Error("ABC_INVENTORY_RESERVATION_MISSING");
     }
     await client.query(
-      `UPDATE abc_private.participant_abc_cycle_state SET status=$2,return_log_index=$3,
+      `UPDATE abc_private.participant_abc_cycle_state SET status=$2,return_log_index=$3,return_block_number=$4,return_block_timestamp=$5,
        settled_at=CASE WHEN $2='SETTLED' THEN clock_timestamp() ELSE settled_at END,
        cancelled_at=CASE WHEN $2='CANCELLED' THEN clock_timestamp() ELSE cancelled_at END,updated_at=clock_timestamp()
        WHERE cycle_id=$1`,
-      [input.cycleId,cancel?"CANCELLED":"SETTLED",input.logIndex]);
+      [input.cycleId,cancel?"CANCELLED":"SETTLED",input.logIndex,input.blockNumber.toString(),input.blockTimestamp]);
   });
 }
 
@@ -244,12 +244,13 @@ export async function recordFinalizedParticipantAbcSale(input:{
   if(input.executionCostUsdGAtomic<0n||!UUID.test(input.cycleId)||!ADDRESS.test(input.walletAddress))
     throw new Error("INVALID_VERIFIED_ABC_SALE");
   await transaction(input.pool,async(client)=>{
-    const r=await client.query<{status:AbcCycleStatus;wallet_address:string;return_amount_abc_atomic:string|null}>(
-      "SELECT status,lower(wallet_address) AS wallet_address,return_amount_abc_atomic::text FROM abc_private.participant_abc_cycle_state WHERE cycle_id=$1 FOR UPDATE",
+    const r=await client.query<{status:AbcCycleStatus;wallet_address:string;return_amount_abc_atomic:string|null;return_block_number:string|null}>(
+      "SELECT status,lower(wallet_address) AS wallet_address,return_amount_abc_atomic::text,return_block_number::text FROM abc_private.participant_abc_cycle_state WHERE cycle_id=$1 FOR UPDATE",
       [input.cycleId]);
     const row=r.rows[0];
     if(!row||row.status!=="SETTLED"||row.wallet_address!==input.walletAddress.toLowerCase()||
-       !row.return_amount_abc_atomic||input.abcSpentAtomic>BigInt(row.return_amount_abc_atomic))
+       !row.return_amount_abc_atomic||!row.return_block_number||input.blockNumber<=BigInt(row.return_block_number)||
+       input.abcSpentAtomic>BigInt(row.return_amount_abc_atomic))
       throw new Error("ABC_SALE_REQUIRES_SETTLED_PARTICIPANT_RETURN");
     await client.query(
       `UPDATE abc_private.participant_abc_cycle_state
