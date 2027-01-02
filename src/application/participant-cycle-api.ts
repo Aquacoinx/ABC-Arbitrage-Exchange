@@ -227,12 +227,13 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
           status:string;expires_at:Date;deposit_requested_at:Date|null;
           deposit_amount_abc_atomic:string|null;return_amount_abc_atomic:string|null;
           deposit_transaction_hash:string|null;return_transaction_hash:string|null;
+          sale_transaction_hash:string|null;sale_verified_at:Date|null;
           return_target_usdg_atomic:string|null;return_bps:number|null;
           cancellation_requested_at:Date|null;settled_at:Date|null;cancelled_at:Date|null;
         }>(
           `SELECT s.status,s.expires_at,s.deposit_requested_at,s.deposit_amount_abc_atomic::text,
                   s.return_amount_abc_atomic::text,s.deposit_transaction_hash,s.return_transaction_hash,
-                  s.return_target_usdg_atomic::text,s.return_bps,
+                  s.sale_transaction_hash,s.sale_verified_at,s.return_target_usdg_atomic::text,s.return_bps,
                   s.cancellation_requested_at,s.settled_at,s.cancelled_at
              FROM abc_private.participant_abc_cycle_state s
              JOIN abc_private.participant_cycles c ON c.id=s.cycle_id
@@ -244,6 +245,7 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
           expiresAt:row.expires_at.toISOString(),depositRequestedAt:row.deposit_requested_at?.toISOString()??null,
           depositAmountAbcAtomic:row.deposit_amount_abc_atomic,returnAmountAbcAtomic:row.return_amount_abc_atomic,
           depositTransactionHash:row.deposit_transaction_hash,returnTransactionHash:row.return_transaction_hash,
+          saleTransactionHash:row.sale_transaction_hash,saleVerifiedAt:row.sale_verified_at?.toISOString()??null,
           returnTargetUsdGAtomic:row.return_target_usdg_atomic,returnBps:row.return_bps,
           cancellationRequestedAt:row.cancellation_requested_at?.toISOString()??null,
           settledAt:row.settled_at?.toISOString()??null,cancelledAt:row.cancelled_at?.toISOString()??null});
