@@ -104,3 +104,7 @@ The controller may update this notice where lawful. Material changes must be com
 - [ ] Approve rights-request and complaint procedures.
 - [ ] Review age/eligibility and cookie/analytics disclosures.
 - [ ] Obtain and retain written counsel sign-off for each intended market, including the operator's home/base jurisdiction; complete the jurisdiction-specific lawful-basis and data-transfer review.
+
+
+## Global access and privacy acknowledgement
+The programme is intended to be accessible internationally, subject to mandatory law, sanctions and service-provider restrictions. The participant must affirmatively acknowledge this privacy notice before registration and offer acceptance. The acknowledgement records receipt and understanding of the notice; it does not make consent the lawful basis for every processing purpose. The controller must identify and document the appropriate lawful basis for each purpose and honour applicable data-subject rights.
