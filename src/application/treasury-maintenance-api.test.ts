@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { isAuthorizedMaintenanceRequest, participantCycleAutomationEnabled, payoutWorkerFailed } from "./treasury-maintenance-api.js";
 
 test("payout health fails when any payout attempt failed", () => {
@@ -53,4 +54,15 @@ test("participant deposit requests stay disabled until returns are enabled and t
   assert.equal(participantCycleAutomationEnabled({ ABC_PARTICIPANT_RETURN_ENABLED: "false", ABC_EMERGENCY_PAUSED: "true" } as NodeJS.ProcessEnv), false);
   assert.equal(participantCycleAutomationEnabled({ ABC_PARTICIPANT_RETURN_ENABLED: "true", ABC_EMERGENCY_PAUSED: "true" } as NodeJS.ProcessEnv), false);
   assert.equal(participantCycleAutomationEnabled({ ABC_PARTICIPANT_RETURN_ENABLED: "true", ABC_EMERGENCY_PAUSED: "false" } as NodeJS.ProcessEnv), true);
+});
+
+test("ABC treasury maintenance is scheduled through the protected production path every 15 minutes", () => {
+  const config = JSON.parse(readFileSync(new URL("../../vercel.json", import.meta.url), "utf8")) as {
+    schedules?: Record<string, { schedule?: string; path?: string; requestMethod?: string }>;
+  };
+  assert.deepEqual(config.schedules?.["abc-treasury-maintenance"], {
+    schedule: "*/15 * * * *",
+    path: "/api/cron/treasury-maintenance",
+    requestMethod: "POST",
+  });
 });
