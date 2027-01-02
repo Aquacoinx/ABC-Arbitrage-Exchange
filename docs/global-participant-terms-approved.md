@@ -75,11 +75,11 @@ A queue entry, estimate, quote, prior result or referral accrual is not a promis
 
 The website, wallet connection, market data, queue and programme services may be interrupted, delayed, suspended or withdrawn. Blockchain transactions may be irreversible even where the application displays an error. The final liability provisions, exclusions, consumer rights and remedies must not purport to exclude rights that cannot lawfully be excluded.
 
-Nothing in these draft terms limits liability where such limitation is prohibited by applicable law, including mandatory consumer protections, fraud, wilful misconduct or other non-excludable liability.
+Nothing in these terms limits liability where such limitation is prohibited by applicable law, including mandatory consumer protections, fraud, wilful misconduct or other non-excludable liability.
 
 ## 10. Privacy
 
-Participant data handling is described in the separate Global Privacy Notice review draft. The operator must complete the data-controller identity, lawful-basis assessment, retention schedule, processor list, international transfer safeguards and participant rights process before publication.
+Participant data handling is described in the separate approved Global Privacy Notice. The operator must complete the data-controller identity, lawful-basis assessment, retention schedule, processor list, international transfer safeguards and participant rights process before publication.
 
 ## 11. Complaints, governing law and disputes
 
