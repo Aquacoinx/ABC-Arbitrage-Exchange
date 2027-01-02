@@ -1,7 +1,7 @@
 # ABC global privacy notice — documented operator compliance review copy
 
 **Status: OWNER-APPROVED OPERATIONAL WORKING COPY — NOT A LEGAL OPINION OR REGULATORY CLEARANCE**  
-**Version:** 0.4-owner-approved-counsel-review  
+**Version:** 0.5-owner-approved-counsel-review  
 **Scope:** ABC participant portal and related programme services.
 
 > This is an operational working template, not legal advice or a representation that the operator has completed its data-protection obligations. Complete and verify all applicable items before publication; do not invent missing facts. Do not invent the controller's identity or contact information.
@@ -62,7 +62,7 @@ The controller must verify provider contracts, roles, security measures and any 
 
 ## 6. International transfers
 
-The service is intended for eligible users internationally. This does not mean data may be transferred without safeguards. The controller must map data locations and remote access, identify applicable transfer restrictions, and implement required adequacy decisions, contractual safeguards, transfer assessments or other lawful mechanisms.
+The service has an international intent, but availability in each country requires written counsel sign-off for that jurisdiction, including the operator's home/base jurisdiction. This does not mean data may be transferred without safeguards. The controller must map data locations and remote access, identify applicable transfer restrictions, and implement required adequacy decisions, contractual safeguards, transfer assessments or other lawful mechanisms.
 
 ## 7. Retention
 
@@ -103,4 +103,4 @@ The controller may update this notice where lawful. Material changes must be com
 - [ ] Approve retention schedule and deletion workflow.
 - [ ] Approve rights-request and complaint procedures.
 - [ ] Review age/eligibility and cookie/analytics disclosures.
-- [ ] Obtain written privacy/legal approval for all intended markets.
+- [ ] Obtain and retain written counsel sign-off for each intended market, including the operator's home/base jurisdiction; complete the jurisdiction-specific lawful-basis and data-transfer review.
