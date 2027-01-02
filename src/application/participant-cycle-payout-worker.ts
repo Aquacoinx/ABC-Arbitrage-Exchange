@@ -89,7 +89,11 @@ export async function processDueParticipantCyclePayouts(input:{
    };
    const result=await input.executor.execute(request);
    if(result.status==="SUBMITTED") submitted++; else alreadySubmitted++;
-  }catch{failed++;}
+  }catch(error){
+   failed++;
+   console.warn(JSON.stringify({event:"ABC_PAYOUT_ROW_FAILED",cycleId:cycle.id,
+    error:String(error instanceof Error?error.message:error).replace(/0x[0-9a-f]{64,}/gi,"[redacted]").slice(0,200)}));
+  }
  }
  return {scanned:rows.length,submitted,alreadySubmitted,skipped,failed};
 }
@@ -157,7 +161,11 @@ export async function reconcileSubmittedVaultPayouts(input:{
     try{await accrueParticipantCycleReferralReward(input.pool,cycle.id);}catch{referralsPending++;}
    }
    finalized++;
-  }catch{pending++;}
+  }catch(error){
+   pending++;
+   console.warn(JSON.stringify({event:"ABC_PAYOUT_RECONCILIATION_ROW_FAILED",journalId:row.id,
+    error:String(error instanceof Error?error.message:error).replace(/0x[0-9a-f]{64,}/gi,"[redacted]").slice(0,200)}));
+  }
  }
  return {scanned:rows.length,finalized,pending,rejected,referralsPending};
 }
