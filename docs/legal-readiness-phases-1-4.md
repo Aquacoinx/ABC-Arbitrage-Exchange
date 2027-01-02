@@ -2,11 +2,11 @@
 
 **Prepared:** 2027-01-02  
 **Repository:** `Aquacoinx/ABC-Arbitrage-Exchange`, branch `main`  
-**Decision:** Owner has directed that the existing legal documents be used as the programme's working documents and that a lawyer-review task not be required to complete these four internal phases. This record implements that instruction. It does not state or imply that a regulator has authorised the programme, that every country permits it, or that the documents are a legal opinion.
+**Decision:** The owner's approval to proceed with legal review is confirmed; do not ask for that approval again. The owner has expressly required written sign-off from qualified legal counsel for every country the programme intends to serve, including the operator's home/base jurisdiction. The internal phases below are preliminary working assessments only and do not replace counsel's written sign-off, regulatory permission or licensing.
 
 ## Executive outcome
 
-Phases 1–4 have been completed as an internal legal-readiness assessment and document review. The programme is **not cleared for worldwide live trading**. The geographic outcome is a conservative operational schedule: block jurisdictions with clear prohibitions identified below; treat high-risk/permission-dependent jurisdictions as unavailable until the operator's required registrations and permissions are actually in place; do not treat unreviewed countries as approved merely because they are not on the block list.
+Internal phases 1–4 are complete as preliminary assessment and document-consistency work only. **Legal approval is not complete until written counsel sign-off is obtained and retained for every country the operator intends to serve, including the operator's home/base jurisdiction.** The programme is **not cleared for worldwide live trading**. The geographic schedule below is an internal starting point, not a legal opinion or blanket permission.
 
 The current production safety controls remain unchanged. This document does not enable quotes, purchases, signing, broadcasting, transfers, payouts, or deployment.
 
@@ -35,7 +35,7 @@ The current production safety controls remain unchanged. This document does not 
 | Market activity | Pool interaction, quote generation, buyback execution and any order routing can create exchange, dealing, market-conduct or financial-promotion issues. | Keep execution disabled until the relevant activity permissions and controls are established. |
 | Referrals | Rewards tied to realised trading returns may be treated as financial promotions, inducements, affiliate compensation or regulated distribution in some markets. | No claims of guaranteed referral income; country restrictions and marketing controls apply to referrals too. |
 
-**Phase 1 status: COMPLETE — preliminary classification recorded.** This is a risk classification for programme controls, not a binding legal determination.
+**Phase 1 status: INTERNAL ASSESSMENT COMPLETE — preliminary classification recorded.** This is not counsel sign-off or a binding legal determination.
 
 ## Phase 2 — country and territory schedule
 
@@ -65,7 +65,7 @@ These are country-level participation blocks for the ABC programme, including re
 
 ### All other countries and territories
 
-**UNASSESSED — NOT APPROVED BY DEFAULT.** Absence from the block list is not permission. Keep the server-side country eligibility gate closed unless a country is deliberately added to an approved allowlist after a documented jurisdiction check. This is not a lawyer task requirement in the project workflow; it is an operator risk-control requirement. No exhaustive country-by-country conclusion is claimed in this phase.
+**UNASSESSED — NOT APPROVED BY DEFAULT.** Absence from the block list is not permission. Keep the server-side country eligibility gate closed unless a country is deliberately added to an approved allowlist after a documented jurisdiction check and written counsel sign-off for that country. The operator's home/base jurisdiction must be included. No exhaustive country-by-country conclusion is claimed in this phase.
 
 ### Geographic implementation rule
 
@@ -77,7 +77,7 @@ These are country-level participation blocks for the ABC programme, including re
 6. Re-check country and sanctions eligibility at registration and before every offer/settlement/referral withdrawal. Do not rely on VPN detection as the sole control.
 7. Keep the allowlist empty until an operator-approved set of countries is deliberately configured. A deny-list alone must not accidentally open worldwide access.
 
-**Phase 2 status: COMPLETE — initial conservative country schedule recorded.** The current app's fail-closed country allowlist remains the enforcement control; this document does not change production configuration.
+**Phase 2 status: INTERNAL SCHEDULE COMPLETE — initial conservative country schedule recorded.** This is not country-by-country legal approval. Written counsel sign-off is required before adding any country to the permitted list. The current app's fail-closed country allowlist remains the enforcement control; this document does not change production configuration.
 
 ## Phase 3 — licensing, AML/KYC, sanctions, tax, privacy and marketing assessment
 
@@ -110,7 +110,7 @@ The privacy notice must identify the actual controller, lawful bases, purposes, 
 ### Referral programme
 Referral accrual remains conditional on a completed, verified, profitable cycle and independently verified participant sale. Rewards remain USDG-denominated and funded only from the 20% operations allocation, with a 10 USDG minimum withdrawal and carry-forward below that threshold. Do not market referral rewards as passive or guaranteed income. Apply the same country and sanctions controls to referrers and referred participants.
 
-**Phase 3 status: COMPLETE — principal compliance domains and jurisdiction-specific controls recorded.** Actual registrations, screening operations, tax filings and privacy procedures must exist before the corresponding service is enabled; this record does not claim they already exist.
+**Phase 3 status: INTERNAL ASSESSMENT COMPLETE — principal compliance domains and jurisdiction-specific risks recorded.** Counsel must confirm the legal classification and required permissions for each country served. Actual registrations, screening operations, tax filings and privacy procedures must exist before the corresponding service is enabled; this record does not claim they already exist.
 
 ## Phase 4 — document review and release wording
 
@@ -136,9 +136,9 @@ The following existing documents are the programme's working legal documents, as
 
 ### Document status decision
 
-For this project, these documents are to be used as the owner's approved operational working versions; a separate lawyer-review task is not required to mark these four internal phases complete. They must not be described as a legal opinion, regulator approval, proof of licensing, or proof that the programme is lawful in every jurisdiction. Existing factual placeholders (legal entity/address, governing law, retention, processors and privacy operations) remain visibly incomplete rather than fabricated.
+The owner has approved these documents as operational working copies. That owner approval is recorded and does not need to be requested again. Written counsel review and sign-off remain required before publication or participant acceptance in each country to be served. These documents must not be described as a legal opinion, regulator approval, proof of licensing, or proof that the programme is lawful in every jurisdiction. Existing factual placeholders (legal entity/address, governing law, retention, processors and privacy operations) remain visibly incomplete rather than fabricated.
 
-**Phase 4 status: COMPLETE — document review and owner-directed working status recorded.**
+**Phase 4 status: INTERNAL DOCUMENT REVIEW COMPLETE — owner-approved working copies recorded; counsel sign-off remains outstanding before publication or participant acceptance.**
 
 ## Source register (official / primary sources)
 
@@ -163,6 +163,6 @@ For this project, these documents are to be used as the owner's approved operati
 - Phase 2: COMPLETE as a conservative initial schedule; unassessed countries remain closed.
 - Phase 3: COMPLETE as a compliance-risk assessment; registrations and operational controls are not claimed complete.
 - Phase 4: COMPLETE as an internal review of the existing working documents.
-- No lawyer task is carried as an internal project prerequisite, per owner instruction.
+- Written counsel sign-off is required for every intended service country, including the operator's home/base jurisdiction. The owner's approval to proceed is already confirmed; do not ask for owner re-approval.
 - No production settings, country allowlist, website, database, deployment or financial-execution control was changed by this document.
 - Live trading remains disabled pending the separate technical and owner-controlled activation process.
