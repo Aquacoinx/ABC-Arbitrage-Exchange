@@ -7,6 +7,8 @@ import { releaseExpiredParticipantCycleQuotes } from "./participant-cycle-api.js
 import type { RpcTransport } from "./pons-v4-readonly-provider.js";
 import { ABC_PONS_V4_MARKET } from "./abc-pons-v4-market.js";
 import { requestDueAbcDeposits } from "./abc-inventory-lifecycle.js";
+import { processDueAbcReturnQuotes } from "./abc-return-quote-worker.js";
+import { createPonsV4ReadOnlyProvider } from "./pons-v4-readonly-provider.js";
 
 
 export function isAuthorizedMaintenanceRequest(request: Request, secret: string | null): boolean {
@@ -48,6 +50,16 @@ export function createTreasuryMaintenanceHandler(
       const expiry = await releaseExpiredQuoteReservations(pool, 100);
       const cycleExpiry = await releaseExpiredParticipantCycleQuotes(pool, 100);
       const abcDepositRequests = await requestDueAbcDeposits(pool, 100);
+      const abcReturnQuotes = rpc ? await processDueAbcReturnQuotes({
+        pool, provider: createPonsV4ReadOnlyProvider(rpc),
+        configuration: {
+          chainId: ABC_PONS_V4_MARKET.chainId, protocolVersion: "UNISWAP_V4_PONS_HOOK",
+          poolType: "UNISWAP_V4_SINGLETON", tokenAddress: ABC_PONS_V4_MARKET.tokenAddress,
+          poolAddress: ABC_PONS_V4_MARKET.poolManagerAddress, poolId: ABC_PONS_V4_MARKET.poolId,
+          hookAddress: ABC_PONS_V4_MARKET.hookAddress, quoteAssetAddress: ABC_PONS_V4_MARKET.quoteAssetAddress,
+          tokenDecimals: ABC_PONS_V4_MARKET.expectedTokenDecimals, quoteAssetDecimals: ABC_PONS_V4_MARKET.expectedQuoteDecimals,
+        }, limit: 10,
+      }) : { scanned: 0, queued: 0, skipped: 0, failed: 0 };
       const receiptReconciliation = rpc
         ? await reconcileSubmittedExecutions(pool, rpc, 50)
         : { status: "CONFIGURATION_INCOMPLETE", reason: "READ_ONLY_RPC_NOT_CONFIGURED" };
@@ -64,6 +76,7 @@ export function createTreasuryMaintenanceHandler(
         expiry,
         cycleExpiry,
         abcDepositRequests,
+        abcReturnQuotes,
         receiptReconciliation,
         automatedPayoutReconciliation,
         reconciliation,
