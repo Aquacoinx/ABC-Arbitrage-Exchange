@@ -11,6 +11,7 @@ import { createLeaderboardHandler } from "./leaderboard-api.js";
 import { issuePersistentQuote } from "./quote-issuer.js";
 import { ABC_PONS_V4_MARKET } from "./abc-pons-v4-market.js";
 import { createPonsV4ReadOnlyProvider, createRobinhoodRpcTransport } from "./pons-v4-readonly-provider.js";
+import { createSettlementVerifier } from "./settlement-verifier.js";
 import { createCreatorFeeReconciliationHandler } from "./creator-fee-reconciliation.js";
 import { createParticipantReferralHandler } from "./referral-api.js";
 import { createReferralAccrualRetryHandler } from "./referral-retry-api.js";
@@ -212,7 +213,7 @@ function getHandlers() {
     verifier: rpcTransport ? createSettlementVerifier(rpcTransport) : null,
     provider: rpcTransport ? createPonsV4ReadOnlyProvider(rpcTransport) : null,
     // ABC return quotes are driven by the verified manual inventory in the
-    // dedicated return wallet. The feature gate and emergency pause control
+    // approved ABC Treasury wallet. The feature gate and emergency pause control
     // this path; transfer signing/broadcasting retain their separate gates.
     quoteEnabled: productionGateEnabled("ABC_QUOTE_POLICY_ENABLED"),
     purchaseEnabled: productionGateEnabled("ABC_PARTICIPANT_PURCHASE_ENABLED"),
