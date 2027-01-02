@@ -145,7 +145,7 @@ export async function reserveTreasuryAbcInventory(input:{
     if(available<input.returnAmountAbcAtomic) throw new Error("INSUFFICIENT_VERIFIED_TREASURY_ABC");
     await client.query("INSERT INTO abc_private.participant_abc_inventory_reservations(cycle_id,amount_abc_atomic) VALUES($1,$2)",[input.cycleId,input.returnAmountAbcAtomic.toString()]);
     if(input.quoteEvidence&&(!input.targetUsdGAtomic||input.targetUsdGAtomic<=0n||input.returnBps===undefined||input.returnBps<200n||input.returnBps>500n)) throw new Error("ABC_RETURN_QUOTE_AUDIT_FIELDS_INVALID");
-    await client.query("UPDATE abc_private.participant_abc_cycle_state SET status=$6,return_amount_abc_atomic=$2,return_target_usdg_atomic=$3,return_bps=$4,return_quote_evidence=$5::jsonb,updated_at=clock_timestamp() WHERE cycle_id=$1",[input.cycleId,input.returnAmountAbcAtomic.toString(),input.targetUsdGAtomic?.toString()??null,input.returnBps?.toString()??null,JSON.stringify(input.quoteEvidence??null),"RETURN_QUEUED"]);
+    await client.query("UPDATE abc_private.participant_abc_cycle_state SET status=$6,return_amount_abc_atomic=$2,return_target_usdg_atomic=$3,return_bps=$4,return_quote_evidence=$5::jsonb,updated_at=clock_timestamp() WHERE cycle_id=$1",[input.cycleId,input.returnAmountAbcAtomic.toString(),input.targetUsdGAtomic?.toString()??null,input.returnBps?.toString()??null,input.quoteEvidence?JSON.stringify(input.quoteEvidence):null,"RETURN_QUEUED"]);
     return {reservedAbcAtomic:input.returnAmountAbcAtomic.toString(),availableAfterAbcAtomic:(available-input.returnAmountAbcAtomic).toString()};
   });
 }
