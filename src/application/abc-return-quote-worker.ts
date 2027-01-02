@@ -3,7 +3,7 @@ import type { QuoteMarketConfiguration, TrustedCycleQuoteEvidence, TrustedCycleQ
 import { returnBpsForWait } from "../domain/dynamic-quote.js";
 import { reserveTreasuryAbcInventory } from "./abc-inventory-lifecycle.js";
 
-type DueCycle = { cycle_id:string; wallet_address:string; expires_at:Date; created_at:Date; deposit_amount_abc_atomic:string; purchase_cost_usdg_atomic:string };
+type DueCycle = { cycle_id:string; wallet_address:string; expires_at:Date; created_at:Date; selected_wait_ms:number|null; deposit_amount_abc_atomic:string; purchase_cost_usdg_atomic:string };
 function trusted(e:TrustedCycleQuoteEvidence,c:QuoteMarketConfiguration,target:bigint,amount:bigint,now:number):boolean {
  const f=e.hookFeeConfiguration,x=e.executionCostEvidence;
  return e.source==="PONS_FAMILY"&&e.chainId===c.chainId&&e.protocolVersion===c.protocolVersion&&e.poolType===c.poolType&&
