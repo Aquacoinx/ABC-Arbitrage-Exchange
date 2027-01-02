@@ -3,7 +3,7 @@ const market = {
   token: "0x31f557aaa9d3190501f7e55b8c6638e02dbd7fa2",
   usdg: "0x5fc5360d0400a0fd4f2af552add042d716f1d168",
   central: "0x7d2fdbd9d99287c866f97fa161469ce828f52dfa",
-  buybackExecutor: "0x5ca7c5b4c8a6bb1b9944578cf754ade16dedf5d5",
+  treasuryWallet: "0xdd9bf2400f154f5fe67ea0c553652beb53b478b1",
   poolId: "0xd37ed2da511a5254d49980ffc7ed2337b02e6bb5a79588d4838cd1a05fb3361a",
   manager: "0x8366a39cc670b4001a1121b8f6a443a643e40951",
   stateView: "0xf3334192d15450cdd385c8b70e03f9a6bd9e673b",
@@ -78,7 +78,7 @@ async function quote(from, zeroForOne, amount) {
 }
 const chainId = BigInt(await rpc("eth_chainId", []));
 if (chainId !== 4663n) throw new Error("Wrong chain ID: " + chainId);
-const [abcDecimalsRaw, usdgDecimalsRaw, managerCode, stateViewCode, quoterCode, hookCode, abcCode, usdgCode, feeEscrowCode, centralWalletCode, buybackExecutorCode, slot0, liquidity, hookConfigRaw, launchReceipt, centralUsdGBalanceRaw, feeEscrowClaimableRaw, pendingFeesRaw, pendingCreatorTaxRaw, pendingBuybackRaw, blockNumber] = await Promise.all([
+const [abcDecimalsRaw, usdgDecimalsRaw, managerCode, stateViewCode, quoterCode, hookCode, abcCode, usdgCode, feeEscrowCode, centralWalletCode, treasuryWalletCode, slot0, liquidity, hookConfigRaw, launchReceipt, centralUsdGBalanceRaw, feeEscrowClaimableRaw, pendingFeesRaw, pendingCreatorTaxRaw, pendingBuybackRaw, blockNumber] = await Promise.all([
   rpc("eth_call", [{ to: market.token, data: "0x313ce567" }, "latest"]),
   rpc("eth_call", [{ to: market.usdg, data: "0x313ce567" }, "latest"]),
   rpc("eth_getCode", [market.manager, "latest"]),
@@ -89,7 +89,7 @@ const [abcDecimalsRaw, usdgDecimalsRaw, managerCode, stateViewCode, quoterCode, 
   rpc("eth_getCode", [market.usdg, "latest"]),
   rpc("eth_getCode", [market.feeEscrow, "latest"]),
   rpc("eth_getCode", [market.central, "latest"]),
-  rpc("eth_getCode", [market.buybackExecutor, "latest"]),
+  rpc("eth_getCode", [market.treasuryWallet, "latest"]),
   rpc("eth_call", [{ to: market.stateView, data: "0xc815641c" + market.poolId.slice(2) }, "latest"]),
   rpc("eth_call", [{ to: market.stateView, data: "0xfa6793d5" + market.poolId.slice(2) }, "latest"]),
   rpc("eth_call", [{ to: market.hook, data: "0xad091230" + market.poolId.slice(2) }, "latest"]),
@@ -236,7 +236,7 @@ const sampleTransactions = {
 const treasuryAbcInventory = {};
 for (const [role, wallet] of Object.entries({
   centralFeeWallet: market.central,
-  marketBuybackExecutor: market.buybackExecutor,
+  abcTreasuryWallet: market.buybackExecutor,
 })) {
   const raw = await rpc("eth_call", [{
     to: market.token,
