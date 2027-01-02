@@ -1,4 +1,4 @@
-import { createPublicClient, http, getAddress, parseAbi } from "viem";
+import { createPublicClient, http, getAddress, parseAbi, keccak256 } from "viem";
 
 const CHAIN_ID = 4663;
 const OWNER = getAddress("0xDD9bf2400F154f5fE67eA0C553652BeB53b478b1");
@@ -28,9 +28,14 @@ async function main() {
   const vault = getAddress(required("ABC_PAYOUT_VAULT_ADDRESS"));
   const expectedExecutor = getAddress(required("ABC_PAYOUT_EXECUTOR_ADDRESS"));
   const expectedSigner = getAddress(required("ABC_PAYOUT_POLICY_SIGNER_ADDRESS"));
+  const expectedRuntimeHash = required("ABC_PAYOUT_VAULT_RUNTIME_CODE_HASH").toLowerCase();
+  const deploymentTxHash = required("ABC_PAYOUT_VAULT_DEPLOYMENT_TX_HASH") as `0x${string}`;
+  if (!/^0x[0-9a-f]{64}$/i.test(expectedRuntimeHash) || !/^0x[0-9a-f]{64}$/i.test(deploymentTxHash)) {
+    throw new Error("Vault runtime hash and deployment transaction hash must be 32-byte hex values");
+  }
   const client = createPublicClient({ transport: http(rpcUrl) });
 
-  const [chainId, decimals, owner, executor, signer, token, maxPayout, paused] = await Promise.all([
+  const [chainId, decimals, owner, executor, signer, token, maxPayout, paused, code, deploymentTx, deploymentReceipt] = await Promise.all([
     client.getChainId(),
     client.readContract({ address: USDG, abi: erc20Abi, functionName: "decimals" }),
     client.readContract({ address: vault, abi, functionName: "owner" }),
@@ -41,7 +46,7 @@ async function main() {
     client.readContract({ address: vault, abi, functionName: "paused" }),
   ]);
 
-  if (chainId !== CHAIN_ID) throw new Error("chain ID mismatch");
+  if (chainId !== CHAIN_ID) throw new Error("chain ID mismatch");\n  if (!code || keccak256(code).toLowerCase() !== expectedRuntimeHash) throw new Error("deployed vault runtime code hash mismatch");\n  if (deploymentTx.to !== null || deploymentTx.chainId !== CHAIN_ID ||\n      deploymentReceipt.status !== "success" ||\n      deploymentReceipt.contractAddress?.toLowerCase() !== vault.toLowerCase() ||\n      deploymentReceipt.transactionHash.toLowerCase() !== deploymentTxHash.toLowerCase()) {\n    throw new Error("vault deployment transaction and receipt do not prove this contract creation");\n  }
   if (decimals !== 6) throw new Error("live USDG decimals are not 6");
   sameAddress(owner, OWNER, "owner");
   sameAddress(executor, expectedExecutor, "executor");
