@@ -52,6 +52,15 @@ export interface VerifiedTreasuryPayout {
   payoutBlockNumber: bigint;
   payoutBlockTimestamp: number;
 }
+export interface VerifiedAbcTransfer {
+  transactionHash: string;
+  logIndex: number;
+  amountAbcAtomic: bigint;
+  gasCostWei: bigint;
+  executionCostUsdGAtomic: bigint;
+  blockNumber: bigint;
+  blockTimestamp: number;
+}
 
 function parseWord(data: string, index: number): bigint {
   const hex = data.replace(/^0x/, "").slice(index * WORD, (index + 1) * WORD);
@@ -209,6 +218,55 @@ export function createSettlementVerifier(rpc: RpcTransport) {
   }
 
   return {
+    /** Verifies a finalized participant-to-project ABC deposit (no USDG settlement semantics). */
+    async verifyParticipantAbcDeposit(input: {
+      participantWallet: string; expectedAmountAbcAtomic: bigint; transactionHash: string;
+    }): Promise<VerifiedAbcTransfer> {
+      const wallet=input.participantWallet.toLowerCase();
+      if(!/^0x[0-9a-f]{40}$/.test(wallet)||input.expectedAmountAbcAtomic<=0n) throw new Error("Invalid participant ABC deposit terms");
+      const deposit=await readFinalReceipt(input.transactionHash);
+      const tx=asTransaction(deposit.transaction,input.transactionHash);
+      if(deposit.receipt.from.toLowerCase()!==wallet||tx.from.toLowerCase()!==wallet||
+         tx.to.toLowerCase()!==market.tokenAddress||tx.input.toLowerCase()!==erc20TransferCalldata(market.centralWallet,input.expectedAmountAbcAtomic).toLowerCase()||
+         BigInt(tx.value)!==0n) throw new Error("Participant ABC deposit transaction does not match exact token, sender, project recipient and amount");
+      const transfers=transferLogs(deposit.receipt,market.tokenAddress).filter(log=>
+        topicAddress(log.topics[1]!).toLowerCase()===wallet&&
+        topicAddress(log.topics[2]!).toLowerCase()===market.centralWallet.toLowerCase()&&
+        parseWord(log.data,0)===input.expectedAmountAbcAtomic
+      );
+      if(transfers.length!==1) throw new Error("Finalized ABC deposit receipt lacks one exact participant-to-project transfer");
+      return {transactionHash:input.transactionHash.toLowerCase(),logIndex:logIndex(transfers[0]!),
+        amountAbcAtomic:input.expectedAmountAbcAtomic,gasCostWei:deposit.gasWei,
+        executionCostUsdGAtomic:deposit.gasUsdG,blockNumber:BigInt(deposit.receipt.blockNumber),
+        blockTimestamp:Number(BigInt(deposit.block.timestamp))};
+    },
+
+    /** Verifies a finalized Treasury ABC return or exact-principal custody refund. */
+    async verifyTreasuryAbcTransfer(input: {
+      sourceWallet: string; participantWallet: string; amountAbcAtomic: bigint; transactionHash: string;
+    }): Promise<VerifiedAbcTransfer> {
+      const source=input.sourceWallet.toLowerCase(),wallet=input.participantWallet.toLowerCase();
+      const permittedSources=[market.marketBuybackWallet.toLowerCase(),market.centralWallet.toLowerCase()];
+      if(!permittedSources.includes(source)||!/^0x[0-9a-f]{40}$/.test(wallet)||input.amountAbcAtomic<=0n) {
+        throw new Error("Invalid Treasury ABC transfer terms");
+      }
+      const transfer=await readFinalReceipt(input.transactionHash);
+      const tx=asTransaction(transfer.transaction,input.transactionHash);
+      if(transfer.receipt.from.toLowerCase()!==source||tx.from.toLowerCase()!==source||
+         tx.to.toLowerCase()!==market.tokenAddress||tx.input.toLowerCase()!==erc20TransferCalldata(wallet,input.amountAbcAtomic).toLowerCase()||
+         BigInt(tx.value)!==0n) throw new Error("Treasury ABC transfer does not match exact source, token, participant and amount");
+      const logs=transferLogs(transfer.receipt,market.tokenAddress).filter(log=>
+        topicAddress(log.topics[1]!).toLowerCase()===source&&
+        topicAddress(log.topics[2]!).toLowerCase()===wallet&&
+        parseWord(log.data,0)===input.amountAbcAtomic
+      );
+      if(logs.length!==1) throw new Error("Finalized Treasury ABC receipt lacks one exact participant transfer");
+      return {transactionHash:input.transactionHash.toLowerCase(),logIndex:logIndex(logs[0]!),
+        amountAbcAtomic:input.amountAbcAtomic,gasCostWei:transfer.gasWei,
+        executionCostUsdGAtomic:transfer.gasUsdG,blockNumber:BigInt(transfer.receipt.blockNumber),
+        blockTimestamp:Number(BigInt(transfer.block.timestamp))};
+    },
+
     async verifyParticipantPurchase(input: {
       participantWallet: string;
       purchaseTxHash: string;
