@@ -289,7 +289,7 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
             WHERE s.cycle_id=$1 AND t.auth_user_id=$2 AND t.status='ACTIVE'`,
           [input.cycleId,identity.id]);
         const row=result.rows[0]; if(!row) return json(404,{error:"ABC_CYCLE_NOT_FOUND"});
-        if(row.status!=="DEPOSIT_REQUESTED"&&row.status!=="CANCEL_REQUESTED") return json(409,{error:"ONE_HOUR_DEPOSIT_WINDOW_NOT_OPEN"});
+        if(row.status!=="DEPOSIT_REQUESTED") return json(409,{error:"ONE_HOUR_DEPOSIT_WINDOW_NOT_OPEN"});
         const amount=BigInt(row.abc_acquired_atomic);
         const transaction=encodeAbcReturnTransferCalldata(amount);
         return json(200,{cycleId:input.cycleId,chainId:4663,tokenAddress:market.tokenAddress,

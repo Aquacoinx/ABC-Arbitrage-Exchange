@@ -1694,6 +1694,7 @@ async function restoreCycleStatus() {
     const terminal = ["SETTLED", "CANCELLED", "REJECTED"].includes(body.status);
     $("cycle-start-hold").disabled = true;
     $("cycle-deposit-form").hidden = !["DEPOSIT_REQUESTED", "CANCEL_REQUESTED"].includes(body.status);
+    $("cycle-send-deposit").hidden = body.status === "CANCEL_REQUESTED";
     $("cycle-cancel-form").hidden = terminal;
     if (body.depositTransactionHash) $("cycle-deposit-tx").value = body.depositTransactionHash;
     const expires = new Date(body.expiresAt).toLocaleString();
