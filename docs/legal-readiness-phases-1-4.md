@@ -6,7 +6,7 @@
 
 ## Executive outcome
 
-Internal phases 1–4 are complete as preliminary assessment and document-consistency work only. **Legal approval is not complete until written counsel sign-off is obtained and retained for every country the operator intends to serve, including the operator's home/base jurisdiction.** The programme is **not cleared for worldwide live trading**. The geographic schedule below is an internal starting point, not a legal opinion or blanket permission.
+Internal phases 1–4 are complete as preliminary assessment and document-consistency work only. **Legal approval is not complete until written counsel sign-off is obtained and retained for every country the operator intends to serve, including the operator's home/base jurisdiction.** The owner has selected a global-intent access policy using affirmative participant consent. This is not a finding that every country has legally cleared the programme or that consent overrides mandatory law.
 
 The current production safety controls remain unchanged. This document does not enable quotes, purchases, signing, broadcasting, transfers, payouts, or deployment.
 
@@ -33,51 +33,36 @@ The current production safety controls remain unchanged. This document does not 
 | Virtual-asset services | Receiving, routing, exchanging, settling, or returning customer crypto-assets may fall within VASP/CASP or equivalent service definitions even without custody of private keys. | Assess the actual service, not just the non-custodial login design. |
 | Custody | The operator does not control participant keys, but participant ABC is transferred into a project-controlled Treasury wallet before return. That creates asset-control, safeguarding, insolvency, reconciliation and operational-risk questions. | Terms must clearly describe the transfer, control period, return conditions, failure handling and no-guarantee position. |
 | Market activity | Pool interaction, quote generation, buyback execution and any order routing can create exchange, dealing, market-conduct or financial-promotion issues. | Keep execution disabled until the relevant activity permissions and controls are established. |
-| Referrals | Rewards tied to realised trading returns may be treated as financial promotions, inducements, affiliate compensation or regulated distribution in some markets. | No claims of guaranteed referral income; country restrictions and marketing controls apply to referrals too. |
+| Referrals | Rewards tied to realised trading returns may be treated as financial promotions, inducements, affiliate compensation or regulated distribution in some markets. | No claims of guaranteed referral income; mandatory legal restrictions and marketing controls apply to referrals too. |
 
 **Phase 1 status: INTERNAL ASSESSMENT COMPLETE — preliminary classification recorded.** This is not counsel sign-off or a binding legal determination.
 
-## Phase 2 — country and territory schedule
+## Phase 2 — global access and participant-consent model
 
-The schedule below is deliberately conservative. It is based on official regulator/government sources retrieved on 2027-01-02. It is not an exhaustive survey of every jurisdiction.
+The owner has selected a global-intent access policy: the programme is intended to be accessible to participants internationally, and participants must affirmatively accept the programme terms, risk disclosures and privacy notice.
 
-### Block from participation
+**Consent is not a legal override.** A participant's acceptance cannot make a prohibited activity lawful, waive sanctions, create a missing licence or registration, or remove mandatory consumer/privacy rights. The programme must not knowingly serve a person or location where applicable law or sanctions prohibit the service, or where a mandatory authorisation is absent. These are legal limits, not a project-created country allowlist.
 
-| Country | ISO code | Operational status | Basis |
-|---|---|---|---|
-| Algeria | DZ | BLOCK | Law No. 25-10 of 24 July 2025 prohibits issuing, buying, selling, using, holding, trading, promoting virtual assets and operating related exchanges. |
-| Bangladesh | BD | BLOCK | Bangladesh Bank states transactions in/from/to Bangladesh to obtain virtual assets/virtual currencies are not permitted. |
-| China (mainland) | CN | BLOCK | 2026 inter-agency circular reiterates that virtual-currency-related business activities are prohibited as illegal financial activities. |
-| Egypt | EG | BLOCK | Central Bank of Egypt states Banking Law No. 194 of 2020 prohibits issuing, trading, promoting cryptocurrencies and operating related platforms/activities without the required licence; CBE states no such licence has been issued. |
-| Kuwait | KW | BLOCK | Ministry of Commerce and Industry/Central Bank/CMA instructions prohibit virtual assets as payment or investment and prohibit licensing commercial virtual-asset services. |
-| Nepal | NP | BLOCK | Nepal Rastra Bank states cryptocurrency transactions are illegal; its 2026 FIU analysis says virtual-asset transactions, use, transfers and investment are prohibited. |
+### Consent and eligibility conditions
 
-These are country-level participation blocks for the ABC programme, including referrals and promotional access. The site should block participation server-side, not merely display a warning. Do not infer a visitor's country solely from a client-provided header.
+Before registration is completed, and again before any offer is accepted, the participant must:
+1. Confirm they are legally permitted to use the programme from their location.
+2. Confirm they are not a sanctioned or otherwise prohibited person and are not acting for one.
+3. Confirm they meet the applicable minimum age.
+4. Confirm they have read and affirmatively accepted the displayed version of the participant terms, risk disclosures and privacy notice.
+5. Acknowledge that the queue is not an offer, returns are not guaranteed, transfers may be irreversible, and participation can result in partial or total loss.
 
-### Restricted / permission-dependent
+The system must record the authenticated wallet identity, exact document versions, immutable content hashes, acceptance timestamp, and the participant's affirmative action. A participant must be able to retrieve a copy. Acceptance must be enforced before legally relevant enrollment and offer acceptance.
 
-| Country/region | ISO / scope | Status | Required treatment |
-|---|---|---|---|
-| Nigeria | NG | RESTRICTED — NOT ON THE BLOCK LIST | The 2025 Investments and Securities Act recognises virtual/digital assets and places relevant issuance, trading and custody under SEC oversight. Nigeria's NRS says providers serving Nigerian residents may need VASP tax/AML registration; this does not replace SEC licensing or other permissions. Do not offer the programme to Nigerian residents until the operator's exact activity and required registrations/permissions are in place. |
-| European Union / EEA MiCA markets | EU member states; apply country codes individually | RESTRICTED — AUTHORISATION REQUIRED WHERE IN SCOPE | MiCA Article 59 requires CASP authorisation or a qualifying regulated-entity route. ESMA states the transitional period ended 1 July 2026. Do not serve EU clients as a CASP without the applicable authorisation. |
-| United Kingdom | GB | RESTRICTED — PROMOTION / REGISTRATION RULES | FCA cryptoasset financial-promotion rules apply to marketing to UK consumers regardless of the firm's location. Other registration and product-perimeter rules may apply to the actual service. |
-| United States | US | RESTRICTED — FEDERAL + STATE ANALYSIS | The return arrangement may engage securities laws if an investment contract exists; exchange/transmission activity may engage FinCEN money-services rules and state licensing. Do not serve US persons until the activity and all required federal/state permissions are established. |
+### Global access operating rule
 
-### All other countries and territories
+- Do not implement the previous six-country deny list or NG/EU/GB/US restricted list as a blanket product-access schedule.
+- Do not claim that all countries have been legally cleared or that consent overrides mandatory local law.
+- Preserve mandatory sanctions, legal prohibitions, regulator orders and service-provider restrictions. If a concrete mandatory restriction applies, refuse or suspend that affected transaction/person/location and record the reason.
+- Use participant declarations as one part of eligibility, not as a substitute for required AML/KYC, sanctions screening, licensing or regulatory compliance.
+- The operator must be able to suspend access if a new legal restriction or provider rule applies.
 
-**UNASSESSED — NOT APPROVED BY DEFAULT.** Absence from the block list is not permission. Keep the server-side country eligibility gate closed unless a country is deliberately added to an approved allowlist after a documented jurisdiction check and written counsel sign-off for that country. The operator's home/base jurisdiction must be included. No exhaustive country-by-country conclusion is claimed in this phase.
-
-### Geographic implementation rule
-
-1. Use ISO 3166-1 alpha-2 country codes.
-2. Block the six countries listed above.
-3. Treat NG, EU member states and GB/US as restricted pending the required permissions.
-4. Keep all unassessed countries unavailable by default.
-5. Resolve country server-side using a trusted geolocation source; reject missing, conflicting or untrusted country signals.
-6. Re-check country and sanctions eligibility at registration and before every offer/settlement/referral withdrawal. Do not rely on VPN detection as the sole control.
-7. Keep the allowlist empty until an operator-approved set of countries is deliberately configured. A deny-list alone must not accidentally open worldwide access.
-
-**Phase 2 status: INTERNAL SCHEDULE COMPLETE — initial conservative country schedule recorded.** This is not country-by-country legal approval. Written counsel sign-off is required before adding any country to the permitted list. The current app's fail-closed country allowlist remains the enforcement control; this document does not change production configuration.
+**Phase 2 status: COMPLETE — global-intent access and affirmative consent model documented.** This records the owner's product policy; it is not a legal opinion or a finding that the service is lawful in every jurisdiction.
 
 ## Phase 3 — licensing, AML/KYC, sanctions, tax, privacy and marketing assessment
 
@@ -88,7 +73,7 @@ These are country-level participation blocks for the ABC programme, including re
 - EU: assess MiCA CASP authorisation and any separate financial-instrument rules; the MiCA transition ended 1 July 2026.
 - UK: assess FCA registration/permissions and financial-promotion route before marketing cryptoassets to UK consumers.
 - US: assess SEC investment-contract/securities implications, FinCEN MSB/money-transmission classification, state money-transmitter rules and any CFTC perimeter.
-- Other jurisdictions: remain closed until assessed.
+- Other jurisdictions: comply with applicable mandatory requirements; consent does not replace required authorisation.
 
 ### AML/CFT and sanctions
 The programme's on-chain asset receipt/return and referral functions create exposure to illicit funds, sanctions evasion, fraud, wallet screening and suspicious activity. Before enabling financial activity, the operator must implement a documented risk-based programme covering customer/beneficial-owner checks where required, wallet and sanctions screening, transaction monitoring, escalation, recordkeeping, suspicious-activity reporting where applicable, and the FATF Travel Rule where the service and jurisdiction require it. A wallet signature alone is not full KYC.
@@ -108,7 +93,7 @@ Assess project and participant tax treatment for token receipts/transfers, tradi
 The privacy notice must identify the actual controller, lawful bases, purposes, categories, recipients/processors, international transfers, retention periods, security measures and rights-request route. Do not invent the legal entity, registered address, retention periods or processor contracts. Publish only details that the operator has verified and can honour.
 
 ### Referral programme
-Referral accrual remains conditional on a completed, verified, profitable cycle and independently verified participant sale. Rewards remain USDG-denominated and funded only from the 20% operations allocation, with a 10 USDG minimum withdrawal and carry-forward below that threshold. Do not market referral rewards as passive or guaranteed income. Apply the same country and sanctions controls to referrers and referred participants.
+Referral accrual remains conditional on a completed, verified, profitable cycle and independently verified participant sale. Rewards remain USDG-denominated and funded only from the 20% operations allocation, with a 10 USDG minimum withdrawal and carry-forward below that threshold. Do not market referral rewards as passive or guaranteed income. Apply the same mandatory-law, sanctions and service-provider eligibility checks to referrers and referred participants.
 
 **Phase 3 status: INTERNAL ASSESSMENT COMPLETE — principal compliance domains and jurisdiction-specific risks recorded.** Counsel must confirm the legal classification and required permissions for each country served. Actual registrations, screening operations, tax filings and privacy procedures must exist before the corresponding service is enabled; this record does not claim they already exist.
 
@@ -131,7 +116,7 @@ The following existing documents are the programme's working legal documents, as
 6. **Risk disclosures cover:** volatility, liquidity, slippage, chain/RPC failure, smart-contract/security risk, irreversible transfers, treasury/manual operational delay, wallet compromise, regulatory change and possible total loss.
 7. **Privacy notice remains factual:** it does not invent the controller's legal entity, registered address, lawful bases, retention periods, processors or transfer safeguards.
 8. **Operator identity remains limited to “Arbitragecoin” as an operating name.** No corporate status, registered address or governing law has been invented.
-9. **Geography is governed by the conservative schedule in Phase 2.** The six blocked jurisdictions are not to be described as an exhaustive worldwide ban list; unassessed countries remain unavailable by default.
+9. **Geography follows the owner's global-intent policy.** Participant consent records eligibility representations but does not override mandatory law, sanctions, licensing or service-provider restrictions.
 10. **Early-sale / missing-deposit handling:** the queue does not lock participant ABC. The terms must not imply that ABC is reserved or continuously held in the participant wallet. A cycle cannot proceed to a return unless the required ABC deposit is received and finalized by the published deadline. The programme must publish its cancellation/expiry and any recovery rule before live offers are enabled.
 
 ### Document status decision
@@ -160,7 +145,7 @@ The owner has approved these documents as operational working copies. That owner
 ## Final status and boundaries
 
 - Phase 1: COMPLETE.
-- Phase 2: COMPLETE as a conservative initial schedule; unassessed countries remain closed.
+- Phase 2: COMPLETE as a global-intent access and affirmative-consent model, subject to mandatory legal restrictions.
 - Phase 3: COMPLETE as a compliance-risk assessment; registrations and operational controls are not claimed complete.
 - Phase 4: COMPLETE as an internal review of the existing working documents.
 - Written counsel sign-off is required for every intended service country, including the operator's home/base jurisdiction. The owner's approval to proceed is already confirmed; do not ask for owner re-approval.
