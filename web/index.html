@@ -234,34 +234,54 @@
       <button class="btn btn-main" id="verify-cycle-purchase" type="button">Verify purchase →</button>
      </div>
      <div class="quote-note" id="cycle-hold-status">The one-hour hold begins only after the purchase is finalized and verified.</div>
-     <h4>Step 2 · Select your payout window after the hold</h4>
+     <h4>Step 2 · Choose your hold period (1–24 hours)</h4>
      <div class="quote-form-row">
-      <div class="field"><label for="cycle-wait-band">Estimated payout window</label>
+      <div class="field"><label for="cycle-wait-band">Selected hold period</label>
        <select id="cycle-wait-band">
-        <option value="1_6_HOURS">1–6 hours</option>
-        <option value="6_12_HOURS">6–12 hours</option>
-        <option value="12_18_HOURS">12–18 hours</option>
-        <option value="18_24_HOURS">18–24 hours</option>
+        <option value="3600000" selected>1 hour · 2.00% target</option>
+        <option value="7200000">2 hours · 2.13% target</option>
+        <option value="10800000">3 hours · 2.26% target</option>
+        <option value="14400000">4 hours · 2.39% target</option>
+        <option value="18000000">5 hours · 2.52% target</option>
+        <option value="21600000">6 hours · 2.65% target</option>
+        <option value="25200000">7 hours · 2.78% target</option>
+        <option value="28800000">8 hours · 2.91% target</option>
+        <option value="32400000">9 hours · 3.04% target</option>
+        <option value="36000000">10 hours · 3.17% target</option>
+        <option value="39600000">11 hours · 3.30% target</option>
+        <option value="43200000">12 hours · 3.43% target</option>
+        <option value="46800000">13 hours · 3.57% target</option>
+        <option value="50400000">14 hours · 3.70% target</option>
+        <option value="54000000">15 hours · 3.83% target</option>
+        <option value="57600000">16 hours · 3.96% target</option>
+        <option value="61200000">17 hours · 4.09% target</option>
+        <option value="64800000">18 hours · 4.22% target</option>
+        <option value="68400000">19 hours · 4.35% target</option>
+        <option value="72000000">20 hours · 4.48% target</option>
+        <option value="75600000">21 hours · 4.61% target</option>
+        <option value="79200000">22 hours · 4.74% target</option>
+        <option value="82800000">23 hours · 4.87% target</option>
+        <option value="86400000">24 hours · 5.00% target</option>
        </select>
       </div>
-      <button class="btn btn-main" id="cycle-request-quote" type="button" disabled>Return offers unavailable</button>
+      <button class="btn btn-main" id="cycle-start-hold" type="button" disabled>Join queue & start hold →</button>
      </div>
-     <div class="quote-note" id="cycle-quote-status">Return offers are currently unavailable while programme quote issuance is disabled.</div>
-     <div id="cycle-return-form" hidden>
-      <h4>Step 3 · Return ABC to the project</h4>
-      <p>After the one-hour hold and a valid reserved offer, transfer exactly the verified ABC amount to the project treasury. Your 1–24 hour payout wait starts only after this return is finalized.</p>
+     <div class="quote-note" id="cycle-quote-status">Verify your purchase, choose 1–24 hours, then join the queue. Your ABC stays in your wallet until the final-hour deposit request.</div>
+     <div id="cycle-deposit-form" hidden>
+      <h4>Step 3 · Deposit your ABC with the project</h4>
+      <p>When the selected hold reaches its final hour, the website will request the exact ABC you bought. Confirm the transfer in your connected wallet; the Treasury verifies the finalized deposit.</p>
       <div class="quote-form-row">
-       <button class="btn btn-main" id="cycle-return-abc" type="button">Return exact ABC to project →</button>
+       <button class="btn btn-main" id="cycle-send-deposit" type="button">Send exact ABC to Treasury →</button>
       </div>
-      <div class="quote-note" id="cycle-return-status">ABC return transfers and transaction verification are unavailable in this deployment.</div>
+      <div class="quote-note" id="cycle-deposit-status" role="status" aria-live="polite"></div>
       <div class="quote-form-row">
-       <div class="field"><label for="cycle-return-tx">ABC return transaction hash</label><input id="cycle-return-tx" type="text" maxlength="66" placeholder="0x…" autocomplete="off"></div>
-       <button class="btn btn-main" id="verify-cycle-return" type="button" disabled>Return verification unavailable</button>
+       <div class="field"><label for="cycle-deposit-tx">ABC deposit transaction hash</label><input id="cycle-deposit-tx" type="text" maxlength="66" placeholder="0x…" autocomplete="off"></div>
+       <button class="btn btn-main" id="verify-cycle-deposit" type="button">Verify deposit →</button>
       </div>
      </div>
      <div id="cycle-cancel-form" hidden>
-      <p class="quote-note">You may cancel after returning ABC. Cancellation releases the additional return; only your original USDG principal remains eligible for payout.</p>
-      <button class="btn btn-ghost" id="cycle-cancel" type="button">Cancel and request principal only</button>
+      <p class="quote-note">You may cancel before the Treasury return is submitted. If ABC has already been deposited, cancellation returns exactly that ABC principal; no additional return is included.</p>
+      <button class="btn btn-ghost" id="cycle-cancel" type="button">Cancel this ABC cycle</button>
      </div>
     </div>
     <div class="quote-form-row" hidden>
@@ -1748,137 +1768,160 @@ $("cycle-return-abc").addEventListener("click", returnAbcToProject);
 async function restoreCycleStatus() {
   if (!activeCycleId) return;
   try {
-    const body = await submitCycleAction({ action: "status", cycleId: activeCycleId });
-    $("cycle-hold-status").textContent = body.holdRemainingMs > 0
-      ? "Purchase verified. Your one-hour hold completes at " + new Date(body.holdEligibleAt).toLocaleString() + ". Remaining: " + formatDuration(body.holdRemainingMs) + "."
-      : "One-hour hold complete. Return offers are currently unavailable while programme quote issuance is disabled.";
-    $("cycle-request-quote").disabled = true;
-    $("cycle-request-quote").textContent = "Return offers unavailable";
-    $("cycle-return-form").hidden = true;
-    $("cycle-cancel-form").hidden = true;
-    if (body.status === "RETURN_QUOTED") {
-      $("cycle-return-form").hidden = false;
-      $("quote-abc").textContent = formatAbc(body.abcQuantityAtomic) + " ABC";
-      $("quote-market-sell").textContent = usdG(body.marketSellValueUsdGAtomic) + " USDG";
-    $("quote-market-sell-minimum").textContent = body.minimumMarketSellValueUsdGAtomic ? usdG(body.minimumMarketSellValueUsdGAtomic) + " USDG" : "Unavailable";
-      $("quote-wait").textContent = body.selectedWaitBand + " / " + formatDuration(Number(body.estimatedSettlementWaitMs));
-      $("quote-rate").textContent = (Number(body.returnBps) / 100).toFixed(2) + "%";
-      $("quote-return").textContent = usdG(body.additionalReturnUsdGAtomic) + " USDG";
-      $("quote-buyback").textContent = usdG(body.totalPayoutUsdGAtomic) + " USDG";
-      $("quote-expiry").textContent = "Reserved offer expires: " + new Date(body.quoteExpiresAt).toLocaleString();
-      $("quote-result").hidden = false;
+    const body = await submitCycleAction({ action: "abc-status", cycleId: activeCycleId });
+    const terminal = ["SETTLED", "CANCELLED", "REJECTED"].includes(body.status);
+    $("cycle-start-hold").disabled = true;
+    $("cycle-deposit-form").hidden = !["DEPOSIT_REQUESTED", "CANCEL_REQUESTED"].includes(body.status);
+    $("cycle-cancel-form").hidden = terminal;
+    if (body.depositTransactionHash) $("cycle-deposit-tx").value = body.depositTransactionHash;
+    const expires = new Date(body.expiresAt).toLocaleString();
+    const depositTime = body.depositRequestedAt ? new Date(body.depositRequestedAt).toLocaleString() : null;
+    if (body.status === "HOLDING") {
+      $("cycle-hold-status").textContent = "ABC cycle active. Your selected hold expires " + expires +
+        ". The website will request your exact ABC deposit during the final hour.";
+      $("cycle-quote-status").textContent = "HOLDING · ABC remains in your wallet. Deposit request scheduled for " + depositTime + ".";
+    } else if (body.status === "DEPOSIT_REQUESTED") {
+      $("cycle-hold-status").textContent = "Your final-hour deposit window is open. Send the exact ABC amount below.";
+      $("cycle-quote-status").textContent = "DEPOSIT REQUESTED · " + formatAbc(body.depositAmountAbcAtomic || "0") + " ABC is due to the central Treasury.";
+    } else if (body.status === "CANCEL_REQUESTED") {
+      $("cycle-hold-status").textContent = "Cancellation recorded. The system will still reconcile any incoming ABC deposit before releasing the cycle.";
+      $("cycle-quote-status").textContent = "CANCELLATION PENDING · if your deposit arrives, only that exact ABC principal will be returned.";
+    } else if (body.status === "DEPOSIT_VERIFIED") {
+      $("cycle-hold-status").textContent = "Treasury verified your ABC deposit. Selected expiry: " + expires + ".";
+      $("cycle-quote-status").textContent = "DEPOSIT VERIFIED · waiting for expiry and a fresh Pons market quote.";
+    } else if (body.status === "RETURN_QUEUED") {
+      $("cycle-hold-status").textContent = "Your ABC return is reserved and queued for Treasury transfer.";
+      $("cycle-quote-status").textContent = "RETURN QUEUED · Treasury will send " + formatAbc(body.returnAmountAbcAtomic) +
+        " ABC. Conservative sellback target: " + (body.returnTargetUsdGAtomic ? usdG(body.returnTargetUsdGAtomic) + " USDG" : "being checked") +
+        (body.returnBps ? " · " + (Number(body.returnBps) / 100).toFixed(2) + "% tier" : "") + ".";
+    } else if (body.status === "RETURN_SUBMITTED") {
+      $("cycle-hold-status").textContent = "Treasury has submitted your ABC return. Waiting for chain finality.";
+      $("cycle-quote-status").textContent = "RETURN SUBMITTED · " + formatAbc(body.returnAmountAbcAtomic) + " ABC. Transaction: " + (body.returnTransactionHash || "pending");
+    } else if (body.status === "SETTLED") {
+      $("cycle-hold-status").textContent = "Cycle complete. Treasury returned your additional ABC.";
+      $("cycle-quote-status").textContent = "SETTLED · " + formatAbc(body.returnAmountAbcAtomic) + " ABC returned to your wallet. Sell the ABC on the Pons market when you choose. Transaction: " + (body.returnTransactionHash || "verified");
+    } else if (body.status === "CANCEL_REFUND_QUEUED") {
+      $("cycle-hold-status").textContent = "Cancellation accepted. Exact deposited ABC principal refund is queued.";
+      $("cycle-quote-status").textContent = "PRINCIPAL REFUND QUEUED · " + formatAbc(body.depositAmountAbcAtomic) + " ABC.";
+    } else if (body.status === "CANCEL_REFUND_SUBMITTED") {
+      $("cycle-hold-status").textContent = "Your exact ABC principal refund has been submitted; waiting for finality.";
+      $("cycle-quote-status").textContent = "PRINCIPAL REFUND SUBMITTED · " + (body.returnTransactionHash || "pending");
+    } else if (body.status === "CANCELLED") {
+      $("cycle-hold-status").textContent = "ABC cycle cancelled.";
+      $("cycle-quote-status").textContent = body.depositAmountAbcAtomic
+        ? "CANCELLED · exact ABC principal refund verified."
+        : "CANCELLED before deposit. No token refund was due.";
+    } else {
+      $("cycle-hold-status").textContent = "ABC cycle status: " + body.status;
+      $("cycle-quote-status").textContent = "The website will keep reconciling this cycle.";
     }
-    if (body.status === "PAYOUT_QUEUED") {
-      $("cycle-quote-status").textContent = "ABC return verified. Payout queue position: #" + (body.payoutQueuePosition ?? "—") + ". Entered at " + (body.payoutQueueEnteredAt ? new Date(body.payoutQueueEnteredAt).toLocaleString() : "—") + ". Estimated payout: " + (body.estimatedPayoutAt ? new Date(body.estimatedPayoutAt).toLocaleString() : "estimate pending") + ".";
-      $("cycle-return-form").hidden = true;
-      $("cycle-cancel-form").hidden = false;
-    }
-    if (body.status === "CANCEL_PENDING") {
-      $("cycle-cancel-form").hidden = true;
-      $("cycle-quote-status").textContent = "Cancellation recorded. Only your original principal remains reserved for payout.";
-    }
+    if (terminal) $("cycle-cancel-form").hidden = true;
   } catch (error) {
-    $("cycle-hold-status").textContent = error instanceof Error ? error.message : "Saved cycle status unavailable.";
+    const message = error instanceof Error ? error.message : "Saved ABC cycle status unavailable.";
+    if (message.includes("ABC_CYCLE_NOT_FOUND")) {
+      $("cycle-start-hold").disabled = false;
+      $("cycle-deposit-form").hidden = true;
+      $("cycle-cancel-form").hidden = true;
+      $("cycle-hold-status").textContent = "Purchase verified. Choose a 1–24 hour hold and join the queue to start your ABC cycle.";
+      $("cycle-quote-status").textContent = "WAIT PERIOD NOT STARTED";
+    } else {
+      $("cycle-hold-status").textContent = message;
+    }
   }
 }
 $("verify-cycle-purchase").addEventListener("click", async () => {
   const tx = $("cycle-purchase-tx").value.trim();
   if (!/^0x[0-9a-fA-F]{64}$/.test(tx)) { $("cycle-hold-status").textContent = "Enter a valid Robinhood Chain transaction hash."; return; }
   const button = $("verify-cycle-purchase"); button.disabled = true;
-  $("cycle-hold-status").textContent = "Verifying the finalized PonsFamily USDG purchase and recording your participant cycle…";
+  $("cycle-hold-status").textContent = "Verifying your finalized PonsFamily USDG purchase…";
   try {
     const body = await submitCycleAction({ action: "record-purchase", purchaseTxHash: tx });
     if (!body.cycleId) throw new Error("The purchase was verified but the participant cycle was not confirmed.");
     activeCycleId = body.cycleId;
     localStorage.setItem("abc_active_cycle_id", activeCycleId);
-    $("quote-result").hidden = true;
+    $("cycle-start-hold").disabled = false;
+    $("cycle-quote-status").textContent = "PURCHASE VERIFIED · choose your hold period and join the queue.";
     await restoreCycleStatus();
-    $("cycle-quote-status").textContent = "Purchase verified and participant cycle recorded. The one-hour hold is measured from the finalized purchase block; quote issuance remains subject to separate programme controls and verified reserve.";
   } catch (error) {
-    $("cycle-hold-status").textContent = error instanceof Error ? error.message : "Purchase verification and cycle recording failed.";
+    $("cycle-hold-status").textContent = error instanceof Error ? error.message : "Purchase verification failed.";
   } finally { button.disabled = false; }
 });
-$("cycle-request-quote").addEventListener("click", async () => {
-  $("cycle-quote-status").textContent = "Return offers are currently unavailable while programme quote issuance is disabled. No quote request was sent.";
-  return;
-  const purchaseTxHash = $("cycle-purchase-tx").value.trim();
-  if (!activeCycleId && !/^0x[0-9a-fA-F]{64}$/.test(purchaseTxHash)) {
-    $("cycle-quote-status").textContent = "Verify your PonsFamily USDG purchase first."; return;
-  }
-  const button = $("cycle-request-quote"); button.disabled = true;
-  const previewOnly = !activeCycleId;
-  $("cycle-quote-status").textContent = previewOnly
-    ? "Running a read-only return estimate against your finalized purchase, live market, queue and verified reserve…"
-    : "Checking the exact ABC sellback quote, queue demand and verified Treasury reserve…";
+$("cycle-start-hold").addEventListener("click", async () => {
+  if (!activeCycleId) { $("cycle-quote-status").textContent = "Verify your purchase first."; return; }
+  const button = $("cycle-start-hold"); button.disabled = true;
+  $("cycle-quote-status").textContent = "Joining the ABC queue and starting your selected hold period…";
   try {
-    const body = await submitCycleAction(previewOnly
-      ? { action: "preview-purchase-return", purchaseTxHash, waitBand: $("cycle-wait-band").value }
-      : { action: "preview-quote", cycleId: activeCycleId, waitBand: $("cycle-wait-band").value });
-    $("quote-abc").textContent = formatAbc(body.abcQuantityAtomic) + " ABC";
-    $("quote-market-sell").textContent = usdG(body.marketSellValueUsdGAtomic) + " USDG";
-    $("quote-market-sell-minimum").textContent = body.minimumMarketSellValueUsdGAtomic ? usdG(body.minimumMarketSellValueUsdGAtomic) + " USDG" : "Unavailable";
-    $("quote-wait").textContent = $("cycle-wait-band").selectedOptions[0].textContent.split(" · ")[0] + " / " + formatDuration(body.estimatedSettlementWaitMs);
-    $("quote-rate").textContent = (Number(body.returnBps) / 100).toFixed(2) + "%";
-    $("quote-return").textContent = usdG(body.additionalReturnUsdGAtomic) + " USDG";
-    $("quote-buyback").textContent = usdG(body.totalPayoutUsdGAtomic) + " USDG";
-    $("quote-required-reserve").textContent = body.requiredBuybackReserveUsdGAtomic ? usdG(body.requiredBuybackReserveUsdGAtomic) + " USDG" : "Unavailable";
-    const previewStatus = $("quote-preview-status");
-    previewStatus.hidden = false;
-    if (body.available === true) {
-      previewStatus.dataset.state = "success";
-      previewStatus.textContent = "READ-ONLY ESTIMATE — reserve checks currently pass. This is not an issued offer; no funds have been reserved.";
-    } else if (body.availabilityReason === "TREASURY_EVIDENCE_REQUIRES_RECONCILIATION") {
-      previewStatus.dataset.state = "error";
-      previewStatus.textContent = "NOT AVAILABLE — Treasury balance evidence requires reconciliation. No offer has been issued and no funds have been reserved.";
-    } else {
-      previewStatus.dataset.state = "error";
-      previewStatus.textContent = "NOT AVAILABLE — insufficient verified, uncommitted buyback reserve. The calculation below is indicative only; no offer has been issued and no funds have been reserved.";
-    }
-    $("quote-expiry").textContent = body.conditions || "Read-only estimate only. No offer issued and no Treasury funds reserved.";
-    $("quote-result").hidden = false;
-    $("cycle-return-form").hidden = true;
-    $("cycle-quote-status").textContent = body.available
-      ? "Estimate calculated from the finalized purchase, live market, queue demand and verified buyback reserve. No new cycle or quote was created and no Treasury reservation was made."
-      : "The return calculation is complete, but the verified buyback reserve does not currently cover the required amount. This is not an offer; no funds were reserved.";
-    button.disabled = false;
+    const waitMs = Number($("cycle-wait-band").value);
+    const body = await submitCycleAction({ action: "abc-schedule", cycleId: activeCycleId, waitMs });
+    $("cycle-quote-status").textContent = "QUEUED · " + (waitMs / 3_600_000) + " hour hold started. Expiry: " + new Date(body.expiresAt).toLocaleString() + ".";
+    await restoreCycleStatus();
   } catch (error) {
-    $("cycle-quote-status").textContent = error instanceof Error ? error.message : "Return offer unavailable.";
+    $("cycle-quote-status").textContent = error instanceof Error ? error.message : "Could not join the ABC queue.";
     button.disabled = false;
   }
 });
-$("verify-cycle-return").addEventListener("click", async () => {
-  if (!activeCycleId) { $("cycle-quote-status").textContent = "Cycle ID is unavailable."; return; }
-  const tx = $("cycle-return-tx").value.trim();
-  if (!/^0x[0-9a-fA-F]{64}$/.test(tx)) { $("cycle-quote-status").textContent = "Enter a valid ABC return transaction hash."; return; }
-  const button = $("verify-cycle-return"); button.disabled = true;
-  $("cycle-quote-status").textContent = "Verifying the finalized ABC return and one-hour wallet holding history…";
+async function submitAbcDeposit(hash) {
+  const body = await submitCycleAction({ action: "abc-deposit", cycleId: activeCycleId, depositTxHash: hash });
+  $("cycle-deposit-status").textContent = "DEPOSIT VERIFIED · " + formatAbc(body.depositAmountAbcAtomic) + " ABC received by Treasury.";
+  await restoreCycleStatus();
+}
+$("cycle-send-deposit").addEventListener("click", async () => {
+  const button = $("cycle-send-deposit"); button.disabled = true;
   try {
-    const body = await submitCycleAction({ action: "return", cycleId: activeCycleId, returnTxHash: tx });
-    $("cycle-return-form").hidden = true;
-    $("cycle-quote-status").textContent = "ABC return verified. Payout queue position: #" + body.payoutQueuePosition + ". Queue started at " + new Date(body.payoutQueueEnteredAt).toLocaleString() + ". Estimated payout: " + new Date(body.estimatedPayoutAt).toLocaleString() + ".";
-    $("cycle-cancel-form").hidden = false;
-    $("cycle-request-quote").disabled = true;
+    if (!activeProvider || !activeAddress || !activeCycleId) throw new Error("Connect your wallet and sign in before depositing ABC.");
+    const [accounts, chainId] = await Promise.all([
+      activeProvider.request({ method: "eth_accounts" }),
+      activeProvider.request({ method: "eth_chainId" })
+    ]);
+    const wallet = Array.isArray(accounts) ? String(accounts[0] || "") : "";
+    if (wallet.toLowerCase() !== activeAddress.toLowerCase()) throw new Error("The connected wallet changed. Sign in again.");
+    if (parseEvmChainId(chainId) !== ABC_ROBINHOOD_CHAIN_ID) throw new Error("Switch your wallet to Robinhood Chain (4663).");
+    const prepared = await submitCycleAction({ action: "abc-prepare-deposit", cycleId: activeCycleId });
+    const transaction = prepared.transaction;
+    if (!transaction || String(transaction.to).toLowerCase() !== ABC_TOKEN_ADDRESS ||
+        String(transaction.value).toLowerCase() !== "0x0" || typeof transaction.data !== "string" ||
+        transaction.data.slice(0,10).toLowerCase() !== "0xa9059cbb" ||
+        String(prepared.projectRecipient).toLowerCase() !== ABC_CENTRAL_WALLET ||
+        transaction.data.slice(10,74).toLowerCase() !== abiAddressWord(ABC_CENTRAL_WALLET) ||
+        BigInt("0x" + transaction.data.slice(74)) !== BigInt(prepared.amountAbcAtomic)) {
+      throw new Error("The prepared ABC deposit does not match the exact Treasury recipient and purchase amount.");
+    }
+    const balance = await walletCall(ABC_TOKEN_ADDRESS, "0x70a08231" + abiAddressWord(wallet));
+    if (balance < BigInt(prepared.amountAbcAtomic)) throw new Error("Your wallet does not hold the exact ABC amount required for this deposit.");
+    await activeProvider.request({ method: "eth_estimateGas", params: [{ from: wallet, to: transaction.to, data: transaction.data, value: "0x0" }] });
+    const tx = await activeProvider.request({ method: "eth_sendTransaction", params: [{ from: wallet, to: transaction.to, data: transaction.data, value: "0x0" }] });
+    if (typeof tx !== "string" || !/^0x[0-9a-f]{64}$/i.test(tx)) throw new Error("Wallet did not return a valid ABC deposit transaction hash.");
+    $("cycle-deposit-tx").value = tx;
+    $("cycle-deposit-status").textContent = "ABC deposit submitted. Waiting for the transaction receipt…";
+    await waitForWalletReceipt(tx, "ABC deposit");
+    try { await submitAbcDeposit(tx); }
+    catch (error) {
+      $("cycle-deposit-status").textContent = "Deposit is mined but finality verification is still pending. Keep the hash and verify again. " +
+        (error instanceof Error ? error.message : "");
+    }
   } catch (error) {
-    $("cycle-quote-status").textContent = error instanceof Error ? error.message : "ABC return verification failed.";
-    button.disabled = false;
-  }
+    $("cycle-deposit-status").textContent = error instanceof Error ? error.message : "ABC deposit failed.";
+  } finally { button.disabled = false; }
+});
+$("verify-cycle-deposit").addEventListener("click", async () => {
+  const tx = $("cycle-deposit-tx").value.trim();
+  if (!/^0x[0-9a-fA-F]{64}$/.test(tx) || !activeCycleId) { $("cycle-deposit-status").textContent = "Enter a valid ABC deposit transaction hash."; return; }
+  const button = $("verify-cycle-deposit"); button.disabled = true;
+  try { await submitAbcDeposit(tx); }
+  catch (error) { $("cycle-deposit-status").textContent = error instanceof Error ? error.message : "Deposit verification is still pending."; }
+  finally { button.disabled = false; }
 });
 $("cycle-cancel").addEventListener("click", async () => {
   if (!activeCycleId) return;
   const button = $("cycle-cancel"); button.disabled = true;
-  $("cycle-quote-status").textContent = "Releasing the additional return and preserving only the principal payout reserve…";
+  $("cycle-quote-status").textContent = "Recording your cancellation request and reconciling any in-flight ABC deposit…";
   try {
-    const body = await submitCycleAction({ action: "cancel", cycleId: activeCycleId });
-    $("cycle-cancel-form").hidden = true;
-    $("cycle-quote-status").textContent = "Priority principal-only payout recorded: " +
-      usdG(body.principalOnlyPayoutUsdGAtomic) + " USDG. Queue position: #" +
-      (body.payoutQueuePosition ?? "pending") + ". " +
-      (body.estimatedPayoutAt ? "Estimated processing: " + new Date(body.estimatedPayoutAt).toLocaleString() + ". " : "Processing estimate unavailable until verified throughput is available. ") +
-      "The additional return has been released; principal-only payouts are prioritized ahead of profit-bearing cycles.";
+    const body = await submitCycleAction({ action: "abc-cancel", cycleId: activeCycleId });
+    $("cycle-quote-status").textContent = body.message || ("Cancellation status: " + body.status);
+    await restoreCycleStatus();
   } catch (error) {
-    $("cycle-quote-status").textContent = error instanceof Error ? error.message : "Cancellation failed.";
-    button.disabled = false;
-  }
+    $("cycle-quote-status").textContent = error instanceof Error ? error.message : "ABC cancellation failed.";
+  } finally { button.disabled = false; }
 });
 if (activeCycleId) restoreCycleStatus();
 setInterval(() => { if (activeCycleId) restoreCycleStatus(); }, 60000);

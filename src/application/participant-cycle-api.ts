@@ -191,6 +191,7 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
     const now = (deps.now ?? Date.now)();
     if (!Number.isSafeInteger(now) || now < 0) return json(503, { error: "CLOCK_UNAVAILABLE" });
     if (action === "abc-schedule") {
+      if (deps.returnEnabled !== true) return json(423,{error:"PARTICIPANT_RETURN_DISABLED"});
       if (typeof input.cycleId !== "string" || !UUID.test(input.cycleId) ||
           typeof input.waitMs !== "number" || !Number.isSafeInteger(input.waitMs) ||
           input.waitMs < 3_600_000 || input.waitMs > 86_400_000) {
@@ -225,10 +226,14 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
         const result=await client.query<{
           status:string;expires_at:Date;deposit_requested_at:Date|null;
           deposit_amount_abc_atomic:string|null;return_amount_abc_atomic:string|null;
+          deposit_transaction_hash:string|null;return_transaction_hash:string|null;
+          return_target_usdg_atomic:string|null;return_bps:number|null;
           cancellation_requested_at:Date|null;settled_at:Date|null;cancelled_at:Date|null;
         }>(
           `SELECT s.status,s.expires_at,s.deposit_requested_at,s.deposit_amount_abc_atomic::text,
-                  s.return_amount_abc_atomic::text,s.cancellation_requested_at,s.settled_at,s.cancelled_at
+                  s.return_amount_abc_atomic::text,s.deposit_transaction_hash,s.return_transaction_hash,
+                  s.return_target_usdg_atomic::text,s.return_bps,
+                  s.cancellation_requested_at,s.settled_at,s.cancelled_at
              FROM abc_private.participant_abc_cycle_state s
              JOIN abc_private.participant_cycles c ON c.id=s.cycle_id
              JOIN abc_private.traders t ON t.id=c.trader_id
@@ -238,6 +243,8 @@ export function createParticipantCycleHandler(deps: ParticipantCycleApiDependenc
         return json(200,{cycleId:input.cycleId,status:row.status,settlementAsset:"ABC",
           expiresAt:row.expires_at.toISOString(),depositRequestedAt:row.deposit_requested_at?.toISOString()??null,
           depositAmountAbcAtomic:row.deposit_amount_abc_atomic,returnAmountAbcAtomic:row.return_amount_abc_atomic,
+          depositTransactionHash:row.deposit_transaction_hash,returnTransactionHash:row.return_transaction_hash,
+          returnTargetUsdGAtomic:row.return_target_usdg_atomic,returnBps:row.return_bps,
           cancellationRequestedAt:row.cancellation_requested_at?.toISOString()??null,
           settledAt:row.settled_at?.toISOString()??null,cancelledAt:row.cancelled_at?.toISOString()??null});
       } catch {return json(503,{error:"ABC_CYCLE_STATUS_UNAVAILABLE"});}

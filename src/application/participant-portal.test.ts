@@ -22,13 +22,19 @@ test("participant portal quote module parses and exposes the quote review contro
   assert.match(moduleSource, /projectBuybackOfferUsdGAtomic/);
 });
 
-test("participant cancellation control is visible only while principal-only payout can be requested", () => {
+test("participant portal exposes the ABC hold, deposit, verification and cancellation journey", () => {
   const html = readFileSync(new URL("../../web/index.html", import.meta.url), "utf8");
   const moduleSource = html.slice(html.indexOf('<script type="module">'));
-  assert.match(html, /<div id="cycle-cancel-form" hidden>/);
-  assert.match(html, /id="cycle-cancel"[^>]*>Cancel and request principal only</);
-  assert.match(moduleSource, /if \(body\.status === "PAYOUT_QUEUED"\)[\s\S]*?cycle-cancel-form"\)\.hidden = false/);
-  assert.match(moduleSource, /if \(body\.status === "CANCEL_PENDING"\)[\s\S]*?cycle-cancel-form"\)\.hidden = true/);
+  assert.match(html, /id="cycle-start-hold"/);
+  assert.match(html, /id="cycle-send-deposit"/);
+  assert.match(html, /id="verify-cycle-deposit"/);
+  assert.match(html, /id="cycle-cancel"[^>]*>Cancel this ABC cycle</);
+  assert.match(moduleSource, /action: "abc-schedule"/);
+  assert.match(moduleSource, /action: "abc-status"/);
+  assert.match(moduleSource, /action: "abc-prepare-deposit"/);
+  assert.match(moduleSource, /action: "abc-deposit"/);
+  assert.match(moduleSource, /action: "abc-cancel"/);
+  assert.doesNotMatch(html, /id="cycle-return-abc"/);
 });
 
 test("participant footer reflects approved programme terms and operating model", () => {
