@@ -79,7 +79,7 @@ async function quote(from, zeroForOne, amount) {
 }
 const chainId = BigInt(await rpc("eth_chainId", []));
 if (chainId !== 4663n) throw new Error("Wrong chain ID: " + chainId);
-const [abcDecimalsRaw, usdgDecimalsRaw, managerCode, stateViewCode, quoterCode, hookCode, abcCode, usdgCode, feeEscrowCode, slot0, liquidity, hookConfigRaw, launchReceipt, centralUsdGBalanceRaw, feeEscrowClaimableRaw, pendingFeesRaw, pendingCreatorTaxRaw, pendingBuybackRaw, blockNumber] = await Promise.all([
+const [abcDecimalsRaw, usdgDecimalsRaw, managerCode, stateViewCode, quoterCode, hookCode, abcCode, usdgCode, feeEscrowCode, centralWalletCode, buybackExecutorCode, slot0, liquidity, hookConfigRaw, launchReceipt, centralUsdGBalanceRaw, feeEscrowClaimableRaw, pendingFeesRaw, pendingCreatorTaxRaw, pendingBuybackRaw, blockNumber] = await Promise.all([
   rpc("eth_call", [{ to: market.token, data: "0x313ce567" }, "latest"]),
   rpc("eth_call", [{ to: market.usdg, data: "0x313ce567" }, "latest"]),
   rpc("eth_getCode", [market.manager, "latest"]),
@@ -89,6 +89,8 @@ const [abcDecimalsRaw, usdgDecimalsRaw, managerCode, stateViewCode, quoterCode, 
   rpc("eth_getCode", [market.token, "latest"]),
   rpc("eth_getCode", [market.usdg, "latest"]),
   rpc("eth_getCode", [market.feeEscrow, "latest"]),
+  rpc("eth_getCode", [market.central, "latest"]),
+  rpc("eth_getCode", [market.buybackExecutor, "latest"]),
   rpc("eth_call", [{ to: market.stateView, data: "0xc815641c" + market.poolId.slice(2) }, "latest"]),
   rpc("eth_call", [{ to: market.stateView, data: "0xfa6793d5" + market.poolId.slice(2) }, "latest"]),
   rpc("eth_call", [{ to: market.hook, data: "0xad091230" + market.poolId.slice(2) }, "latest"]),
@@ -381,6 +383,12 @@ const report = {
     activeLiquidity: activeLiquidity.toString(),
     hookFeeConfiguration: hookConfig,
   treasuryAbcInventory,
+  walletExecutionModes: {
+    centralAbcTreasury: centralWalletCode === "0x" ? "EOA_PRIVATE_KEY_SIGNING" : "CONTRACT_EXECUTION_REQUIRED",
+    marketBuybackExecutor: buybackExecutorCode === "0x" ? "EOA_PRIVATE_KEY_SIGNING" : "CONTRACT_EXECUTION_REQUIRED",
+    centralWalletBytecodePresent: centralWalletCode !== "0x",
+    buybackExecutorBytecodePresent: buybackExecutorCode !== "0x",
+  },
   feeAccrual: { hookFeeUsdGAtomic: totalHookFee.toString(), creatorTaxUsdGAtomic: totalCreatorTax.toString(), creatorAccruedUsdGAtomic: totalCreatorAccrued.toString(), protocolAccruedUsdGAtomic: totalProtocolAccrued.toString(), hookFeeEventCount: hookFeeLogs.length, poolFeesSweptEventCount: sweepLogs.length, creatorFeeTransfersToTreasuryCount: creatorFeeTransfers.length, actualCreatorUsdGReceivedAtomic: actualCreatorReceived.toString(), centralWalletTransferFlow, pending, sampleTransactions },
 
   },
