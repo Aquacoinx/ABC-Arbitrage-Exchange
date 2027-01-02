@@ -8,7 +8,7 @@ This draft records the programme mechanics and disclosures that must be reviewed
 
 ## 1. Programme description
 
-Participants may use their own wallet to acquire ABC through the PonsFamily market using USDG. If the programme later makes an offer, a participant may transfer the quoted ABC amount to the project treasury and receive the exact USDG amount stated in the accepted offer, subject to verification and the offer terms.
+Participants may use their own wallet to acquire ABC through the PonsFamily market using USDG. If the programme later makes an offer, a participant may transfer the quoted ABC amount to the project treasury and receive the exact ABC return amount stated in the accepted quote, subject to verification and the offer terms. The operator does not send USDG as the participant's return. The participant may independently sell the returned ABC for USDG on the configured market.
 
 The project may decline to make an offer. Queue position, analysis, indicative statistics, market conditions, and prior outcomes do not guarantee an offer, a return, execution, or a payout. The application does not custody participant private keys and wallet connection for sign-in is not transaction approval.
 
@@ -47,7 +47,7 @@ Displayed estimates and historical statistics are not promises. A quote is valid
 
 Participants are responsible for reviewing the complete offer, fees, expiry, wallet destination, and transaction details before signing any on-chain transaction. The application must never ask a participant to reveal a seed phrase or private key.
 
-A participant's buy and transfer transactions must be independently verified on-chain. A treasury payout is a separate transaction and is not complete merely because a participant submitted a transaction hash. The application records a settlement only after the required finalized transaction evidence and accounting checks pass. A displayed queue status is not proof of payment.
+A participant's buy and transfer transactions must be independently verified on-chain. The Treasury's ABC return transfer is a separate transaction and is not complete merely because a participant submitted a transaction hash. Completion requires a successful, finalized receipt matching the reserved ABC amount, recipient wallet and token contract. A participant's later ABC-to-USDG sale is a separate market transaction. The application records a settlement only after the required finalized transaction evidence and accounting checks pass. A displayed queue status is not proof of payment.
 
 ## 6. Data, account security, and support
 
