@@ -27,7 +27,7 @@ The participant is responsible for independently reviewing the ABC/ USDG market,
 
 A return offer, if made, must identify at minimum the participant, wallet, ABC amount, USDG amount, quote expiry, relevant fees/costs, and required transaction steps. An estimate is not an offer. An offer is not accepted until the required acceptance step is completed in the application and any required on-chain transaction is separately signed by the participant.
 
-The participant's ABC transfer and the operator's USDG payout are separate blockchain transactions. A submitted transaction hash, queue update, or pending status is not proof of settlement. Settlement is complete only after the application independently verifies the required transactions, recipient, token, amount, network, finality and accounting records under the approved settlement policy.
+The participant's ABC deposit to the approved ABC Treasury wallet and the operator's ABC return transfer back to the participant are separate blockchain transactions. The operator does not settle the participant return in USDG. After receiving ABC, the participant may independently sell it on the configured ABC/USDG market; that sale is a separate transaction and is required evidence for any realized-return referral accrual. A submitted transaction hash, queue update, or pending status is not proof of settlement. The ABC return leg is complete only after the application independently verifies the matching finalized ABC transfer, recipient, token, amount, network and accounting records under the approved policy. Any later participant market sale is verified separately and is not an operator USDG payout.
 
 ## 4. Fees and costs
 
