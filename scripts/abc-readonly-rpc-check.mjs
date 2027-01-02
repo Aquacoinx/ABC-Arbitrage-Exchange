@@ -304,6 +304,54 @@ const gasPriceWei = BigInt(gasPriceRaw);
 const gasUnitsBothLegs = buy.gasEstimate + sell.gasEstimate;
 const gasCostWeiWith2xSafety = gasUnitsBothLegs * gasPriceWei * 2n;
 const executionCostUsdGAtomic = gasCostWeiWith2xSafety * ethUsd * (10n ** 6n) / ((10n ** 18n) * usdgUsd);
+
+// Rehearse the ABC amount Treasury would need to return so the participant's
+// conservative market sale nets the selected 2%-5% return after 1% slippage
+// and a 2x gas-cost allowance. Pons quotes include the live 3% hook fee.
+const sellGasCostUsdG = (gasUnits) =>
+  gasUnits * gasPriceWei * 2n * ethUsd * (10n ** 6n) / ((10n ** 18n) * usdgUsd);
+async function requiredAbcForNetTarget(targetNetUsdGAtomic) {
+  let low = buy.output;
+  let high = low;
+  let highQuote;
+  for (let attempt = 0; attempt < 12; attempt++) {
+    highQuote = await quote(market.central, true, high);
+    const conservativeNet = highQuote.output * 9900n / 10000n - sellGasCostUsdG(highQuote.gasEstimate);
+    if (conservativeNet >= targetNetUsdGAtomic) break;
+    high *= 2n;
+  }
+  if (!highQuote || highQuote.output * 9900n / 10000n - sellGasCostUsdG(highQuote.gasEstimate) < targetNetUsdGAtomic) {
+    throw new Error("Treasury ABC inventory quote could not reach the requested conservative net-return target");
+  }
+  for (let i = 0; i < 18; i++) {
+    const mid = (low + high) / 2n;
+    const midQuote = await quote(market.central, true, mid);
+    const conservativeNet = midQuote.output * 9900n / 10000n - sellGasCostUsdG(midQuote.gasEstimate);
+    if (conservativeNet >= targetNetUsdGAtomic) high = mid;
+    else low = mid + 1n;
+  }
+  const finalQuote = await quote(market.central, true, high);
+  const executionCost = sellGasCostUsdG(finalQuote.gasEstimate);
+  const minimumGross = finalQuote.output * 9900n / 10000n;
+  const minimumNet = minimumGross - executionCost;
+  const observedCentralBalance = BigInt(treasuryAbcInventory.centralFeeWallet.balanceAbcAtomic);
+  return {
+    targetNetUsdGAtomic: targetNetUsdGAtomic.toString(),
+    requiredReturnAbcAtomic: high.toString(),
+    additionalAbcAboveOriginalPurchase: (high - buy.output).toString(),
+    expectedGrossSellUsdGAtomic: finalQuote.output.toString(),
+    minimumSellAfter1PercentSlippageUsdGAtomic: minimumGross.toString(),
+    estimatedSellExecutionCostUsdGAtomic: executionCost.toString(),
+    minimumNetAfterCostsUsdGAtomic: minimumNet.toString(),
+    withinObservedCentralWalletBalance: high <= observedCentralBalance,
+    observedCentralWalletBalanceAbcAtomic: observedCentralBalance.toString(),
+    balanceIsNotAnOwnershipReconciliation: true,
+  };
+}
+const abcReturnTargets = {
+  netTwoPercent: await requiredAbcForNetTarget(input * 10200n / 10000n),
+  netFivePercent: await requiredAbcForNetTarget(input * 10500n / 10000n),
+};
 // Match the participant buyback cycle's cost model: Pons buy plus participant
 // ABC transfer and central-wallet USDG payout, with a 2x safety multiplier.
 // The project cycle does not execute a market sell; that quote is diagnostic only.
