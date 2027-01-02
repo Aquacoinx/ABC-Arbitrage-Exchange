@@ -1,6 +1,6 @@
 # ABC referral programme terms — legal review draft
 
-**Status: DRAFT — NOT APPROVED FOR PUBLICATION**  
+**Status: OWNER-APPROVED FOR COUNSEL REVIEW — NOT REPRESENTED AS COUNSEL-APPROVED FOR PUBLICATION**  
 **Version:** 0.3-global-review-draft
 
 ## 1. Programme and eligibility
