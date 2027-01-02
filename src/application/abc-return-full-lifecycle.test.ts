@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { scanManualAbcReturnWalletFunding } from "./manual-abc-return-funding-worker.js";
-import { reserveTreasuryAbcInventory, markAbcReturnSubmitted, recordFinalizedParticipantAbcReturn, recordFinalizedParticipantAbcSale } from "./abc-inventory-lifecycle.js";
+import { markAbcReturnSubmitted, recordFinalizedParticipantAbcReturn, recordFinalizedParticipantAbcSale } from "./abc-inventory-lifecycle.js";
+import { processDueAbcReturnQuotes } from "./abc-return-quote-worker.js";
+import type { TrustedCycleQuoteEvidence, TrustedCycleQuoteProvider, QuoteMarketConfiguration } from "./participant-quote-api.js";
 import { ABC_PONS_V4_MARKET as market } from "./abc-pons-v4-market.js";
 import type { SqlPool } from "./quote-issuer.js";
 
@@ -10,6 +12,20 @@ const word=(n:bigint)=>n.toString(16).padStart(64,"0");
 const cycleId="00000000-0000-4000-8000-000000000901";
 const participant="0x0000000000000000000000000000000000000901";
 const fundingHash="0x"+"91".repeat(32),returnHash="0x"+"92".repeat(32);
+const quoteConfig:QuoteMarketConfiguration={chainId:4663,protocolVersion:"UNISWAP_V4_PONS_HOOK",poolType:"UNISWAP_V4_SINGLETON",
+ tokenAddress:market.tokenAddress,poolAddress:market.poolManagerAddress,poolId:market.poolId,hookAddress:market.hookAddress,
+ quoteAssetAddress:market.quoteAssetAddress,tokenDecimals:18,quoteAssetDecimals:6};
+function quoteEvidence(target:bigint,amount:bigint,now:number):TrustedCycleQuoteEvidence{
+ return {source:"PONS_FAMILY",chainId:4663,protocolVersion:"UNISWAP_V4_PONS_HOOK",poolType:"UNISWAP_V4_SINGLETON",
+  tokenAddress:market.tokenAddress,poolAddress:market.poolManagerAddress,poolId:market.poolId,hookAddress:market.hookAddress,
+  quoteAssetAddress:market.quoteAssetAddress,tokenDecimals:18,quoteAssetDecimals:6,inputUsdGAtomic:target,
+  expectedAbcOutputAtomic:amount,minimumAbcOutputAtomic:amount-1n,expectedUsdGReturnAtomic:target+500000n,
+  minimumUsdGReturnAtomic:target+400000n,executionCostsUsdGAtomic:100000n,priceImpactBps:50n,
+  availableDepthUsdGAtomic:target*3n,observedAtMs:now,expiresAtMs:now+4000,poolIdentityVerified:true,
+  hookFeeConfiguration:{creatorTaxBps:200,protocolFeeShareBps:3000,hookFeeBps:100,creatorFeeBps:270,
+   protocolFeeBps:30,buybackBurnBps:5000,maxInternalPriceImpactBps:300,buybackEnabled:false,buybackVestingSeconds:157680000n},
+  executionCostEvidence:{gasUnits:"150000",gasPriceWei:"1000000000",ethUsdAnswer:"200000000000",usdgUsdAnswer:"100000000",safetyMultiplier:"2"}};
+}
 
 test("manual funding -> exact reservation -> finalized return -> settlement lifecycle",async()=>{
  let cursor="0",credits=0n,reserved=0n,status="DEPOSIT_VERIFIED",returnHashStored:string|null=null,returnBlock="0",saleStored=false;
@@ -19,6 +35,9 @@ test("manual funding -> exact reservation -> finalized return -> settlement life
    "0x"+market.marketBuybackWallet.slice(2).padStart(64,"0")],
    data:"0x"+word(900n),transactionHash:fundingHash,logIndex:"0x1",blockNumber:"0x50"};
  const pool={connect:async()=>({query:async<Row=Record<string,unknown>>(sql:string,values:readonly unknown[]=[]):Promise<{rows:Row[];rowCount:number}>=>{
+   if(sql.includes("SELECT s.cycle_id::text"))return{rows:[{cycle_id:cycleId,wallet_address:participant,expires_at:new Date(now-1),
+     created_at:new Date(now-3_600_001),selected_wait_ms:3_600_000,deposit_amount_abc_atomic:"800",
+     purchase_cost_usdg_atomic:"50000000"}] as Row[],rowCount:1};
    if(sql.includes("SELECT last_scanned_block::text"))return{rows:[{last_scanned_block:cursor}] as Row[],rowCount:1};
    if(sql.includes("INSERT INTO abc_private.treasury_abc_inventory_ledger")){
      if(sql.includes("MANUAL_RETURN_WALLET_FUNDING")){credits+=BigInt(String(values[1]));return{rows:[],rowCount:1};}
@@ -33,7 +52,7 @@ test("manual funding -> exact reservation -> finalized return -> settlement life
      returnAmount=String(values[1]);reserved=BigInt(returnAmount);reservationStatus="ACTIVE";return{rows:[],rowCount:1};
    }
    if(sql.includes("UPDATE abc_private.participant_abc_cycle_state SET status=$6")){
-     status=String(values[5]);return{rows:[],rowCount:1};
+     status=String(values[5]);returnAmount=String(values[1]);return{rows:[],rowCount:1};
    }
    if(sql.includes("SELECT status,wallet_address FROM abc_private.participant_abc_cycle_state"))
      return{rows:[{status,wallet_address:participant}] as Row[],rowCount:1};
@@ -75,7 +94,7 @@ test("manual funding -> exact reservation -> finalized return -> settlement life
    blockNumber:90n,blockTimestamp:new Date(90_000),actualAmountAbcAtomic:850n});
  assert.equal(status,"SETTLED");assert.equal(reservationStatus,"CONSUMED");assert.equal(reserved,0n);
  await recordFinalizedParticipantAbcSale({pool,cycleId,walletAddress:participant,transactionHash:"0x"+"93".repeat(32),
-   saleLogIndex:12,abcSpentAtomic:850n,usdGReceivedAtomic:55n,executionCostUsdGAtomic:1n,
+   saleLogIndex:12,abcSpentAtomic:BigInt(returnAmount),usdGReceivedAtomic:55_000_000n,executionCostUsdGAtomic:100_000n,
    blockNumber:91n,blockTimestamp:new Date(91_000)});
  assert.equal(saleStored,true);
 });
