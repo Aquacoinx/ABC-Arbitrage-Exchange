@@ -1,7 +1,7 @@
 # ABC global participant terms — documented operator compliance review copy
 
 **Status: OWNER-APPROVED OPERATIONAL WORKING COPY — NOT A LEGAL OPINION OR REGULATORY CLEARANCE**  
-**Version:** 0.5-owner-approved-counsel-review  
+**Version:** 0.6-owner-approved-counsel-review  
 **Programme:** ABC / USDG on Robinhood Chain (chain ID 4663)  
 **Intended audience:** Eligible crypto-asset traders in jurisdictions where the operator is legally permitted to provide the programme.
 
@@ -43,7 +43,7 @@ If the referral programme is enabled, an eligible referrer may accrue a reward e
 
 ## 6. Eligibility, geography and restricted persons
 
-The programme is intended for eligible crypto traders internationally, but it is not automatically available worldwide. Before accepting a participant, the operator must apply a maintained country/territory eligibility schedule documented and approved by the operator and any required screening.
+The programme is intended for eligible crypto traders internationally, but it is not automatically available worldwide. Before accepting a participant, the operator must apply a positive country/territory allowlist containing only countries for which written sign-off from qualified counsel has been obtained and retained, including the operator's home/base jurisdiction, and all required permissions are in place. The owner has approved proceeding with this legal review; no repeat owner approval is required.
 
 A person must not participate where doing so would cause the operator or a service provider to breach applicable law, sanctions, licensing, registration, financial-promotion, consumer-protection, AML/CFT or other regulatory requirements. The operator may refuse, suspend or restrict access where required by law, sanctions controls, credible fraud indicators, wallet-risk checks or a documented compliance policy.
 
@@ -89,8 +89,8 @@ Participants may contact Arbitragecoin for support or complaints through X @arbi
 
 Before these terms may be published or accepted:
 1. Confirm the Arbitragecoin operating-name details, monitor the published X and Telegram support channels, and provide any legally required entity/address disclosures.
-2. Document and implement the programme's mandatory legal, sanctions, fee, referral, geographic-eligibility and marketing controls. A participant's consent does not replace a required licence or authorisation.
-3. Publish the approved privacy notice and country eligibility schedule.
+2. Obtain and retain written counsel sign-off for every country intended to be served, including the operator's home/base jurisdiction; document the programme's 2–5% return design, token/product classification, licensing, custody/asset-control, financial promotions, AML/CFT, sanctions, consumer, privacy, tax and referral requirements. A participant's consent does not replace a required licence or authorisation.
+3. Publish the counsel-reviewed privacy notice and a positive country eligibility list containing only signed-off countries.
 4. Confirm the exact live fee disclosure and transaction flow.
 5. Implement versioned terms, affirmative acceptance, immutable content hash and a participant-accessible copy.
 6. Enforce acceptance before any legally relevant enrollment, quote acceptance or transaction step.
@@ -101,4 +101,4 @@ Before these terms may be published or accepted:
 
 
 ## Global access and participant consent
-The programme is intended to be accessible internationally, subject to mandatory law, sanctions and service-provider restrictions. Before registration and again before accepting an offer, each participant must affirmatively accept the displayed version of these terms, risk disclosures and privacy notice and confirm that they are legally permitted to use the service from their location, are not a sanctioned or prohibited person, are not acting for a prohibited person, and meet the applicable minimum age. The system must record the authenticated wallet identity, document versions and immutable content hashes, acceptance timestamp and affirmative action, and provide the participant with a copy. Consent is a participant representation; it does not legalise prohibited activity, replace a required licence or registration, waive mandatory consumer rights, or override sanctions or regulator orders. The operator may refuse or suspend service where a binding legal or provider restriction applies.
+The programme has an international service intent, but each country remains closed until written counsel sign-off and all required permissions are recorded. Participant consent is additional and does not replace country-specific legal approval, mandatory law, sanctions or service-provider restrictions. Before registration and again before accepting an offer, each participant must affirmatively accept the displayed version of these terms, risk disclosures and privacy notice and confirm that they are legally permitted to use the service from their location, are not a sanctioned or prohibited person, are not acting for a prohibited person, and meet the applicable minimum age. The system must record the authenticated wallet identity, document versions and immutable content hashes, acceptance timestamp and affirmative action, and provide the participant with a copy. Consent is a participant representation; it does not legalise prohibited activity, replace a required licence or registration, waive mandatory consumer rights, or override sanctions or regulator orders. The operator may refuse or suspend service where a binding legal or provider restriction applies.
