@@ -279,6 +279,10 @@ test("pinned Robinhood mainnet fork: live quote, net-profit and treasury reserve
     verifier: {
       async verifyParticipantPurchase() { throw new Error("not used by legacy settlement test"); },
       async verifyParticipantReturn() { throw new Error("not used by legacy settlement test"); },
+  async verifyParticipantAbcDeposit() { throw new Error("not used by legacy settlement test"); },
+  async verifyTreasuryAbcTransfer() { throw new Error("not used by legacy settlement test"); },
+      async verifyParticipantAbcDeposit() { throw new Error("not used by legacy settlement test"); },
+      async verifyTreasuryAbcTransfer() { throw new Error("not used by legacy settlement test"); },
       async verifyTreasuryMarketBuyback() { throw new Error("not used by legacy settlement test"); },
       async verifyParticipantLegs(input) {
         assert.equal(input.participantWallet.toLowerCase(), participant);
