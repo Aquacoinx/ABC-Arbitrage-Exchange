@@ -27,7 +27,8 @@ async function transaction<T>(pool:SqlPool,fn:(client:Client)=>Promise<T>):Promi
 /** Pure state policy used by the API and tests. */
 export function cancellationTransition(status:AbcCycleStatus):AbcCycleStatus {
   if(status==="HOLDING") return "CANCELLED";
-  if(status==="DEPOSIT_REQUESTED"||status==="RETURN_SUBMITTED") return "CANCEL_REQUESTED";
+  if(status==="DEPOSIT_REQUESTED") return "CANCEL_REQUESTED";
+  if(status==="RETURN_SUBMITTED") return "RETURN_SUBMITTED";
   if(status==="DEPOSIT_VERIFIED"||status==="RETURN_QUEUED") return "CANCEL_REFUND_QUEUED";
   if(status==="CANCEL_REQUESTED"||status==="CANCEL_REFUND_QUEUED"||status==="CANCEL_REFUND_SUBMITTED") return status;
   throw new Error("ABC_CYCLE_NOT_CANCELLABLE");
@@ -83,6 +84,7 @@ export async function requestAbcCycleCancellation(pool:SqlPool,cycleId:string,wa
       [cycleId,walletAddress.toLowerCase()]);
     const row=r.rows[0]; if(!row) throw new Error("ABC_CYCLE_NOT_FOUND");
     const next=cancellationTransition(row.status);
+    if(row.status==="RETURN_QUEUED") await client.query("UPDATE abc_private.participant_abc_inventory_reservations SET status=$2,updated_at=clock_timestamp() WHERE cycle_id=$1 AND status=$3",[cycleId,"RELEASED","ACTIVE"]);
     await client.query(
       `UPDATE abc_private.participant_abc_cycle_state
           SET status=$2,cancellation_requested_at=COALESCE(cancellation_requested_at,$3),
@@ -109,7 +111,7 @@ export async function recordFinalizedParticipantAbcDeposit(input:{
     await client.query(
       `INSERT INTO abc_private.treasury_abc_inventory_ledger
        (event_key,inventory_bucket,direction,source_type,cycle_id,amount_abc_atomic,transaction_hash,log_index,block_number,block_timestamp)
-       VALUES($1,'PARTICIPANT_CUSTODY','CREDIT','PARTICIPANT_DEPOSIT',$2,$3,$4,$5,$6,$7)`,
+       VALUES($1,'PARTICIPANT_CUSTODY','CREDIT','PARTICIPANT_DEPOSIT',$2,$3,$4,$5,$6,$7) ON CONFLICT(event_key) DO NOTHING`,
       ["abc-participant-deposit:"+input.cycleId,input.cycleId,input.amountAbcAtomic.toString(),input.transactionHash.toLowerCase(),input.logIndex,input.blockNumber.toString(),input.blockTimestamp]);
     const next:AbcCycleStatus=status==="CANCEL_REQUESTED"?"CANCEL_REFUND_QUEUED":"DEPOSIT_VERIFIED";
     await client.query(
@@ -160,7 +162,7 @@ export async function recordFinalizedTreasuryAbcBuyback(input:{
     await client.query(
       `INSERT INTO abc_private.treasury_abc_inventory_ledger
        (event_key,inventory_bucket,direction,source_type,buyback_cycle_id,amount_abc_atomic,transaction_hash,log_index,block_number,block_timestamp)
-       VALUES($1,'TREASURY','CREDIT','MARKET_BUYBACK',$2,$3,$4,$5,$6,$7)`,
+       VALUES($1,'TREASURY','CREDIT','MARKET_BUYBACK',$2,$3,$4,$5,$6,$7) ON CONFLICT(event_key) DO NOTHING`,
       ["abc-market-buyback:"+input.buybackCycleId,input.buybackCycleId,input.amountAbcAtomic.toString(),input.transactionHash.toLowerCase(),input.logIndex,input.blockNumber.toString(),input.blockTimestamp]);
   });
 }
@@ -204,7 +206,7 @@ export async function recordFinalizedParticipantAbcReturn(input:{
     await client.query(
       `INSERT INTO abc_private.treasury_abc_inventory_ledger
        (event_key,inventory_bucket,direction,source_type,cycle_id,amount_abc_atomic,transaction_hash,log_index,block_number,block_timestamp)
-       VALUES($1,$2,'DEBIT',$3,$4,$5,$6,$7,$8,$9)`,
+       VALUES($1,$2,'DEBIT',$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(event_key) DO NOTHING`,
       [(cancel?"abc-cancel-refund:":"abc-participant-return:")+input.cycleId,bucket,source,input.cycleId,input.actualAmountAbcAtomic.toString(),input.transactionHash.toLowerCase(),input.logIndex,input.blockNumber.toString(),input.blockTimestamp]);
     if(!cancel){
       const released=await client.query("UPDATE abc_private.participant_abc_inventory_reservations SET status='CONSUMED',updated_at=clock_timestamp() WHERE cycle_id=$1 AND status='ACTIVE'",[input.cycleId]);

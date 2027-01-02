@@ -55,7 +55,7 @@ create table if not exists abc_private.participant_abc_cycle_state (
   ),
   check (status not in ('RETURN_QUEUED','RETURN_SUBMITTED','SETTLED') or (return_amount_abc_atomic is not null and return_amount_abc_atomic > deposit_amount_abc_atomic)),
   check (status <> 'SETTLED' or (return_transaction_hash is not null and return_log_index is not null and settled_at is not null)),
-  check (status <> 'CANCELLED' or (return_transaction_hash is not null and return_log_index is not null and cancelled_at is not null))
+  check (status <> 'CANCELLED' or (cancelled_at is not null and ((deposit_amount_abc_atomic is null and return_transaction_hash is null and return_log_index is null) or (deposit_amount_abc_atomic is not null and return_transaction_hash is not null and return_log_index is not null))))
 );
 create unique index if not exists participant_abc_deposit_event_idx
   on abc_private.participant_abc_cycle_state(deposit_transaction_hash,deposit_log_index)
