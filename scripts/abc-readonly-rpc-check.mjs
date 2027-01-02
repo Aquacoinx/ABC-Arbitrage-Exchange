@@ -388,7 +388,7 @@ const report = {
     centralAbcTreasury: centralWalletCode === "0x" ? "EOA_PRIVATE_KEY_SIGNING" : "CONTRACT_EXECUTION_REQUIRED",
     abcTreasuryWallet: treasuryWalletCode === "0x" ? "EOA_PRIVATE_KEY_SIGNING" : "CONTRACT_EXECUTION_REQUIRED",
     centralWalletBytecodePresent: centralWalletCode !== "0x",
-    buybackExecutorBytecodePresent: treasuryWalletCode !== "0x",
+    abcTreasuryWalletBytecodePresent: treasuryWalletCode !== "0x",
   },
   feeAccrual: { hookFeeUsdGAtomic: totalHookFee.toString(), creatorTaxUsdGAtomic: totalCreatorTax.toString(), creatorAccruedUsdGAtomic: totalCreatorAccrued.toString(), protocolAccruedUsdGAtomic: totalProtocolAccrued.toString(), hookFeeEventCount: hookFeeLogs.length, poolFeesSweptEventCount: sweepLogs.length, creatorFeeTransfersToTreasuryCount: creatorFeeTransfers.length, actualCreatorUsdGReceivedAtomic: actualCreatorReceived.toString(), centralWalletTransferFlow, pending, sampleTransactions },
 
