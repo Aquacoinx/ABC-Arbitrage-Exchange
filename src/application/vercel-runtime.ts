@@ -74,7 +74,7 @@ async function runAutomatedParticipantPayouts(pool: Pool, rpc: ReturnType<typeof
   const executorPrivateKey = process.env.ABC_PAYOUT_EXECUTOR_PRIVATE_KEY || "";
   const policyPrivateKey = process.env.ABC_PAYOUT_POLICY_PRIVATE_KEY || "";
   const approvedTreasuryOwner = "0xDD9bf2400F154f5fE67eA0C553652BeB53b478b1";
-  if (ABC_PONS_V4_MARKET.executionTreasuryWallet.toLowerCase() !== approvedTreasuryOwner.toLowerCase()) {
+  if (ABC_PONS_V4_MARKET.treasuryOwnerWallet.toLowerCase() !== approvedTreasuryOwner.toLowerCase()) {
     throw new Error("Treasury owner address differs from the approved ABC owner wallet");
   }
   if (!/^0x[0-9a-f]{40}$/i.test(executorAddress) ||
@@ -83,8 +83,8 @@ async function runAutomatedParticipantPayouts(pool: Pool, rpc: ReturnType<typeof
       !/^0x[0-9a-f]{64}$/i.test(executorPrivateKey) ||
       !/^0x[0-9a-f]{64}$/i.test(policyPrivateKey) ||
       executorAddress.toLowerCase() === policySignerAddress.toLowerCase() ||
-      executorAddress.toLowerCase() === ABC_PONS_V4_MARKET.executionTreasuryWallet.toLowerCase() ||
-      policySignerAddress.toLowerCase() === ABC_PONS_V4_MARKET.executionTreasuryWallet.toLowerCase()) {
+      executorAddress.toLowerCase() === ABC_PONS_V4_MARKET.treasuryOwnerWallet.toLowerCase() ||
+      policySignerAddress.toLowerCase() === ABC_PONS_V4_MARKET.treasuryOwnerWallet.toLowerCase()) {
     throw new Error("Automated payout requires separate executor and policy private keys and three distinct wallet identities");
   }
   const vaultCode = await rpc("eth_getCode", [vaultAddress, "latest"]);
@@ -108,7 +108,7 @@ async function runAutomatedParticipantPayouts(pool: Pool, rpc: ReturnType<typeof
     readVaultWord("maxPayoutAmount()"), readVaultWord("paused()"),
   ]);
   const wordAddress = (word: bigint) => "0x" + word.toString(16).padStart(64, "0").slice(-40);
-  if (wordAddress(ownerWord).toLowerCase() !== ABC_PONS_V4_MARKET.executionTreasuryWallet.toLowerCase() ||
+  if (wordAddress(ownerWord).toLowerCase() !== ABC_PONS_V4_MARKET.treasuryOwnerWallet.toLowerCase() ||
       wordAddress(executorWord).toLowerCase() !== executorAddress.toLowerCase() ||
       wordAddress(policySignerWord).toLowerCase() !== policySignerAddress.toLowerCase() ||
       wordAddress(tokenWord).toLowerCase() !== ABC_PONS_V4_MARKET.quoteAssetAddress.toLowerCase() ||
