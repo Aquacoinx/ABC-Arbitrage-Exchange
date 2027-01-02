@@ -16,14 +16,6 @@ const market = {
   tickSpacing: 200,
 };
 const participant = process.env.ABC_READONLY_PARTICIPANT_WALLET;
-const participantAbcBalanceRaw = await rpc("eth_call", [{
-  to: market.token,
-  data: "0x70a08231" + addressWord(participant),
-}, "latest"]);
-const participantAbcBalance = {
-  wallet: participant.toLowerCase(),
-  balanceAbcAtomic: BigInt(participantAbcBalanceRaw).toString(),
-};
 if (!/^0x[0-9a-f]{40}$/i.test(participant ?? "")) throw new Error("Read-only participant caller address missing");
 const endpoints = [
   "https://rpc.mainnet.chain.robinhood.com",
@@ -64,6 +56,14 @@ async function rpc(method, params) {
 const word = (n) => BigInt(n).toString(16).padStart(64, "0");
 const addressWord = (a) => a.slice(2).toLowerCase().padStart(64, "0");
 const parseWord = (data, index=0) => BigInt("0x" + data.slice(2 + index*64, 2 + (index+1)*64));
+const participantAbcBalanceRaw = await rpc("eth_call", [{
+  to: market.token,
+  data: "0x70a08231" + addressWord(participant),
+}, "latest"]);
+const participantAbcBalance = {
+  wallet: participant.toLowerCase(),
+  balanceAbcAtomic: BigInt(participantAbcBalanceRaw).toString(),
+};
 function quoteData(zeroForOne, amount) {
   const tuple = [
     addressWord(market.token), addressWord(market.usdg), word(market.fee),
