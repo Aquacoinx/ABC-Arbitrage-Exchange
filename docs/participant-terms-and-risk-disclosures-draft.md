@@ -1,6 +1,6 @@
 # ABC participant terms and risk disclosures — review draft
 
-**Status: DRAFT — NOT APPROVED FOR PUBLICATION OR PARTICIPANT ACCEPTANCE**  
+**Status: OWNER-APPROVED FOR COUNSEL REVIEW — NOT REPRESENTED AS COUNSEL-APPROVED FOR PUBLICATION OR PARTICIPANT ACCEPTANCE**  
 **Version:** 0.1-draft  
 **Programme:** ABC / USDG on Robinhood Chain (chain ID 4663)
 
