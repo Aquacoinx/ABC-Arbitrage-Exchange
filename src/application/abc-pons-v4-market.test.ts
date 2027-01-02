@@ -2,12 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { ABC_PONS_V4_MARKET as market } from "./abc-pons-v4-market.js";
 
-test("dedicated market buyback wallet is pinned and separate from participant and payout treasury wallets", () => {
+test("dedicated market buyback wallet is pinned and separate from the participant Treasury and buyback executor", () => {
   assert.equal(market.marketBuybackWallet, "0x5ca7c5b4c8a6bb1b9944578cf754ade16dedf5d5");
   assert.match(market.marketBuybackWallet, /^0x[0-9a-f]{40}$/);
   assert.notEqual(market.marketBuybackWallet, market.centralWallet.toLowerCase());
-  assert.notEqual(market.marketBuybackWallet, market.executionTreasuryWallet.toLowerCase());
-  assert.notEqual(market.centralWallet.toLowerCase(), market.executionTreasuryWallet.toLowerCase());
+  assert.notEqual(market.marketBuybackWallet, market.treasuryOwnerWallet.toLowerCase());
+  assert.notEqual(market.centralWallet.toLowerCase(), market.treasuryOwnerWallet.toLowerCase());
 });
 
 test("market identity remains pinned to Robinhood Chain and the approved Pons pool", () => {
