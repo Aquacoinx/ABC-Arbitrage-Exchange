@@ -11,8 +11,6 @@ import { createLeaderboardHandler } from "./leaderboard-api.js";
 import { issuePersistentQuote } from "./quote-issuer.js";
 import { ABC_PONS_V4_MARKET } from "./abc-pons-v4-market.js";
 import { createPonsV4ReadOnlyProvider, createRobinhoodRpcTransport } from "./pons-v4-readonly-provider.js";
-import { createSettlementVerifier } from "./settlement-verifier.js";
-import { createParticipantSettlementHandler, createTreasurySettlementOperatorHandler } from "./settlement-api.js";
 import { createCreatorFeeReconciliationHandler } from "./creator-fee-reconciliation.js";
 import { createParticipantReferralHandler } from "./referral-api.js";
 import { createReferralAccrualRetryHandler } from "./referral-retry-api.js";
@@ -33,8 +31,6 @@ let status: ReturnType<typeof createParticipantStatusHandler> | undefined;
 let referrals: ReturnType<typeof createParticipantReferralHandler> | undefined;
 let quote: ReturnType<typeof createParticipantQuoteHandler> | undefined;
 let cycle: ReturnType<typeof createParticipantCycleHandler> | undefined;
-let settlement: ReturnType<typeof createParticipantSettlementHandler> | undefined;
-let treasurySettlements: ReturnType<typeof createTreasurySettlementOperatorHandler> | undefined;
 let creatorFees: ReturnType<typeof createCreatorFeeReconciliationHandler> | undefined;
 let referralRetry: ReturnType<typeof createReferralAccrualRetryHandler> | undefined;
 let leaderboard: ReturnType<typeof createLeaderboardHandler> | undefined;
@@ -234,18 +230,6 @@ function getHandlers() {
       quoteAssetDecimals: ABC_PONS_V4_MARKET.expectedQuoteDecimals,
     },
   });
-  if (!settlement) settlement = createParticipantSettlementHandler({
-    pool,
-    verifyAccessToken: createSupabaseAccessTokenVerifier(supabaseUrl, anonKey),
-    verifier: rpcTransport ? createSettlementVerifier(rpcTransport) : null,
-    rpc: rpcTransport,
-  });
-  if (!treasurySettlements) treasurySettlements = createTreasurySettlementOperatorHandler({
-    pool,
-    verifier: rpcTransport ? createSettlementVerifier(rpcTransport) : null,
-    rpc: rpcTransport,
-    verifyIdentity: createSupabaseParticipantIdentityVerifier(supabaseUrl, anonKey),
-  });
   if (!creatorFees) creatorFees = createCreatorFeeReconciliationHandler({
     pool,
     rpc: rpcTransport,
@@ -296,7 +280,7 @@ function getHandlers() {
     pool,
     verifyIdentity: createSupabaseParticipantIdentityVerifier(supabaseUrl, anonKey),
   });
-  return { registration, consent, status, referrals, quote, cycle, settlement, treasurySettlements, creatorFees, referralRetry, treasuryMaintenance, leaderboard, adminCycleControls, pool, verifyAccessToken };
+  return { registration, consent, status, referrals, quote, cycle, creatorFees, referralRetry, treasuryMaintenance, leaderboard, adminCycleControls, pool, verifyAccessToken };
 }
 
 async function toRequest(incoming: IncomingMessage): Promise<Request | Response> {
@@ -335,18 +319,18 @@ async function toRequest(incoming: IncomingMessage): Promise<Request | Response>
 
 /** Vercel Node function adapter for the existing participant application handlers. */
 export async function handleVercelParticipantEndpoint(
-  endpoint: "register" | "consent" | "status" | "referrals" | "quote" | "cycle" | "settlement" | "treasury-settlements" | "creator-fees" | "referral-retry" | "treasury-maintenance" | "leaderboard" | "admin-cycles",
+  endpoint: "register" | "consent" | "status" | "referrals" | "quote" | "cycle" | "creator-fees" | "referral-retry" | "treasury-maintenance" | "leaderboard" | "admin-cycles",
   incoming: IncomingMessage,
   outgoing: ServerResponse,
 ): Promise<void> {
   try {
     const request = await toRequest(incoming);
-    const countryGatedEndpoints = new Set(["register", "consent", "referrals", "quote", "cycle", "settlement"]);
+    const countryGatedEndpoints = new Set(["register", "consent", "referrals", "quote", "cycle"]);
     const countryDecision = request instanceof Response || !countryGatedEndpoints.has(endpoint)
       ? null
       : checkParticipantCountry(request.headers, process.env.VERCEL_ENV === "production", process.env.ABC_ALLOWED_COUNTRY_CODES ?? "");
     const handlers = getHandlers();
-    const requiresConsent = new Set(["register", "referrals", "quote", "cycle", "settlement"]);
+    const requiresConsent = new Set(["register", "referrals", "quote", "cycle"]);
     const consentAccepted = request instanceof Response || endpoint === "consent" || !requiresConsent.has(endpoint) || !request.headers.has("authorization")
       ? true
       : await hasCurrentParticipantConsent(handlers.pool, request, handlers.verifyAccessToken);
@@ -371,11 +355,7 @@ export async function handleVercelParticipantEndpoint(
               ? await handlers.quote(request)
               : endpoint === "cycle"
                 ? await handlers.cycle(request)
-                : endpoint === "settlement"
-                  ? await handlers.settlement(request)
-                : endpoint === "treasury-settlements"
-                  ? await handlers.treasurySettlements(request)
-                  : endpoint === "creator-fees"
+                : endpoint === "creator-fees"
                   ? await handlers.creatorFees(request)
                   : endpoint === "referral-retry"
                     ? await handlers.referralRetry(request)
