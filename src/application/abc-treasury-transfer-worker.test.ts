@@ -27,6 +27,7 @@ test("ABC transfer worker remains reconciliation-only when execution is disabled
     rpc: async (method: string) => {
       calls.push(method);
       if (method === "eth_chainId") return "0x1237";
+      if (method === "eth_getCode") return "0x6000";
       throw new Error("Unexpected RPC method " + method);
     },
     sourceWallet: market.centralWallet,
@@ -35,7 +36,7 @@ test("ABC transfer worker remains reconciliation-only when execution is disabled
   assert.equal(result.status, "DISABLED");
   assert.equal(result.submitted, 0);
   assert.equal(result.finalized, 0);
-  assert.deepEqual(calls, ["eth_chainId"]);
+  assert.deepEqual(calls, ["eth_chainId", "eth_getCode"]);
 });
 
 test("ABC transfer worker rejects any source other than the configured central Treasury", async () => {

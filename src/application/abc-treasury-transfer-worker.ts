@@ -25,6 +25,7 @@ const balanceOfData = (wallet: string) => "0x70a08231" + addressWord(wallet).sli
 interface TransferRow {
   cycle_id: string; wallet_address: string; status: string;
   deposit_amount_abc_atomic: string | null; return_amount_abc_atomic: string | null;
+  reservation_amount: string | null; reservation_status: string | null;
 }
 interface JournalRow {
   id: string; idempotency_key: string; transaction_hash: string; request_payload: {
@@ -50,6 +51,10 @@ export async function processDueAbcTreasuryTransfers(input: {
   }
   if (BigInt(String(await input.rpc("eth_chainId", []))) !== 4663n) throw new Error("ABC transfer RPC must be Robinhood Chain 4663");
 
+  const tokenCode = await input.rpc("eth_getCode", [market.tokenAddress, "latest"]);
+  if (typeof tokenCode !== "string" || !/^0x[0-9a-f]+$/i.test(tokenCode) || tokenCode === "0x") {
+    throw new Error("Configured ABC token contract is not deployed on Robinhood Chain");
+  }
   const verifier = createSettlementVerifier(input.rpc);
   // Automatically open the participant deposit window one hour before each selected expiry.
   // The website reads DEPOSIT_REQUESTED and presents the exact unsigned ABC transfer.
@@ -74,8 +79,10 @@ export async function processDueAbcTreasuryTransfers(input: {
     try {
       const p = entry.request_payload;
       const match = /^abc-abc-transfer:([0-9a-f-]{36})$/i.exec(entry.idempotency_key);
-      if (!match || !p || p.cycleId !== match[1] || typeof p.walletAddress !== "string" ||
-          !ADDRESS.test(p.walletAddress) || typeof p.amountAbcAtomic !== "string" ||
+      if (!match || !p || p.cycleId !== match[1] || p.chainId !== 4663 ||
+          typeof p.tokenAddress !== "string" || p.tokenAddress.toLowerCase() !== market.tokenAddress.toLowerCase() ||
+          typeof p.sourceWallet !== "string" || p.sourceWallet.toLowerCase() !== input.sourceWallet.toLowerCase() ||
+          typeof p.walletAddress !== "string" || !ADDRESS.test(p.walletAddress) || typeof p.amountAbcAtomic !== "string" ||
           !/^[1-9][0-9]*$/.test(p.amountAbcAtomic) || typeof p.cancellationRefund !== "boolean" ||
           typeof p.rawTransaction !== "string" || !/^0x[0-9a-f]+$/i.test(p.rawTransaction) ||
           keccak256(p.rawTransaction as Hex).toLowerCase() !== entry.transaction_hash.toLowerCase()) {
@@ -133,9 +140,16 @@ export async function processDueAbcTreasuryTransfers(input: {
     const client = await input.pool.connect();
     try {
       const r = await client.query<TransferRow>(
-        `SELECT s.cycle_id::text,s.wallet_address,s.status,s.deposit_amount_abc_atomic::text,s.return_amount_abc_atomic::text
+        `SELECT s.cycle_id::text,s.wallet_address,s.status,s.deposit_amount_abc_atomic::text,s.return_amount_abc_atomic::text,
+                r.amount_abc_atomic::text AS reservation_amount,r.status AS reservation_status
            FROM abc_private.participant_abc_cycle_state s
+           LEFT JOIN abc_private.participant_abc_inventory_reservations r ON r.cycle_id=s.cycle_id
           WHERE s.status IN ('RETURN_QUEUED','CANCEL_REFUND_QUEUED')
+            AND (s.status='CANCEL_REFUND_QUEUED' OR
+                 (r.status='ACTIVE' AND r.amount_abc_atomic=s.return_amount_abc_atomic))
+            AND EXISTS (SELECT 1 FROM abc_private.treasury_abc_inventory_ledger l
+              WHERE l.cycle_id=s.cycle_id AND l.source_type='PARTICIPANT_DEPOSIT'
+                AND l.direction='CREDIT' AND l.amount_abc_atomic=s.deposit_amount_abc_atomic)
             AND NOT EXISTS (SELECT 1 FROM abc_private.execution_journal j
               WHERE j.idempotency_key='abc-abc-transfer:'||s.cycle_id::text)
           ORDER BY s.expires_at,s.cycle_id LIMIT $1 FOR UPDATE OF s SKIP LOCKED`, [limit]);
@@ -148,6 +162,12 @@ export async function processDueAbcTreasuryTransfers(input: {
         const cancellationRefund = row.status === "CANCEL_REFUND_QUEUED";
         const amount = cancellationRefund ? BigInt(row.deposit_amount_abc_atomic ?? "0") : BigInt(row.return_amount_abc_atomic ?? "0");
         if (amount <= 0n || (!cancellationRefund && row.status !== "RETURN_QUEUED")) { skipped++; continue; }
+        if (!cancellationRefund && (row.reservation_status !== "ACTIVE" || row.reservation_amount !== amount.toString())) {
+          throw new Error("Verified ABC inventory reservation does not match the queued return");
+        }
+        if (cancellationRefund && (!row.deposit_amount_abc_atomic || amount !== BigInt(row.deposit_amount_abc_atomic))) {
+          throw new Error("ABC cancellation refund must equal the verified participant deposit principal");
+        }
         if (!cancellationRefund && row.deposit_amount_abc_atomic && amount <= BigInt(row.deposit_amount_abc_atomic)) {
           throw new Error("ABC return must exceed the verified participant deposit");
         }
