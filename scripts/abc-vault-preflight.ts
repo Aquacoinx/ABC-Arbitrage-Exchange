@@ -17,7 +17,7 @@ async function main() {
     policyAddress: required("ABC_PAYOUT_POLICY_SIGNER_ADDRESS") as Address,
     executorAddress: required("ABC_PAYOUT_EXECUTOR_ADDRESS") as Address,
     ownerAddress: required("ABC_EXECUTION_TREASURY_WALLET") as Address,
-    chainId: (() => { const value = required("ABC_PAYOUT_CHAIN_ID"); if (!/^\\d+$/.test(value)) throw new Error("ABC_PAYOUT_CHAIN_ID must be an integer"); return Number(value); })(),
+    chainId: (() => { const value = required("ABC_PAYOUT_CHAIN_ID"); if (!/^[0-9]+$/.test(value)) throw new Error("ABC_PAYOUT_CHAIN_ID must be an integer"); return Number(value); })(),
     usdgTokenAddress: required("ABC_PAYOUT_USDG_TOKEN_ADDRESS") as Address,
     vaultAddress: "PENDING",
   });
