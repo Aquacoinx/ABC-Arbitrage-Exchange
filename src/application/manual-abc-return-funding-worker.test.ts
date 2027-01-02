@@ -35,5 +35,5 @@ test("manual ABC funding scanner credits only finalized transfers to the dedicat
  assert.equal(ledgerValues?.[1],"750");
  assert.equal(ledgerValues?.[2],txHash);
  assert.equal(cursorValue,"99");
- assert.ok(calls.some(sql=>sql.includes("MANUAL_RETURN_WALLET_FUNDING"))===false);
+ assert.ok(calls.some(sql=>sql.includes("MANUAL_RETURN_WALLET_FUNDING")));
 });
