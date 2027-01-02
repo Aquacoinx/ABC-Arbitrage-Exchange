@@ -11,6 +11,7 @@ import {
   markAbcReturnSubmitted,
   recordFinalizedParticipantAbcReturn,
   recordFinalizedParticipantAbcSale,
+  reserveTreasuryAbcInventory,
 } from "./abc-inventory-lifecycle.js";
 import { accrueSettledAbcReturnReferralReward } from "./abc-return-referral-accounting.js";
 import { ABC_PONS_V4_MARKET as market } from "./abc-pons-v4-market.js";
@@ -125,6 +126,13 @@ test("ABC lifecycle records verified buyback inventory, reserves it, and cancels
     assert.equal(queuedRow.bps,Number(returnBpsForWait(7_200_000)));
     const returnHash=hash();
     await markAbcReturnSubmitted({pool,cycleId:settlementCycle.cycleId,transactionHash:returnHash});
+    await assert.rejects(recordFinalizedParticipantAbcReturn({pool,cycleId:settlementCycle.cycleId,transactionHash:returnHash,logIndex:5,
+      blockNumber:125n,blockTimestamp:new Date(expiry.getTime()+1000),actualAmountAbcAtomic:returnAmount+1n}),/ABC_RETURN_FINALIZATION_MISMATCH/);
+    const stillSubmitted=await pool.query<{status:string;reservation_status:string}>(
+      `SELECT s.status,r.status AS reservation_status FROM abc_private.participant_abc_cycle_state s
+        JOIN abc_private.participant_abc_inventory_reservations r ON r.cycle_id=s.cycle_id WHERE s.cycle_id=$1`,[settlementCycle.cycleId]);
+    assert.equal(stillSubmitted.rows[0]?.status,"RETURN_SUBMITTED");
+    assert.equal(stillSubmitted.rows[0]?.reservation_status,"ACTIVE");
     await recordFinalizedParticipantAbcReturn({pool,cycleId:settlementCycle.cycleId,transactionHash:returnHash,logIndex:5,
       blockNumber:125n,blockTimestamp:new Date(expiry.getTime()+1000),actualAmountAbcAtomic:returnAmount});
     await recordFinalizedParticipantAbcReturn({pool,cycleId:settlementCycle.cycleId,transactionHash:returnHash,logIndex:5,
@@ -194,6 +202,52 @@ test("ABC lifecycle records verified buyback inventory, reserves it, and cancels
         WHERE s.cycle_id=$1 GROUP BY s.status`,[cancellationCycle.cycleId]);
     assert.equal(cancelled.rows[0]?.status,"CANCELLED");
     assert.equal(cancelled.rows[0]?.amount,"0");
+
+    // Early cancellation before any deposit closes the holding cycle without creating custody.
+    const earlyWallet="0x"+randomBytes(20).toString("hex");
+    const earlyCycle=await createCycle(earlyWallet,now);createdIds.push(earlyCycle);
+    await createAbcParticipantCycle({pool,cycleId:earlyCycle.cycleId,walletAddress:earlyWallet,waitMs:3_600_000,now});
+    const early=await requestAbcCycleCancellation(pool,earlyCycle.cycleId,earlyWallet,now);
+    assert.equal(early.status,"CANCELLED");
+    assert.equal(early.refundAmountAbcAtomic,null);
+
+    // A deposit finalized after expiry must be rejected and its transaction rolled back.
+    const expiredWallet="0x"+randomBytes(20).toString("hex");
+    const expiredCycle=await createCycle(expiredWallet,now);createdIds.push(expiredCycle);
+    const expiredAt=await createAbcParticipantCycle({pool,cycleId:expiredCycle.cycleId,walletAddress:expiredWallet,waitMs:3_600_000,now});
+    const lateExpiry=new Date(now.getTime()-1000);
+    await pool.query(
+      `UPDATE abc_private.participant_abc_cycle_state
+          SET status='DEPOSIT_REQUESTED',created_at=$2,expires_at=$3,deposit_requested_at=$4
+        WHERE cycle_id=$1`,
+      [expiredCycle.cycleId,new Date(lateExpiry.getTime()-3_600_000),lateExpiry,new Date(lateExpiry.getTime()-60_000)]);
+    await assert.rejects(recordFinalizedParticipantAbcDeposit({
+      pool,cycleId:expiredCycle.cycleId,walletAddress:expiredWallet,amountAbcAtomic:10n,
+      transactionHash:hash(),logIndex:1,blockNumber:130n,blockTimestamp:new Date(lateExpiry.getTime()+1),
+    }),/ABC_DEPOSIT_EXPIRED/);
+    const expiredCheck=await pool.query<{status:string;ledger_count:string}>(
+      `SELECT s.status,(SELECT count(*)::text FROM abc_private.treasury_abc_inventory_ledger l WHERE l.cycle_id=s.cycle_id) ledger_count
+         FROM abc_private.participant_abc_cycle_state s WHERE s.cycle_id=$1`,[expiredCycle.cycleId]);
+    assert.equal(expiredCheck.rows[0]?.status,"DEPOSIT_REQUESTED");
+    assert.equal(expiredCheck.rows[0]?.ledger_count,"0");
+
+    // An otherwise valid expired deposit cannot reserve more ABC than verified Treasury inventory.
+    const poorWallet="0x"+randomBytes(20).toString("hex");
+    const poorCycle=await createCycle(poorWallet,now);createdIds.push(poorCycle);
+    const poorExpiry=await createAbcParticipantCycle({pool,cycleId:poorCycle.cycleId,walletAddress:poorWallet,waitMs:3_600_000,now});
+    await requestDueAbcDeposits(pool,100,new Date(poorExpiry.getTime()-3_600_000));
+    const poorDepositHash=hash();
+    await recordFinalizedParticipantAbcDeposit({pool,cycleId:poorCycle.cycleId,walletAddress:poorWallet,
+      amountAbcAtomic:100n,transactionHash:poorDepositHash,logIndex:1,blockNumber:131n,blockTimestamp:new Date(now.getTime()+1)});
+    await pool.query("UPDATE abc_private.participant_abc_cycle_state SET created_at=$2,expires_at=$3,deposit_requested_at=$4 WHERE cycle_id=$1",
+      [poorCycle.cycleId,new Date(now.getTime()-3_600_000),new Date(now.getTime()-1),new Date(now.getTime()-3_600_000)]);
+    await assert.rejects(reserveTreasuryAbcInventory({pool,cycleId:poorCycle.cycleId,returnAmountAbcAtomic:10n**30n,now:new Date()}),
+      /INSUFFICIENT_VERIFIED_TREASURY_ABC/);
+    const poorCheck=await pool.query<{status:string;reservations:string}>(
+      `SELECT s.status,(SELECT count(*)::text FROM abc_private.participant_abc_inventory_reservations r WHERE r.cycle_id=s.cycle_id) reservations
+         FROM abc_private.participant_abc_cycle_state s WHERE s.cycle_id=$1`,[poorCycle.cycleId]);
+    assert.equal(poorCheck.rows[0]?.status,"DEPOSIT_VERIFIED");
+    assert.equal(poorCheck.rows[0]?.reservations,"0");
   } finally {
     await pool.query("DELETE FROM abc_private.referral_ledger WHERE referrer_trader_id=$1",[referrerTraderId]).catch(()=>{});
     await pool.query("DELETE FROM abc_private.referral_rewards WHERE participant_cycle_id=$1",[settlementCycle.cycleId]).catch(()=>{});
