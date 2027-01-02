@@ -61,12 +61,12 @@ function fixture(overrides: {
     transfer(overrides.payoutToken ?? market.quoteAssetAddress, overrides.payoutFrom ?? market.centralWallet, participant, overrides.payoutAmount ?? 102n, 6),
   ], overrides.payoutIndex ?? 2);
   transferReceipt.logs.forEach((log: any) => { log.transactionHash = transferHash; });
-  const saleReceipt = receipt(saleHash, participant, 19, [
+  const saleReceipt = receipt(saleHash, participant, 21, [
     { address: market.poolManagerAddress, topics: [SWAP, market.poolId, topicAddress(router)],
-      data: "0x" + [signed(-100n), signed(53n), word(1n), word(1n), word(0n), word(0n)].join(""), logIndex: "0x7" },
+      data: "0x" + [signed(-150n), signed(53n), word(1n), word(1n), word(0n), word(0n)].join(""), logIndex: "0x7" },
     { address: market.hookAddress, topics: [HOOK_FEE, market.poolId],
       data: "0x" + [addressWord(market.quoteAssetAddress), word(1n), word(2n)].join(""), logIndex: "0x8" },
-    transfer(market.tokenAddress, participant, router, 100n, 9),
+    transfer(market.tokenAddress, participant, router, 150n, 9),
     transfer(market.quoteAssetAddress, router, participant, 53n, 10),
   ]);
   const treasuryReturnReceipt=receipt(treasuryReturnHash,market.marketBuybackWallet,20,[
@@ -79,6 +79,7 @@ function fixture(overrides: {
     ["0x12", { number: "0x12", timestamp: "0x" + payoutTimestamp.toString(16) }],
     ["0x13", { number: "0x13", timestamp: "0x" + (payoutTimestamp+4n).toString(16) }],
     ["0x14", { number: "0x14", timestamp: "0x" + (payoutTimestamp+8n).toString(16) }],
+    ["0x15", { number: "0x15", timestamp: "0x" + (payoutTimestamp+12n).toString(16) }],
   ]);
   const rpc: RpcTransport = async (method, params) => {
     if (method === "eth_chainId") return overrides.chainId ?? "0x1237";
@@ -422,8 +423,9 @@ test("verifies finalized participant ABC sale and measures actual USDG proceeds"
   const f=fixture();
   const verified=await createSettlementVerifier(f.rpc).verifyParticipantAbcSale({
     participantWallet:participant,transactionHash:f.saleHash,
+      returnTransactionHash:f.treasuryReturnHash,expectedReturnAmountAbcAtomic:150n,
   });
-  assert.equal(verified.abcSpentAtomic,100n);
+  assert.equal(verified.abcSpentAtomic,150n);
   assert.equal(verified.usdGReceivedAtomic,53n);
   assert.ok(verified.executionCostUsdGAtomic>0n);
 });
