@@ -10,6 +10,7 @@ import { requestDueAbcDeposits } from "./abc-inventory-lifecycle.js";
 import { processDueAbcReturnQuotes } from "./abc-return-quote-worker.js";
 import { createPonsV4ReadOnlyProvider } from "./pons-v4-readonly-provider.js";
 import { scanManualAbcReturnWalletFunding } from "./manual-abc-return-funding-worker.js";
+import { retryUnaccruedAbcReturnReferralRewards } from "./abc-return-referral-accounting.js";
 
 
 export function isAuthorizedMaintenanceRequest(request: Request, secret: string | null): boolean {
@@ -76,11 +77,14 @@ export function createTreasuryMaintenanceHandler(
       const receiptReconciliation = rpc
         ? await reconcileSubmittedExecutions(pool, rpc, 50)
         : { status: "CONFIGURATION_INCOMPLETE", reason: "READ_ONLY_RPC_NOT_CONFIGURED" };
+      const abcReturnReferralReconciliation = await retryUnaccruedAbcReturnReferralRewards(pool, 100);
       const automatedPayoutReconciliation = automatedPayouts
         ? await automatedPayouts()
         : { status: "CONFIGURATION_INCOMPLETE", reason: "PAYOUT_WORKER_NOT_CONFIGURED" };
       const reconciliation = await readTreasuryReconciliation(pool);
-      const payoutFailed = payoutWorkerFailed(automatedPayoutReconciliation) || Number((abcReturnQuotes as {failed?:number}).failed ?? 0) > 0;
+      const payoutFailed = payoutWorkerFailed(automatedPayoutReconciliation) ||
+        Number((abcReturnQuotes as {failed?:number}).failed ?? 0) > 0 ||
+        abcReturnReferralReconciliation.failed > 0;
       const healthy = reconciliation.reconciled && !payoutFailed;
       const body = JSON.stringify({
         status: !healthy
@@ -91,6 +95,7 @@ export function createTreasuryMaintenanceHandler(
         abcDepositRequests,
         manualAbcFunding,
         abcReturnQuotes,
+        abcReturnReferralReconciliation,
         receiptReconciliation,
         automatedPayoutReconciliation,
         reconciliation,
