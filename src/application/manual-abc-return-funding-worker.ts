@@ -41,7 +41,7 @@ export async function scanManualAbcReturnWalletFunding(input: {
   try {
     await client.query("BEGIN");
     await client.query("SELECT pg_advisory_xact_lock(hashtextextended('abc-manual-return-wallet-funding',0))");
-    const initial = await client.query(
+    await client.query(
       `INSERT INTO abc_private.treasury_abc_funding_scan_cursor(singleton_id,last_scanned_block)
        VALUES(true,$1) ON CONFLICT(singleton_id) DO NOTHING`, [finalized.toString()]);
     const cursorResult = await client.query<{last_scanned_block:string}>(
