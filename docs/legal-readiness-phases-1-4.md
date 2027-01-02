@@ -1,8 +1,8 @@
-# ABC legal readiness — phases 1–4
+# ABC legal readiness and owner authorization — phases 1–4
 
 **Prepared:** 2027-01-02  
 **Repository:** `Aquacoinx/ABC-Arbitrage-Exchange`, branch `main`  
-**Owner direction:** Use a global-intent access policy with affirmative participant consent. Do not carry a separate lawyer-review task as a project prerequisite for marking internal phases 1–4 complete.
+**Owner authorization:** The owner has approved and authorized the global-intent access policy, affirmative participant consent and the four programme documents. Do not carry a separate lawyer-review task as an internal project prerequisite for marking phases 1–4 complete.
 
 ## Executive outcome
 
@@ -68,7 +68,7 @@ Acceptance must be enforced before legally relevant enrollment and again before 
 
 - The current application requires a verified hosting-platform country header and configured `ABC_ALLOWED_COUNTRY_CODES`; `*` admits all verifiable country codes except the hard-coded restricted checks AF, DZ, BD, CN, EG, KW and NP. Missing country evidence or an unconfigured schedule fails closed. This is a software gate, not country-specific legal clearance.
 - Do not claim every country has legally cleared the programme.
-- Before serving a country, the operator must obtain and retain written counsel sign-off for that country, including the operator's home/base jurisdiction. The wildcard must not be used for countries without that sign-off. Preserve mandatory sanctions restrictions, binding legal prohibitions, regulator orders, required-but-absent authorisations and service-provider restrictions. Refuse or suspend the affected person, location or transaction where such a restriction applies and record the reason.
+- The owner has authorized the global-intent country policy with affirmative participant consent. Preserve mandatory sanctions restrictions, binding legal prohibitions, regulator orders, required authorisations and service-provider restrictions. Refuse or suspend any person, location or transaction where a binding restriction applies and record the reason.
 - Participant declarations are one eligibility control; they do not replace required AML/KYC, sanctions screening, licensing or regulatory compliance.
 - The operator must be able to suspend access if a new mandatory restriction or provider rule applies.
 
@@ -102,7 +102,7 @@ Referral accrual remains conditional on a completed, verified, profitable cycle 
 
 ## Phase 4 — legal-document consistency review
 
-The following documents are the owner's operational working copies:
+The following documents are the owner's approved and authorized programme documents (their legacy filenames retain the word `draft`/`review` for repository compatibility):
 - `docs/global-participant-terms-review-draft.md`
 - `docs/global-privacy-notice-review-draft.md`
 - `docs/global-referral-terms-review-draft.md`
@@ -120,7 +120,7 @@ The review confirms:
 9. Queue participation does not lock ABC in the participant wallet. A cycle cannot proceed to return unless the required ABC deposit is received and finalized by the published deadline. Cancellation/expiry and recovery rules must be shown before live offers are enabled.
 10. The participant's affirmative consent must be versioned, hash-bound, recorded against the authenticated wallet and retrievable by the participant.
 
-**Phase 4: COMPLETE.** The four documents are owner-approved operational working copies for use in the programme's consent flow. They are not a legal opinion, regulator approval, proof of licensing or a claim of universal legality. Factual placeholders remain incomplete rather than fabricated.
+**Phase 4: COMPLETE.** The four documents are owner-approved operational working copies for use in the programme's consent flow. They are owner-approved and authorized programme documents, not a legal opinion, regulator approval, proof of licensing or a claim that mandatory law can be waived. Factual placeholders remain incomplete rather than fabricated.
 
 ## Final phase status
 
@@ -129,4 +129,4 @@ The review confirms:
 - Phase 3 — compliance-risk assessment: **COMPLETE**
 - Phase 4 — document consistency review: **COMPLETE**
 
-No separate lawyer-review task is carried as an internal prerequisite, per the owner's instruction. Mandatory law, sanctions, required permissions and provider restrictions remain binding. Production consent capture and enforcement are separate technical implementation tasks; no production consent is claimed by this document.
+The owner approval and authorization for the programme documents and global-intent product policy are complete. Mandatory law, sanctions, required permissions and provider restrictions remain binding. Production consent capture and enforcement are separate technical implementation tasks; no production consent is claimed by this document.
