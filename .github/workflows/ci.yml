@@ -76,6 +76,8 @@ jobs:
         run: npm run abc:verify-usdg-decimals
         env:
           ABC_ROBINHOOD_RPC_URL: https://rpc.mainnet.chain.robinhood.com
+      - name: Build ABC vault and verify reproducible initcode/runtime hashes
+        run: npm run abc:vault-build
       - name: Simulate ABC vault deployment on local mainnet fork (no broadcast)
         run: forge script script/DeployABCRecipientTreasuryVault.s.sol --rpc-url http://127.0.0.1:8545 --sender 0xDD9bf2400F154f5fE67eA0C553652BeB53b478b1 -vvv
         env:
