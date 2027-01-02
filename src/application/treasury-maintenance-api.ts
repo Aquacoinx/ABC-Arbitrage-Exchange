@@ -50,7 +50,8 @@ export function createTreasuryMaintenanceHandler(
       const expiry = await releaseExpiredQuoteReservations(pool, 100);
       const cycleExpiry = await releaseExpiredParticipantCycleQuotes(pool, 100);
       const abcDepositRequests = await requestDueAbcDeposits(pool, 100);
-      const abcReturnQuotes = rpc ? await processDueAbcReturnQuotes({
+      const returnQuotesEnabled = process.env.ABC_PARTICIPANT_RETURN_ENABLED === "true" && process.env.ABC_EMERGENCY_PAUSED === "false";
+      const abcReturnQuotes = returnQuotesEnabled && rpc ? await processDueAbcReturnQuotes({
         pool, provider: createPonsV4ReadOnlyProvider(rpc),
         configuration: {
           chainId: ABC_PONS_V4_MARKET.chainId, protocolVersion: "UNISWAP_V4_PONS_HOOK",
@@ -59,7 +60,7 @@ export function createTreasuryMaintenanceHandler(
           hookAddress: ABC_PONS_V4_MARKET.hookAddress, quoteAssetAddress: ABC_PONS_V4_MARKET.quoteAssetAddress,
           tokenDecimals: ABC_PONS_V4_MARKET.expectedTokenDecimals, quoteAssetDecimals: ABC_PONS_V4_MARKET.expectedQuoteDecimals,
         }, limit: 10,
-      }) : { scanned: 0, queued: 0, skipped: 0, failed: 0 };
+      }) : { scanned: 0, queued: 0, skipped: 0, failed: 0, status: returnQuotesEnabled ? "READ_ONLY_RPC_NOT_CONFIGURED" : "DISABLED" };
       const receiptReconciliation = rpc
         ? await reconcileSubmittedExecutions(pool, rpc, 50)
         : { status: "CONFIGURATION_INCOMPLETE", reason: "READ_ONLY_RPC_NOT_CONFIGURED" };
