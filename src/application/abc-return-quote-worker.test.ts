@@ -44,6 +44,30 @@ test("due ABC return cycles obtain a fresh trusted quote and reserve exact ABC i
  assert.equal(updates[0]?.[5],"RETURN_QUEUED");
 });
 
+test("ABC return quote worker increases the ABC amount until conservative net sellback covers the promised return",async()=>{
+ const now=Date.now();const calls:bigint[]=[];let reserved:string|null=null;
+ const pool={connect:async()=>({query:async<Row=Record<string,unknown>>(q:string,values:readonly unknown[]=[]):Promise<{rows:Row[];rowCount:number}>=>{
+  if(q.includes("SELECT s.cycle_id::text"))return{rows:[{cycle_id:cycleId,wallet_address:wallet,expires_at:new Date(now-1),
+   created_at:new Date(now-3_600_001),selected_wait_ms:3_600_000,deposit_amount_abc_atomic:"1000000000000000000",
+   purchase_cost_usdg_atomic:"50000000"}] as Row[],rowCount:1};
+  if(q.includes("SELECT status,deposit_amount_abc_atomic::text,expires_at"))return{rows:[{status:"DEPOSIT_VERIFIED",
+   deposit_amount_abc_atomic:"1000000000000000000",expires_at:new Date(now-1)}] as Row[],rowCount:1};
+  if(q.includes("SELECT COALESCE(sum(amount_abc_atomic)"))return{rows:[{credits:"5000000000000000000",debits:"0",reserved:"0"}] as Row[],rowCount:1};
+  if(q.includes("INSERT INTO abc_private.participant_abc_inventory_reservations")){reserved=String(values[1]);return{rows:[],rowCount:1};}
+  return{rows:[],rowCount:1};
+ },release:()=>{}})} as unknown as SqlPool;
+ const provider:TrustedCycleQuoteProvider={readCycleEvidence:async(_c,target,_wallet,amount)=>{
+  const requested=amount??1n;calls.push(requested);
+  const quote=evidence(target,requested,now);
+  if(calls.length===1)return {...quote,expectedUsdGReturnAtomic:target+150_000n,minimumUsdGReturnAtomic:target+50_000n};
+  return quote;
+ }};
+ const result=await processDueAbcReturnQuotes({pool,provider,configuration:config,now:()=>now});
+ assert.equal(result.queued,1);assert.equal(result.failed,0);
+ assert.equal(calls.length,2);assert.ok(calls[1]!>calls[0]!);
+ assert.equal(reserved,calls[1]!.toString());
+});
+
 test("ABC return quote worker skips cycles when verified return-wallet inventory is insufficient",async()=>{
  const now=Date.now();
  const pool={connect:async()=>({query:async<Row=Record<string,unknown>>(q:string):Promise<{rows:Row[];rowCount:number}>=>{
