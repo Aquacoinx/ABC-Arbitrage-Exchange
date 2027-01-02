@@ -190,10 +190,16 @@ export async function recordFinalizedParticipantAbcReturn(input:{
 }):Promise<void>{
   atomic(input.actualAmountAbcAtomic,"FINAL_RETURN_AMOUNT");validateEvent(input);
   await transaction(input.pool,async(client)=>{
-    const r=await client.query<{status:AbcCycleStatus;wallet_address:string;deposit_amount_abc_atomic:string;return_amount_abc_atomic:string|null;return_transaction_hash:string|null}>(
-      "SELECT status,wallet_address,deposit_amount_abc_atomic::text,return_amount_abc_atomic::text,return_transaction_hash FROM abc_private.participant_abc_cycle_state WHERE cycle_id=$1 FOR UPDATE",[input.cycleId]);
+    const r=await client.query<{status:AbcCycleStatus;wallet_address:string;deposit_amount_abc_atomic:string;return_amount_abc_atomic:string|null;return_transaction_hash:string|null;return_log_index:number|null}>(
+      "SELECT status,wallet_address,deposit_amount_abc_atomic::text,return_amount_abc_atomic::text,return_transaction_hash,return_log_index FROM abc_private.participant_abc_cycle_state WHERE cycle_id=$1 FOR UPDATE",[input.cycleId]);
     const row=r.rows[0]; if(!row) throw new Error("ABC_CYCLE_NOT_FOUND");
     const cancel=input.cancellationRefund===true;
+    // A crash after the lifecycle commit but before journal reconciliation is safe:
+    // replaying the same finalized receipt is an idempotent no-op.
+    if ((cancel && row.status==="CANCELLED" || !cancel && row.status==="SETTLED") &&
+        row.return_transaction_hash?.toLowerCase()===input.transactionHash.toLowerCase() &&
+        row.return_log_index===input.logIndex &&
+        input.actualAmountAbcAtomic===BigInt(cancel?row.deposit_amount_abc_atomic:row.return_amount_abc_atomic??"0")) return;
     if(cancel){
       if(row.status!=="CANCEL_REFUND_SUBMITTED"||row.return_transaction_hash?.toLowerCase()!==input.transactionHash.toLowerCase()||
          input.actualAmountAbcAtomic!==BigInt(row.deposit_amount_abc_atomic)) throw new Error("ABC_CANCEL_REFUND_MUST_RETURN_EXACT_PRINCIPAL");

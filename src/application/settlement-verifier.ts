@@ -700,8 +700,8 @@ export function createSettlementVerifier(rpc: RpcTransport) {
       const wallet = input.participantWallet.toLowerCase();
       const payout = await readFinalReceipt(input.payoutTxHash);
       const transaction = asTransaction(payout.transaction, input.payoutTxHash);
-      if (payout.receipt.from.toLowerCase() !== market.executionTreasuryWallet ||
-          transaction.from.toLowerCase() !== market.executionTreasuryWallet) {
+      if (payout.receipt.from.toLowerCase() !== market.centralWallet ||
+          transaction.from.toLowerCase() !== market.centralWallet) {
         throw new Error("USDG payout was not sent by the configured central treasury wallet");
       }
       if (transaction.to.toLowerCase() !== market.quoteAssetAddress ||
@@ -724,7 +724,7 @@ export function createSettlementVerifier(rpc: RpcTransport) {
         throw new Error("Treasury payout occurred before the participant transferred ABC");
       }
       const transfers = transferLogs(payout.receipt, market.quoteAssetAddress).filter((log) =>
-        topicAddress(log.topics[1]!).toLowerCase() === market.executionTreasuryWallet &&
+        topicAddress(log.topics[1]!).toLowerCase() === market.centralWallet &&
         topicAddress(log.topics[2]!).toLowerCase() === wallet &&
         parseWord(log.data, 0) === input.buybackAmountUsdGAtomic
       );

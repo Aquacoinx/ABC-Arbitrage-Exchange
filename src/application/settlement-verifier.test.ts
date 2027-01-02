@@ -57,8 +57,8 @@ function fixture(overrides: {
   const transferReceipt = receipt(transferHash, participant, transferBlock, [
     transfer(overrides.transferToken ?? market.tokenAddress, participant, overrides.transferTo ?? market.centralWallet, overrides.returnAmount ?? 100n, 5),
   ], overrides.transferIndex ?? 1);
-  const payoutReceipt = receipt(payoutHash, overrides.payoutFrom ?? market.executionTreasuryWallet, payoutBlock, [
-    transfer(overrides.payoutToken ?? market.quoteAssetAddress, overrides.payoutFrom ?? market.executionTreasuryWallet, participant, overrides.payoutAmount ?? 102n, 6),
+  const payoutReceipt = receipt(payoutHash, overrides.payoutFrom ?? market.centralWallet, payoutBlock, [
+    transfer(overrides.payoutToken ?? market.quoteAssetAddress, overrides.payoutFrom ?? market.centralWallet, participant, overrides.payoutAmount ?? 102n, 6),
   ], overrides.payoutIndex ?? 2);
   transferReceipt.logs.forEach((log: any) => { log.transactionHash = transferHash; });
   const receipts = new Map([[buyHash, buyReceipt], [transferHash, transferReceipt], [payoutHash, payoutReceipt]]);
@@ -102,7 +102,7 @@ function fixture(overrides: {
         const amount = overrides.payoutAmount ?? 102n;
         return {
           hash: payoutHash,
-          from: overrides.payoutFrom ?? market.executionTreasuryWallet,
+          from: overrides.payoutFrom ?? market.centralWallet,
           to: overrides.payoutTransactionTo ?? market.quoteAssetAddress,
           input: "0xa9059cbb" + addressWord(overrides.payoutRecipient ?? participant) + word(amount),
           value: overrides.payoutValue ?? "0x0",

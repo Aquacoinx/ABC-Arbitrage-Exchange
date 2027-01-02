@@ -121,13 +121,13 @@ export async function processDueAbcTreasuryTransfers(input: {
   }
 
   // A session advisory lock serializes nonce allocation across overlapping cron invocations.
+  let rows: TransferRow[] = [];
   const lock = await input.pool.connect();
   let lockHeld = false;
   try {
     await lock.query("SELECT pg_advisory_lock(hashtextextended('abc-central-treasury-participant-transfers',0))");
     lockHeld = true;
     const client = await input.pool.connect();
-    let rows: TransferRow[];
     try {
       const r = await client.query<TransferRow>(
         `SELECT s.cycle_id::text,s.wallet_address,s.status,s.deposit_amount_abc_atomic::text,s.return_amount_abc_atomic::text
