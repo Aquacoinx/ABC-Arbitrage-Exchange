@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { scanManualAbcReturnWalletFunding } from "./manual-abc-return-funding-worker.js";
-import { reserveTreasuryAbcInventory, markAbcReturnSubmitted, recordFinalizedParticipantAbcReturn } from "./abc-inventory-lifecycle.js";
+import { reserveTreasuryAbcInventory, markAbcReturnSubmitted, recordFinalizedParticipantAbcReturn, recordFinalizedParticipantAbcSale } from "./abc-inventory-lifecycle.js";
 import { ABC_PONS_V4_MARKET as market } from "./abc-pons-v4-market.js";
 import type { SqlPool } from "./quote-issuer.js";
 
@@ -12,7 +12,7 @@ const participant="0x0000000000000000000000000000000000000901";
 const fundingHash="0x"+"91".repeat(32),returnHash="0x"+"92".repeat(32);
 
 test("manual funding -> exact reservation -> finalized return -> settlement lifecycle",async()=>{
- let cursor="0",credits=0n,reserved=0n,status="DEPOSIT_VERIFIED",returnHashStored:string|null=null;
+ let cursor="0",credits=0n,reserved=0n,status="DEPOSIT_VERIFIED",returnHashStored:string|null=null,returnBlock="0",saleStored=false;
  let returnAmount="0",reservationStatus="NONE";
  const fundingLog={address:market.tokenAddress,topics:[topic,
    "0x"+"0000000000000000000000000000000000000902".slice(2).padStart(64,"0"),
@@ -47,7 +47,12 @@ test("manual funding -> exact reservation -> finalized return -> settlement life
      reservationStatus="CONSUMED";reserved=0n;return{rows:[],rowCount:1};
    }
    if(sql.includes("UPDATE abc_private.participant_abc_cycle_state SET status=$2,return_log_index=$3")){
-     status=String(values[1]);return{rows:[],rowCount:1};
+     status=String(values[1]);returnBlock=String(values[3]);return{rows:[],rowCount:1};
+   }
+   if(sql.includes("SELECT status,lower(wallet_address) AS wallet_address,return_amount_abc_atomic::text,return_block_number::text"))
+     return{rows:[{status,wallet_address:participant,return_amount_abc_atomic:returnAmount,return_block_number:returnBlock}] as Row[],rowCount:1};
+   if(sql.includes("UPDATE abc_private.participant_abc_cycle_state")&&sql.includes("sale_transaction_hash=$2")){
+     saleStored=true;return{rows:[],rowCount:1};
    }
    return{rows:[],rowCount:1};
   },release:()=>{}})} as unknown as SqlPool;
@@ -69,4 +74,8 @@ test("manual funding -> exact reservation -> finalized return -> settlement life
  await recordFinalizedParticipantAbcReturn({pool,cycleId,transactionHash:returnHash,logIndex:7,
    blockNumber:90n,blockTimestamp:new Date(90_000),actualAmountAbcAtomic:850n});
  assert.equal(status,"SETTLED");assert.equal(reservationStatus,"CONSUMED");assert.equal(reserved,0n);
+ await recordFinalizedParticipantAbcSale({pool,cycleId,walletAddress:participant,transactionHash:"0x"+"93".repeat(32),
+   saleLogIndex:12,abcSpentAtomic:850n,usdGReceivedAtomic:55n,executionCostUsdGAtomic:1n,
+   blockNumber:91n,blockTimestamp:new Date(91_000)});
+ assert.equal(saleStored,true);
 });
