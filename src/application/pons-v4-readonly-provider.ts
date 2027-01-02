@@ -247,6 +247,8 @@ export function createPonsV4ReadOnlyProvider(rpc: RpcTransport): TrustedCycleQuo
       const sell = await rpc("eth_call", [{ from: market.centralWallet, to: market.quoterAddress, data: sellData }, blockTag]);
       if (typeof sell !== "string" || !/^0x[0-9a-f]{128}$/i.test(sell)) throw new Error("Invalid USDG sell quote");
       const expectedUsdG = parseWord(sell, 0);
+      const sellGasEstimate = parseWord(sell, 1);
+      if (sellGasEstimate <= 0n) throw new Error("ABC return sell quote omitted gas estimate");
       if (expectedUsdG <= 0n) throw new Error("USDG sell quote returned zero");
       const probeAmount = inputUsdGAtomic * 2n;
       const probe = await rpc("eth_call", [{ from: participantWallet, to: market.quoterAddress, data: encodeV4Quote(false, probeAmount) }, blockTag]);
@@ -295,7 +297,7 @@ export function createPonsV4ReadOnlyProvider(rpc: RpcTransport): TrustedCycleQuo
       if (!Number.isSafeInteger(observedAtMs) || observedAtMs <= 0) {
         throw new Error("Pinned market block timestamp is invalid");
       }
-      const executionCost = await estimateExecutionCostUsdGAtomic(rpc, buyGasEstimate, blockTag);
+      const executionCost = await estimateExecutionCostUsdGAtomic(rpc, buyGasEstimate > sellGasEstimate ? buyGasEstimate : sellGasEstimate, blockTag);
       return {
         source: "PONS_FAMILY",
         chainId: market.chainId,
