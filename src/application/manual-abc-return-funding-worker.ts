@@ -19,7 +19,7 @@ const topicAddress = (topic: string): string => {
 
 /**
  * Credits only finalized, successful ABC Transfer logs sent directly to the
- * dedicated return wallet. The checkpoint and ledger writes share one DB
+ * approved ABC Treasury wallet. The checkpoint and ledger writes share one DB
  * transaction; tx hash + log index provide replay-safe identity.
  */
 export async function scanManualAbcReturnWalletFunding(input: {
