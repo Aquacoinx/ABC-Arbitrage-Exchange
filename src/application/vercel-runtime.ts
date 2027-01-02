@@ -10,6 +10,7 @@ import { createAdminCycleControlsHandler } from "./admin-cycle-controls-api.js";
 import { createLeaderboardHandler } from "./leaderboard-api.js";
 import { issuePersistentQuote } from "./quote-issuer.js";
 import { ABC_PONS_V4_MARKET } from "./abc-pons-v4-market.js";
+import { verifyLiveOperationsLiquidity } from "./referral-liquidity-guard.js";
 import { createPonsV4ReadOnlyProvider, createRobinhoodRpcTransport } from "./pons-v4-readonly-provider.js";
 import { createSettlementVerifier } from "./settlement-verifier.js";
 import { createCreatorFeeReconciliationHandler } from "./creator-fee-reconciliation.js";
@@ -187,26 +188,13 @@ function getHandlers() {
     process.env.ABC_REFERRALS_ENABLED === "true",
     async () => {
       if (!rpcTransport) return false;
-      const chainId = BigInt(String(await rpcTransport("eth_chainId", [])));
-      if (chainId !== BigInt(ABC_PONS_V4_MARKET.chainId)) return false;
-      const addressWord = ABC_PONS_V4_MARKET.centralWallet.slice(2).toLowerCase().padStart(64, "0");
-      const rawBalance = await rpcTransport("eth_call", [{
-        to: ABC_PONS_V4_MARKET.quoteAssetAddress, data: "0x70a08231" + addressWord,
-      }, "latest"]);
-      if (typeof rawBalance !== "string" || !/^0x[0-9a-f]{64}$/i.test(rawBalance)) return false;
-      const liquidityClient = await pool!.connect();
-      try {
-        const reserve = await liquidityClient.query<{ accounted: string }>(
-          `SELECT (
-             buyback_available_usdg + buyback_committed_usdg + operations_retained_usdg +
-             COALESCE((SELECT sum(amount_usdg_atomic) FROM abc_private.referral_withdrawals
-                       WHERE status='RESERVED_FOR_MANUAL_PAYOUT'),0)
-           )::text AS accounted
-           FROM abc_private.treasury_state WHERE singleton=true`,
-        );
-        if (!reserve.rows[0]) return false;
-        return BigInt(rawBalance) >= BigInt(reserve.rows[0].accounted);
-      } finally { liquidityClient.release(); }
+      return verifyLiveOperationsLiquidity({
+        pool: pool!,
+        rpc: rpcTransport,
+        expectedChainId: BigInt(ABC_PONS_V4_MARKET.chainId),
+        quoteAssetAddress: ABC_PONS_V4_MARKET.quoteAssetAddress,
+        centralWallet: ABC_PONS_V4_MARKET.centralWallet,
+      });
     },
   );
   if (!quote) quote = createParticipantQuoteHandler({
