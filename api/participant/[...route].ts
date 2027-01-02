@@ -5,7 +5,6 @@ const endpoints = {
   quote: "quote",
   consent: "consent",
   register: "register",
-  settlement: "settlement",
   status: "status",
   referrals: "referrals",
 } as const;
