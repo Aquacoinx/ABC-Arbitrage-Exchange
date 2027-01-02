@@ -111,7 +111,7 @@ export async function recordFinalizedParticipantAbcDeposit(input:{
     await client.query(
       `INSERT INTO abc_private.treasury_abc_inventory_ledger
        (event_key,inventory_bucket,direction,source_type,cycle_id,amount_abc_atomic,transaction_hash,log_index,block_number,block_timestamp)
-       VALUES($1,'PARTICIPANT_CUSTODY','CREDIT','PARTICIPANT_DEPOSIT',$2,$3,$4,$5,$6,$7) ON CONFLICT(event_key) DO NOTHING`,
+       VALUES($1,'PARTICIPANT_CUSTODY','CREDIT','PARTICIPANT_DEPOSIT',$2,$3,$4,$5,$6,$7)`,
       ["abc-participant-deposit:"+input.cycleId,input.cycleId,input.amountAbcAtomic.toString(),input.transactionHash.toLowerCase(),input.logIndex,input.blockNumber.toString(),input.blockTimestamp]);
     const next:AbcCycleStatus=status==="CANCEL_REQUESTED"?"CANCEL_REFUND_QUEUED":"DEPOSIT_VERIFIED";
     await client.query(

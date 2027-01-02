@@ -50,7 +50,7 @@ create table if not exists abc_private.participant_abc_cycle_state (
   check (expires_at > created_at and expires_at <= created_at + interval '24 hours' and expires_at >= created_at + interval '1 hour'),
   check (deposit_requested_at is null or deposit_requested_at between expires_at - interval '1 hour' and expires_at),
   check (
-    status not in ('DEPOSIT_VERIFIED','RETURN_QUEUED','RETURN_SUBMITTED','SETTLED','CANCEL_REFUND_QUEUED','CANCEL_REFUND_SUBMITTED','CANCELLED')
+    status not in ('DEPOSIT_VERIFIED','RETURN_QUEUED','RETURN_SUBMITTED','SETTLED','CANCEL_REFUND_QUEUED','CANCEL_REFUND_SUBMITTED')
     or (deposit_amount_abc_atomic is not null and deposit_transaction_hash is not null and deposit_log_index is not null and deposit_block_number is not null and deposit_block_timestamp is not null)
   ),
   check (status not in ('RETURN_QUEUED','RETURN_SUBMITTED','SETTLED') or (return_amount_abc_atomic is not null and return_amount_abc_atomic > deposit_amount_abc_atomic)),
