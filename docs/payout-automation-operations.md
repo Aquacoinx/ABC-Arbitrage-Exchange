@@ -7,7 +7,9 @@ The payout service uses two independent secp256k1 keys:
 - **Executor key** (`ABC_PAYOUT_EXECUTOR_PRIVATE_KEY`): signs the EIP-1559 transaction that calls the payout vault.
 - **Policy key** (`ABC_PAYOUT_POLICY_PRIVATE_KEY`): signs the exact EIP-712 payout authorization accepted by the vault.
 
-The corresponding public addresses are configured separately:
+The Treasury vault owner is an administrative authority only; it is not a participant deposit wallet, a payout recipient, or either signing key. The participant-facing wallet model has two operational addresses: the ABC Treasury wallet receives participant ABC and sends ABC back after verified settlement; the market-buyback wallet purchases ABC for Treasury inventory. The deployed vault and its internal signing roles remain implementation details and must not be presented as additional participant wallets.
+
+The corresponding internal signer public addresses are configured separately:
 
 - `ABC_PAYOUT_EXECUTOR_ADDRESS`
 - `ABC_PAYOUT_POLICY_SIGNER_ADDRESS`
