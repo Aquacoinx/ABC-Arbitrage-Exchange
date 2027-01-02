@@ -40,7 +40,8 @@ test("due ABC return cycles obtain a fresh trusted quote and reserve exact ABC i
  const result=await processDueAbcReturnQuotes({pool,provider,configuration:config,now:()=>now});
  assert.equal(result.queued,1);assert.equal(result.failed,0);assert.ok(reserved);assert.ok(BigInt(reserved!)>1_000_000_000_000_000_000n);
  assert.equal((quoteEvidence as {source:string}).source,"PONS_FAMILY");
- assert.ok(sql.some(q=>q.includes("UPDATE abc_private.participant_abc_cycle_state SET status=$6")));\n assert.equal(updates[0]?.[5],"RETURN_QUEUED");
+ assert.ok(sql.some(q=>q.includes("UPDATE abc_private.participant_abc_cycle_state SET status=$6")));
+ assert.equal(updates[0]?.[5],"RETURN_QUEUED");
 });
 
 test("ABC return quote worker skips cycles when verified return-wallet inventory is insufficient",async()=>{
