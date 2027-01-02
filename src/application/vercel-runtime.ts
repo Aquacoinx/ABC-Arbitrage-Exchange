@@ -60,10 +60,10 @@ async function runAutomatedParticipantPayouts(pool: Pool, rpc: ReturnType<typeof
   let maxFeePerGasWei: bigint | undefined;
   let maxPriorityFeePerGasWei: bigint | undefined;
   if (enabled) {
-    const privateKey = process.env.ABC_CENTRAL_TREASURY_PRIVATE_KEY || "";
-    if (!/^0x[0-9a-f]{64}$/i.test(privateKey)) throw new Error("ABC_CENTRAL_TREASURY_PRIVATE_KEY must be configured in the production secret store");
+    const privateKey = process.env.ABC_MARKET_BUYBACK_PRIVATE_KEY || "";
+    if (!/^0x[0-9a-f]{64}$/i.test(privateKey)) throw new Error("ABC_MARKET_BUYBACK_PRIVATE_KEY must be configured in the production secret store");
     const digestSigner = createPrivateKeyDigestSigner({
-      privateKey, expectedAddress: ABC_PONS_V4_MARKET.centralWallet as `0x${string}`,
+      privateKey, expectedAddress: ABC_PONS_V4_MARKET.marketBuybackWallet as `0x${string}`,
     });
     signer = createTransactionSigner({ digestSigner });
     maxGasLimit = requiredAtomicEnvironment("ABC_PARTICIPANT_TRANSFER_MAX_GAS_LIMIT");
@@ -74,9 +74,17 @@ async function runAutomatedParticipantPayouts(pool: Pool, rpc: ReturnType<typeof
       throw new Error("ABC participant transfer gas caps exceed the configured safety ceiling");
     }
   }
+  let refundSigner: ReturnType<typeof createTransactionSigner> | undefined;
+  const refundPrivateKey = process.env.ABC_CENTRAL_TREASURY_PRIVATE_KEY || "";
+  if (enabled && /^0x[0-9a-f]{64}$/i.test(refundPrivateKey)) {
+    refundSigner = createTransactionSigner({ digestSigner: createPrivateKeyDigestSigner({
+      privateKey: refundPrivateKey, expectedAddress: ABC_PONS_V4_MARKET.centralWallet as `0x${string}`,
+    }) });
+  }
   const result = await processDueAbcTreasuryTransfers({
-    pool, rpc, sourceWallet: ABC_PONS_V4_MARKET.centralWallet,
-    ...(signer ? { signer } : {}), enabled,
+    pool, rpc, sourceWallet: ABC_PONS_V4_MARKET.marketBuybackWallet,
+    refundSourceWallet: ABC_PONS_V4_MARKET.centralWallet,
+    ...(signer ? { signer } : {}), ...(refundSigner ? { refundSigner } : {}), enabled,
     ...(maxGasLimit !== undefined ? { maxGasLimit } : {}),
     ...(maxFeePerGasWei !== undefined ? { maxFeePerGasWei } : {}),
     ...(maxPriorityFeePerGasWei !== undefined ? { maxPriorityFeePerGasWei } : {}),
@@ -255,13 +263,15 @@ function getHandlers() {
       const missing: string[] = [];
       if (!rpcTransport) missing.push("ABC_ROBINHOOD_RPC_URL");
       if (enabled) for (const name of [
-        "ABC_CENTRAL_TREASURY_PRIVATE_KEY",
+        "ABC_MARKET_BUYBACK_PRIVATE_KEY",
         "ABC_PARTICIPANT_TRANSFER_MAX_GAS_LIMIT",
         "ABC_PARTICIPANT_TRANSFER_MAX_FEE_PER_GAS_WEI",
         "ABC_PARTICIPANT_TRANSFER_MAX_PRIORITY_FEE_PER_GAS_WEI",
       ]) if (!process.env[name]) missing.push(name);
       const signerConfiguration = {
-        centralTreasury: process.env.ABC_CENTRAL_TREASURY_PRIVATE_KEY ? "CONFIGURED" : "NOT_CONFIGURED",
+        abcReturnWalletSigner: process.env.ABC_MARKET_BUYBACK_PRIVATE_KEY ? "CONFIGURED" : "NOT_CONFIGURED",
+        abcReturnWalletAddress: ABC_PONS_V4_MARKET.marketBuybackWallet,
+        centralTreasuryRefundSigner: process.env.ABC_CENTRAL_TREASURY_PRIVATE_KEY ? "CONFIGURED" : "NOT_CONFIGURED",
         centralTreasuryAddress: ABC_PONS_V4_MARKET.centralWallet, transfersEnabled: enabled,
       };
       if (missing.length) return { status: "CONFIGURATION_INCOMPLETE", missing, signerConfiguration, executionEnabled: enabled };
