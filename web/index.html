@@ -1450,7 +1450,9 @@ async function submitCycleAction(payload) {
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
     let message = body.reason || body.error || "ABC cycle request failed.";
-    if (body.error === "ROLLING_24H_PURCHASE_LIMIT_EXCEEDED" && body.remainingRolling24hUsdGAtomic !== undefined) {
+    if (body.error === "PARTICIPANT_RETURN_DISABLED") {
+      message = "ABC cycle scheduling is not enabled in this deployment. No hold or Treasury deposit has been started.";
+    } else if (body.error === "ROLLING_24H_PURCHASE_LIMIT_EXCEEDED" && body.remainingRolling24hUsdGAtomic !== undefined) {
       message = "Rolling 24-hour USDG purchase limit reached. Remaining capacity: " +
         usdG(body.remainingRolling24hUsdGAtomic) + " USDG.";
     } else if (body.error === "ACTIVE_CYCLE_HOLD_MUST_RETURN_FIRST") {
