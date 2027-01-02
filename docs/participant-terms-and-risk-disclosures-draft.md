@@ -1,7 +1,7 @@
-# ABC participant terms and risk disclosures — review draft
+# ABC participant terms and risk disclosures — working copy
 
 **Status: OWNER-APPROVED OPERATIONAL WORKING COPY — NOT A LEGAL OPINION OR REGULATORY CLEARANCE**  
-**Version:** 0.1-draft  
+**Version:** 0.2-owner-approved-counsel-review  
 **Programme:** ABC / USDG on Robinhood Chain (chain ID 4663)
 
 This working copy records the programme mechanics and disclosures for the operator's documented compliance process. It is to be used with the internal legal-readiness assessment; it does not establish regulatory permission. It is not a legal opinion, offer document, investment recommendation, or confirmation that the programme may lawfully be offered in any jurisdiction.
