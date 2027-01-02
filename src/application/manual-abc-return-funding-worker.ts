@@ -6,7 +6,7 @@ const TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a
 const ADDRESS = /^0x[0-9a-f]{40}$/i;
 const HASH = /^0x[0-9a-f]{64}$/i;
 type RpcLog = { address?: string; topics?: string[]; data?: string; transactionHash?: string; logIndex?: string; blockNumber?: string };
-type Receipt = { status?: string; blockNumber?: string; logs?: RpcLog[] };
+type Receipt = { status?: string; blockNumber?: string; transactionHash?: string; logs?: RpcLog[] };
 
 const quantity = (value: unknown, label: string): bigint => {
   if (typeof value !== "string" || !/^0x[0-9a-f]+$/i.test(value)) throw new Error("INVALID_" + label);
@@ -26,16 +26,41 @@ export async function scanManualAbcReturnWalletFunding(input: {
   pool: SqlPool; rpc: RpcTransport; confirmations?: number; maxBlockRange?: number;
 }): Promise<{ scannedBlocks: number; credited: number; ignored: number; status: string }> {
   const confirmations = input.confirmations ?? 64;
-  const maxBlockRange = input.maxBlockRange ?? 1500;
+  const maxBlockRange = input.maxBlockRange ?? 5_000_000;
   if (!Number.isSafeInteger(confirmations) || confirmations < 1 || confirmations > 500 ||
-      !Number.isSafeInteger(maxBlockRange) || maxBlockRange < 1 || maxBlockRange > 5000) {
+      !Number.isSafeInteger(maxBlockRange) || maxBlockRange < 1 || maxBlockRange > 10_000_000) {
     throw new Error("INVALID_MANUAL_ABC_FUNDING_SCAN_POLICY");
   }
   if (BigInt(String(await input.rpc("eth_chainId", []))) !== BigInt(market.chainId)) {
     throw new Error("MANUAL_ABC_FUNDING_RPC_CHAIN_MISMATCH");
   }
+  // Never crawl Robinhood Chain from genesis. The ABC token did not exist
+  // before its verified launch receipt, and genesis scanning left production
+  // more than 151 million blocks behind.
+  const launchReceipt = await input.rpc("eth_getTransactionReceipt", [
+    market.tokenLaunchTransactionHash,
+  ]) as Receipt | null;
+  const launchBlock = launchReceipt && typeof launchReceipt.blockNumber === "string"
+    ? quantity(launchReceipt.blockNumber, "ABC_LAUNCH_BLOCK")
+    : 0n;
+  const zeroAddressTopic = "0x" + "0".repeat(64);
+  const hasAbcMint = launchReceipt?.logs?.some((log) =>
+    log.address?.toLowerCase() === market.tokenAddress.toLowerCase() &&
+    log.topics?.length === 3 &&
+    log.topics[0]?.toLowerCase() === TRANSFER_TOPIC &&
+    log.topics[1]?.toLowerCase() === zeroAddressTopic &&
+    typeof log.data === "string" && /^0x[0-9a-f]{64}$/i.test(log.data) &&
+    BigInt(log.data) > 0n,
+  ) ?? false;
+  if (!launchReceipt || quantity(launchReceipt.status, "ABC_LAUNCH_STATUS") !== 1n ||
+      launchReceipt.transactionHash?.toLowerCase() !== market.tokenLaunchTransactionHash.toLowerCase() ||
+      launchBlock <= 0n || !hasAbcMint) {
+    throw new Error("ABC_TOKEN_LAUNCH_RECEIPT_NOT_VERIFIED");
+  }
   const latest = quantity(await input.rpc("eth_blockNumber", []), "LATEST_BLOCK");
-  if (latest <= BigInt(confirmations)) return { scannedBlocks: 0, credited: 0, ignored: 0, status: "WAITING_FOR_FINALITY" };
+  if (latest <= BigInt(confirmations) || latest - BigInt(confirmations) < launchBlock) {
+    return { scannedBlocks: 0, credited: 0, ignored: 0, status: "WAITING_FOR_FINALITY" };
+  }
   const finalized = latest - BigInt(confirmations);
   const client = await input.pool.connect();
   try {
@@ -46,7 +71,16 @@ export async function scanManualAbcReturnWalletFunding(input: {
        VALUES(true,$1) ON CONFLICT(singleton_id) DO NOTHING`, ["0"]);
     const cursorResult = await client.query<{last_scanned_block:string}>(
       "SELECT last_scanned_block::text FROM abc_private.treasury_abc_funding_scan_cursor WHERE singleton_id=true FOR UPDATE");
-    const cursor = BigInt(cursorResult.rows[0]!.last_scanned_block);
+    const storedCursor = BigInt(cursorResult.rows[0]!.last_scanned_block);
+    // A previous genesis scan may have persisted a cursor far below launch.
+    // Fast-forward only over blocks where the ABC contract could not exist.
+    const cursor = storedCursor < launchBlock - 1n ? launchBlock - 1n : storedCursor;
+    if (cursor !== storedCursor) {
+      await client.query(
+        "UPDATE abc_private.treasury_abc_funding_scan_cursor SET last_scanned_block=$1,updated_at=clock_timestamp() WHERE singleton_id=true",
+        [cursor.toString()],
+      );
+    }
     if (cursor >= finalized) {
       await client.query("COMMIT");
       return { scannedBlocks: 0, credited: 0, ignored: 0, status: "CURRENT" };
