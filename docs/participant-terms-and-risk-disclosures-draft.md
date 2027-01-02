@@ -1,10 +1,10 @@
 # ABC participant terms and risk disclosures — review draft
 
-**Status: OWNER-APPROVED FOR COUNSEL REVIEW — NOT REPRESENTED AS COUNSEL-APPROVED FOR PUBLICATION OR PARTICIPANT ACCEPTANCE**  
+**Status: OWNER-APPROVED OPERATIONAL WORKING COPY — NOT A LEGAL OPINION OR REGULATORY CLEARANCE**  
 **Version:** 0.1-draft  
 **Programme:** ABC / USDG on Robinhood Chain (chain ID 4663)
 
-This draft records the programme mechanics and disclosures that must be reviewed by qualified legal and compliance advisers before launch. It is not a legal opinion, offer document, investment recommendation, or confirmation that the programme may lawfully be offered in any jurisdiction.
+This working copy records the programme mechanics and disclosures for the operator's documented compliance process. It is to be used with the internal legal-readiness assessment; it does not establish regulatory permission. It is not a legal opinion, offer document, investment recommendation, or confirmation that the programme may lawfully be offered in any jurisdiction.
 
 ## 1. Programme description
 
@@ -57,7 +57,7 @@ The final version must include the project's legal entity name, registered addre
 
 ## 7. Mandatory legal and compliance review before launch
 
-Qualified advisers must determine, for every intended participant jurisdiction and marketing channel:
+The operator must assess and document, for every jurisdiction and marketing channel it intends to serve:
 1. Whether ABC, the programme, any buyback arrangement, or any return/queue structure is regulated as a security, investment product, collective investment arrangement, derivative, commodity interest, payment service, or other regulated activity.
 2. Whether the operator or any service provider requires authorization, registration, licensing, local representation, or restrictions on solicitation.
 3. Applicable AML/CFT, customer due diligence, sanctions screening, suspicious-activity reporting, and wallet-risk obligations.
@@ -66,12 +66,12 @@ Qualified advisers must determine, for every intended participant jurisdiction a
 6. Privacy and data-protection requirements, including the applicable privacy notice, retention schedule, data processing agreements, and cross-border transfers.
 7. Whether the referral programme and its marketing are permitted and what additional disclosures or restrictions apply.
 
-The legal reviewer must provide written approval of the final terms, privacy notice, fee wording, participant eligibility/geographic restrictions, and marketing before the terms can be marked approved.
+The operator must retain a documented decision on the final terms, privacy notice, fee wording, participant eligibility/geographic restrictions and marketing before enabling the relevant country or feature.
 
 ## 8. Release controls
 
 This draft is not participant consent and must not be represented as approved terms. Before launch:
-- Replace this draft with counsel-approved terms and privacy notice.
+- Replace this draft with operator-approved and documented terms and privacy notice.
 - Assign a final version identifier and immutable content hash.
 - Display the approved terms and exact fee disclosure before a participant joins or accepts an offer.
 - Record affirmative acceptance against the authenticated participant and terms version.
