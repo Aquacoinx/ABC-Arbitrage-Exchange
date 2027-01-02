@@ -67,7 +67,7 @@ export function createTreasuryMaintenanceHandler(
         ? await automatedPayouts()
         : { status: "CONFIGURATION_INCOMPLETE", reason: "PAYOUT_WORKER_NOT_CONFIGURED" };
       const reconciliation = await readTreasuryReconciliation(pool);
-      const payoutFailed = payoutWorkerFailed(automatedPayoutReconciliation);
+      const payoutFailed = payoutWorkerFailed(automatedPayoutReconciliation) || Number((abcReturnQuotes as {failed?:number}).failed ?? 0) > 0;
       const healthy = reconciliation.reconciled && !payoutFailed;
       const body = JSON.stringify({
         status: !healthy
