@@ -6,6 +6,8 @@ export const ABC_PONS_V4_MARKET = Object.freeze({
   chainId: 4663,
   rpcUrl: process.env.ABC_ROBINHOOD_RPC_URL ?? "",
   tokenAddress: "0x31f557aaa9d3190501f7e55b8c6638e02dbd7fa2",
+  // Successful ABC launch/mint transaction; funding scans begin at this receipt block.
+  tokenLaunchTransactionHash: "0xf63f1ca93822146ae0602ab1ec4aac93d5573224a67b123379e128e0bc45e57b",
   quoteAssetAddress: "0x5fc5360d0400a0fd4f2af552add042d716f1d168",
   centralWallet: "0x7d2fdbd9d99287c866f97fa161469ce828f52dfa",
   // Approved ABC Treasury wallet: receives participant ABC and sends ABC returns.
