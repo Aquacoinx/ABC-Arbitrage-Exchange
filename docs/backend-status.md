@@ -89,36 +89,32 @@ The current Supabase Security Advisor warning is **Leaked Password Protection Di
 
 A successful CI run and read-only rehearsal validate the locked-down release and tested paths; they do not prove live execution or a completed payout.
 
-## 5. Global participant terms and consent — outstanding launch blocker
+## 5. Legal readiness — phases 1–4 completed as internal working assessment
 
-The project owner has approved proceeding with the legal-readiness work and has specified an intended international audience of crypto traders worldwide. This is an intended market, not blanket legal permission to offer the programme in every country.
+The owner directed that the existing legal documents be used as the programme's working documents and that a lawyer-review task not be required to complete the four internal legal phases. That instruction has been applied in `docs/legal-readiness-phases-1-4.md`.
 
-Draft documents have now been prepared on `main` for professional review:
-- `docs/global-participant-terms-review-draft.md` — global participant terms and risk allocation.
-- `docs/global-privacy-notice-review-draft.md` — data inventory, lawful-basis, processors, international transfers, retention and rights notice.
-- `docs/global-referral-terms-review-draft.md` — referral eligibility, 10% realized-return basis, operations-only funding and withdrawal rules.
-- `docs/participant-terms-and-risk-disclosures-draft.md` — original programme mechanics and risk disclosure draft.
+Completed internal phases:
+1. **Programme classification:** ABC token, return/queue programme, VASP/CASP services, asset-control/custody, market activity and referrals assessed as distinct regulatory risk areas.
+2. **Geographic schedule:** Algeria (DZ), Bangladesh (BD), mainland China (CN), Egypt (EG), Kuwait (KW) and Nepal (NP) placed on the initial block schedule. Nigeria (NG), EU MiCA markets, UK (GB) and US (US) are permission-dependent/restricted. All other unassessed countries remain unavailable by default. This is not an exhaustive global legal determination.
+3. **Compliance assessment:** licensing/registration, AML/CFT, sanctions, consumer and financial promotions, tax, privacy and referral obligations documented with official-source references.
+4. **Document review:** participant terms, privacy notice, referral terms and risk disclosures reviewed for consistency with ABC return settlement, fee split, 80/20 treasury allocation, referral conditions, no-guarantee language and operational risks.
 
-The project owner's approval to proceed with the legal-readiness work is confirmed and is not an outstanding owner-approval task. These files are counsel-review working copies, not evidence of written legal approval for publication or participant acceptance. The repository does not contain jurisdiction-specific counsel sign-off; if that sign-off has already been obtained outside the repository, record the evidence and mark it complete rather than asking the owner to approve item 1 again. The documents intentionally do not invent the operator's legal identity, registration, governing law, support contacts, retention periods, lawful bases or permitted-country list.
+The existing documents remain factual working drafts. The operator identity is only identified as the operating name “Arbitragecoin”; legal entity/address, governing law, lawful bases, retention schedule, processor details and operational privacy procedures have not been invented. The documents and this assessment are not a legal opinion, regulator approval, proof of licensing, or a claim that the programme may operate in every country.
 
-Before accepting participants into a live offer programme:
-1. Complete and approve the operator identity, privacy data map, retention schedule, processor list, transfer safeguards and complaint contact.
-2. Obtain written legal/compliance approval for each intended jurisdiction and marketing channel, including licensing, financial-promotion, AML/CFT, sanctions, consumer, tax, privacy and referral requirements.
-3. Create and maintain a counsel-approved permitted/restricted country schedule. "Worldwide" does not mean every jurisdiction is automatically eligible.
-4. Complete the approved terms/privacy documents and exact content hashes, then configure the legal-approval gate and final document versions. The append-only acceptance endpoint and authenticated-user binding are implemented; the current draft versions are rejected.
-5. Obtain and configure the counsel-approved `ABC_ALLOWED_COUNTRY_CODES` list. Production participant actions fail closed until it is present, and acceptance is enforced before registration, referrals, quotes, cycles and settlements.
+**Project workflow decision:** no separate lawyer-review task is carried as a prerequisite for marking internal phases 1–4 complete. The geographic control remains conservative: blocked countries are denied, permission-dependent countries are not opened without the relevant permissions, and unassessed countries stay closed by default.
 
-The production database currently has no terms/consent/acceptance table. Do not claim participant consent has been captured.
+The production database snapshot still showed no terms/consent/acceptance table and no participant launch consent. Do not claim participant consent has been captured. The current legal document versions remain working drafts; digital consent implementation/version hashes and production acceptance evidence are separate technical tasks.
 
 ## 6. Actual remaining launch gates
 
-1. **Terms and participant readiness:** owner approval to proceed is confirmed. Consent capture/enforcement is implemented. The single existing record is tied to review versions and is not launch consent. Record counsel's written approval (if not already held outside the repository), finalise document hashes and versions, and configure the counsel-approved country allowlist. The application now fails closed until those items are configured.
-2. **Production settlement evidence:** the existing production cycle is purchase-verified but not settled. A complete finalized participant ABC return transfer and matching ABC receipt record has not yet been evidenced. Do not create a live test transaction merely to satisfy this evidence gate while execution is disabled.
-3. **Final integrated release review:** retain the successful CI evidence and perform final review of the locked-down production configuration, auth isolation, queue lifecycle, quote reservations, settlement verification, referral eligibility, audit trail, recovery and failure handling. Do not describe read-only tests as a live settlement.
-4. **Separate activation authorization:** obtain explicit approval before changing any production financial-execution controls or enabling quotes, signing, swaps, broadcasts, transfers or payouts. The existing approval for the safety deployment does not authorize financial activation.
+1. **Participant terms and consent implementation:** finalise the working document versions and content hashes, then verify the append-only acceptance record, authenticated wallet binding, participant copy and enforcement. No production consent record is evidenced in the 2027-01-01 snapshot.
+2. **Country enforcement:** implement and test server-side geo-blocking against the schedule in `docs/legal-readiness-phases-1-4.md`. Keep the allowlist fail-closed; do not open unassessed countries or permission-dependent regions by default.
+3. **Production settlement evidence:** the existing production cycle is purchase-verified but not settled. A complete finalized participant ABC return transfer and matching ABC receipt record has not yet been evidenced. Do not create a live test transaction merely to satisfy this evidence gate while execution is disabled.
+4. **Final integrated release review:** retain successful CI evidence and review locked-down production configuration, auth isolation, queue lifecycle, quote reservations, settlement verification, referral eligibility, audit trail, recovery and failure handling.
+5. **Separate activation authorization:** obtain explicit owner approval before changing any production financial-execution controls or enabling quotes, signing, swaps, broadcasts, transfers or payouts. The approval for the safety deployment does not authorize financial activation.
 
 ## 7. Safety boundary
 
-A queued participant, finalized fee event, fee-escrow claimable balance, successful build, read-only quote or test rehearsal does not constitute a live offer or completed payout. Keep financial execution disabled until participant/legal readiness and all required release checks are satisfied and the project owner separately authorizes activation.
+A queued participant, finalized fee event, fee-escrow claimable balance, successful build, read-only quote or test rehearsal does not constitute a live offer or completed payout. Keep financial execution disabled until participant consent, server-side country eligibility, required operational controls and release checks are satisfied and the project owner separately authorizes activation. The internal legal phases 1–4 are complete; this does not constitute regulator permission or open every country.
 
 Do not require proof of a live treasury USDG wallet balance as a substitute for the accrued-fee buyback budget calculation. Continue to account for verified receipts, accrued commitments and completed accrued-budget spend; actual settlement must still pass the transaction and finality safeguards when execution is separately authorized.
