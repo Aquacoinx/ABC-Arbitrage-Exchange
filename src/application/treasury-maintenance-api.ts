@@ -9,6 +9,7 @@ import { ABC_PONS_V4_MARKET } from "./abc-pons-v4-market.js";
 import { requestDueAbcDeposits } from "./abc-inventory-lifecycle.js";
 import { processDueAbcReturnQuotes } from "./abc-return-quote-worker.js";
 import { createPonsV4ReadOnlyProvider } from "./pons-v4-readonly-provider.js";
+import { scanManualAbcReturnWalletFunding } from "./manual-abc-return-funding-worker.js";
 
 
 export function isAuthorizedMaintenanceRequest(request: Request, secret: string | null): boolean {
@@ -54,6 +55,11 @@ export function createTreasuryMaintenanceHandler(
     try {
       const expiry = await releaseExpiredQuoteReservations(pool, 100);
       const cycleExpiry = await releaseExpiredParticipantCycleQuotes(pool, 100);
+      // Manual ABC top-ups are independently verified and credited even while
+      // participant quote/transfer execution remains paused.
+      const manualAbcFunding = rpc
+        ? await scanManualAbcReturnWalletFunding({ pool, rpc, confirmations: 64, maxBlockRange: 1500 })
+        : { scannedBlocks: 0, credited: 0, ignored: 0, status: "READ_ONLY_RPC_NOT_CONFIGURED" };
       const returnQuotesEnabled = participantCycleAutomationEnabled();
       // Do not request participant deposits while the return programme is paused.
       const abcDepositRequests = returnQuotesEnabled ? await requestDueAbcDeposits(pool, 100) : [];
@@ -83,6 +89,7 @@ export function createTreasuryMaintenanceHandler(
         expiry,
         cycleExpiry,
         abcDepositRequests,
+        manualAbcFunding,
         abcReturnQuotes,
         receiptReconciliation,
         automatedPayoutReconciliation,
