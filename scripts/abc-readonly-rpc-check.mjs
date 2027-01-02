@@ -143,6 +143,14 @@ if (typeof hookConfigRaw !== "string" || !/^0x[0-9a-f]{832}$/i.test(hookConfigRa
 }
 if (!launchReceipt || launchReceipt.status !== "0x1" || !launchReceipt.blockNumber) throw new Error("ABC launch transaction receipt is not successful");
 const launchBlock = launchReceipt.blockNumber;
+const abcLaunchMint = (launchReceipt.logs ?? []).some(log =>
+  log.address?.toLowerCase() === market.token.toLowerCase() &&
+  log.topics?.length === 3 &&
+  log.topics[0]?.toLowerCase() === "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef" &&
+  log.topics[1]?.toLowerCase() === "0x" + "0".repeat(64) &&
+  typeof log.data === "string" && /^0x[0-9a-f]{64}$/i.test(log.data) && BigInt(log.data) > 0n
+);
+if (!abcLaunchMint) throw new Error("ABC launch receipt does not contain the token's successful mint Transfer event");
 const hookFeeTopic = "0xc532c43b3423e14ef72748f1c8291238829ca0af8ba9b67975ad1483485a4b4d";
 const poolFeesSweptTopic = "0x2f3c43579b9064b6f28edcf41608f3815792d274a56afe024359703cb4ea9b30";
 const transferTopic = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
@@ -407,6 +415,7 @@ const report = {
   chainId: chainId.toString(),
   rpcEndpointClass: endpoints.indexOf(endpoint) === 0 ? "official-public" : "public-fallback",
   blockNumber: BigInt(blockNumber).toString(),
+  abcTokenLaunchBlockNumber: BigInt(launchBlock).toString(),
   blockTimestamp: block?.timestamp ? new Date(Number(BigInt(block.timestamp))*1000).toISOString() : null,
   decimals: { ABC: abcDecimals, USDG: usdgDecimals },
   pool: {
