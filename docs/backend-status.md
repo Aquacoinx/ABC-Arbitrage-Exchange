@@ -74,7 +74,7 @@ The old USDG settlement API route has been removed from the public participant r
 
 - The production `participant_consents` table exists and contains **1** record.
 - That record refers to terms version `0.4-global-review-draft` and privacy version `0.3-global-review-draft`, accepted on 2027-01-01.
-- The owner-approved working copies have since been versioned as `0.5-owner-approved-counsel-review` and `0.4-owner-approved-counsel-review`. The existing record is **not** consent to those current versions and is not evidence of counsel approval.
+- The owner-approved working copies have been versioned for the global-intent consent model; see the current version identifiers in each document. The existing record is **not** consent to those current versions and is not evidence of counsel approval.
 
 ## 4. Security and production configuration
 
@@ -122,9 +122,9 @@ The legal documents still contain factual placeholders that must not be invented
 
 ### Owner / legal / production setup
 
-1. Obtain and retain written counsel sign-off for every country intended to be served, including the operator's home/base jurisdiction. The owner's approval to proceed is already confirmed; do not ask for owner re-approval.
-2. Finalise the operator's legal identity, address, governing law, complaints contact, privacy data map, lawful bases, retention schedule, processors and international-transfer safeguards with counsel.
-3. Build the positive allowed-country list only from countries with documented written counsel sign-off. Keep all other countries closed.
+1. Implement the global-intent consent flow with authenticated wallet binding, versioned documents, immutable hashes, affirmative acceptance, participant copy and enforcement before enrollment/offer acceptance.
+2. Complete verified operator identity/contact details and the privacy data map, lawful bases, retention schedule, processor list and international-transfer safeguards; do not invent missing facts.
+3. Enforce only applicable mandatory legal prohibitions, sanctions, regulator orders and provider restrictions. Do not introduce the former blanket project-created country allowlist.
 4. In Vercel encrypted secrets only, configure the Treasury EOA private key, bounded gas parameters and scheduler secret. Never place the private key in chat, source control or logs.
 5. Manually ensure the approved ABC Treasury has enough ABC and native ETH for the exact reserved returns and maximum gas cost. Manual market buying and wallet funding remain owner operations.
 6. Complete the final code/configuration review. Activation requires a separate explicit owner approval; no quote, signing, swap, broadcast, ABC transfer or payout control is to be enabled before that approval.
