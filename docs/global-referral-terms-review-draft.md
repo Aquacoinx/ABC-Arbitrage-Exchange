@@ -1,7 +1,7 @@
-# ABC referral programme terms — documented operator compliance review draft
+# ABC referral programme terms — documented operator compliance review copy
 
 **Status: OWNER-APPROVED OPERATIONAL WORKING COPY — NOT A LEGAL OPINION OR REGULATORY CLEARANCE**  
-**Version:** 0.3-global-review-draft
+**Version:** 0.4-owner-approved-counsel-review
 
 ## 1. Programme and eligibility
 
