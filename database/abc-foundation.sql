@@ -217,3 +217,21 @@ create table if not exists abc_private.settlements (
 
 -- Keep the isolated PostgreSQL fixture schema aligned with the production referral migration.
 \ir ../supabase/migrations/20261225224704_abc_referral_rewards.sql
+
+
+-- Latest protected maintenance-worker result is queryable for production SQL checks.
+create table if not exists abc_private.worker_health (
+  worker_name text primary key check (worker_name = 'treasury-maintenance'),
+  status text not null check (status in ('RUNNING','SUCCEEDED','FAILED')),
+  started_at timestamptz not null default clock_timestamp(),
+  completed_at timestamptz,
+  last_error text,
+  result jsonb not null default '{}'::jsonb check (jsonb_typeof(result) = 'object'),
+  updated_at timestamptz not null default clock_timestamp(),
+  check (
+    (status = 'RUNNING' and completed_at is null)
+    or (status in ('SUCCEEDED','FAILED') and completed_at is not null)
+  )
+);
+alter table abc_private.worker_health enable row level security;
+revoke all on abc_private.worker_health from public, anon, authenticated;
