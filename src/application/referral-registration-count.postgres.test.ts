@@ -52,10 +52,12 @@ test("referral registration count is separate from eligible and rewarded referra
     );
     const ids = traderIds.rows.map((row) => row.id);
     if (ids.length) {
+      await pool.query("DELETE FROM abc_private.referral_ledger WHERE referrer_trader_id=ANY($1::uuid[])", [ids]).catch(() => {});
+      await pool.query("DELETE FROM abc_private.referral_rewards WHERE referrer_trader_id=ANY($1::uuid[]) OR referred_trader_id=ANY($1::uuid[])", [ids]).catch(() => {});
       await pool.query("DELETE FROM abc_private.settlements WHERE trader_id=ANY($1::uuid[])", [ids]).catch(() => {});
       await pool.query("DELETE FROM abc_private.settlement_intents WHERE trader_id=ANY($1::uuid[])", [ids]).catch(() => {});
       await pool.query("DELETE FROM abc_private.quote_reservations WHERE quote_id IN (SELECT id FROM abc_private.quotes WHERE trader_id=ANY($1::uuid[]))", [ids]).catch(() => {});
-      await pool.query("DELETE FROM abc_private.quotes WHERE trader_id=ANY($1::uuid[])", [ids]).catch(() => {});
+      await pool.query("DELETE FROM abc_private.quotes WHERE trader_id=ANY($1::uuid[])", [ids]);
       await pool.query("DELETE FROM abc_private.queue_entries WHERE trader_id=ANY($1::uuid[])", [ids]);
     }
     for (const id of [referred.id, late.id, referrer.id]) {
