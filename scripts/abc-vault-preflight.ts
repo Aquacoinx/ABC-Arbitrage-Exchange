@@ -1,5 +1,4 @@
-import { privateKeyToAccount } from "viem/accounts";
-import type { Address, Hex } from "viem";
+import type { Address } from "viem";
 import { runAbcVaultDeploymentPreflight } from "../src/application/abc-vault-deployment-preflight.js";
 
 const required = (name: string): string => {
@@ -9,20 +8,18 @@ const required = (name: string): string => {
 };
 
 async function main() {
-  const policyPrivateKey = required("ABC_PAYOUT_POLICY_PRIVATE_KEY") as Hex;
-  const executorPrivateKey = required("ABC_PAYOUT_EXECUTOR_PRIVATE_KEY") as Hex;
-  const policyAddress = privateKeyToAccount(policyPrivateKey).address;
-  const executorAddress = privateKeyToAccount(executorPrivateKey).address;
+  const policyPrivateKey = required("ABC_PAYOUT_POLICY_PRIVATE_KEY");
+  const executorPrivateKey = required("ABC_PAYOUT_EXECUTOR_PRIVATE_KEY");
 
   const result = runAbcVaultDeploymentPreflight({
     policyPrivateKey,
     executorPrivateKey,
-    policyAddress,
-    executorAddress,
+    policyAddress: required("ABC_PAYOUT_POLICY_SIGNER_ADDRESS") as Address,
+    executorAddress: required("ABC_PAYOUT_EXECUTOR_ADDRESS") as Address,
     ownerAddress: required("ABC_EXECUTION_TREASURY_WALLET") as Address,
-    chainId: Number(required("ABC_PAYOUT_CHAIN_ID")),
+    chainId: (() => { const value = required("ABC_PAYOUT_CHAIN_ID"); if (!/^\\d+$/.test(value)) throw new Error("ABC_PAYOUT_CHAIN_ID must be an integer"); return Number(value); })(),
     usdgTokenAddress: required("ABC_PAYOUT_USDG_TOKEN_ADDRESS") as Address,
-    vaultAddress: process.env.ABC_PAYOUT_VAULT_ADDRESS || "PENDING",
+    vaultAddress: "PENDING",
   });
   process.stdout.write(JSON.stringify(result, (_, value) => typeof value === "bigint" ? value.toString() : value, 2) + "\n");
 }
